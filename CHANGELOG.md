@@ -146,6 +146,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ### Changed
 
+- The wallet reads less as it is used: notes, journal entries and received notes are read by their state or id, with
+  indexes for it (database version 13), instead of reading every row ever kept and picking in the app. A Receive
+  invoice on screen, paying, making a note, a refresh and a scan no longer slow down with every payment made.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no
@@ -307,6 +310,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ### Fixed
 
+- A mint that refused to renew the notes of a failed payment was asked again on every refresh, without end. It is now
+  left alone for an hour (`note.renewal.wait.after.refusal.millis`), kept across restarts; the notes stay in the
+  balance meanwhile.
 - For brands: a font family's weights are used. Every text was drawn in the family's regular weight, whatever
   `brand_text_<style>_weight` or the style itself asked for, so a brand's bold headline came out regular.
 - Moving money between mints said contradicting fees: the preview "₿997 arrives after a fee of ₿-1", the result "after
