@@ -165,6 +165,9 @@ interface WalletStore {
     /** Marks the failed melt [id] done with: every one of its notes was renewed or spent. */
     suspend fun setRenewed(id: String, atMillis: Long)
 
+    /** Opens again every failed melt done with that spent note [noteId]: the note is back, and may need renewing again. */
+    suspend fun reopenFailedMelts(noteId: String)
+
     /** The account's received notes (see [ReceivedNote]), newest first. */
     fun receivedNotes(accountId: String): Flow<List<ReceivedNote>>
 

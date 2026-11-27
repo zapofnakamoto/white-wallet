@@ -620,6 +620,10 @@ class MigrationTest {
                 store.setRenewed("j1", 9)
                 assertEquals(emptyList(), store.failedMelts(setOf("a0")))
                 assertEquals(9L, store.journalEntry("j1")?.renewedAtMillis)
+                store.reopenFailedMelts("v".repeat(64))
+                assertEquals(9L, store.journalEntry("j1")?.renewedAtMillis, "another note")
+                store.reopenFailedMelts(q)
+                assertEquals(listOf("j1"), store.failedMelts(setOf("a0")).map { it.id }, "its note is back")
             } finally {
                 db.close()
             }

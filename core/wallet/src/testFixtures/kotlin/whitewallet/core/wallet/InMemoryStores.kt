@@ -264,6 +264,13 @@ class InMemoryWalletStore : WalletStore {
         journal[id]?.let { journal[id] = it.copy(renewedAtMillis = atMillis) }
     }
 
+    override suspend fun reopenFailedMelts(noteId: String) {
+        for ((id, entry) in journal) {
+            if (entry.type == OperationType.Melt && entry.status == JournalStatus.Rejected && noteId in entry.inputIds)
+                journal[id] = entry.copy(renewedAtMillis = null)
+        }
+    }
+
     override fun activities(accountId: String): Flow<List<Activity>> = activityMap.map { rows ->
         rows.values
             .filter { it.second.accountId == accountId }

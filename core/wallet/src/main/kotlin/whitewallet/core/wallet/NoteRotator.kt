@@ -104,7 +104,8 @@ internal class NoteRotator(private val wallet: Wallet) {
             }
         }
         // Done with once every note is spent (renewed, or paid later) or gone from the wallet. Not before: a renewal waiting for an
-        // answer leaves its note paying, and one that fails brings it back outstanding; an unknown note can come back too.
+        // answer leaves its note ambiguous, and one that fails brings it back outstanding; an unknown note can come back too. A scan
+        // that finds a spent or gone note again opens its melt again (KeyProber, WalletStore.reopenFailedMelts).
         for (entry in failed) {
             if (entry.inputIds.all { id -> wallet.store.note(id)?.state.let { it == null || it == NoteState.Spent } })
                 wallet.store.setRenewed(entry.id, wallet.now())

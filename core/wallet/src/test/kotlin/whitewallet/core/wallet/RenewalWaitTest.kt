@@ -74,6 +74,30 @@ class RenewalWaitTest {
             assertEquals(emptyList(), store.failedMelts(setOf("a")), "its note is no longer in the wallet")
         }
 
+    @Test
+    fun `a note a scan finds again opens its failed payment again, and is renewed`() =
+        runBlocking<Unit> {
+            LookupMint().use { mint ->
+                val wallet = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), now = { clock })
+                val accountId = (wallet.createAccount(mint.host, "Main") as CreateAccountResult.Created).accountId
+                val q = held(wallet, accountId, mint, 900)
+                wallet.store.putJournal(failedMelt(mint.host, accountId, listOf(q)))
+                val rotator = NoteRotator(wallet)
+                // Answered 0 later: taken for spent, so the payment is done with.
+                wallet.store.upsertNotes(listOf(wallet.store.note(q)!!.copy(state = NoteState.Spent)))
+                rotator.renewAfterFailedPayments(setOf(accountId))
+                assertEquals(emptyList(), wallet.store.failedMelts(setOf(accountId)))
+
+                mint.lookups[q] = note(5_000)
+                wallet.recheckKey(mint.host, KeySet.Wallet, 900)
+                assertEquals(NoteState.Outstanding, wallet.store.note(q)?.state, "the mint holds it again")
+                assertEquals(listOf("melt"), wallet.store.failedMelts(setOf(accountId)).map { it.id }, "open again")
+                mint.callback = error("Not now.")
+                rotator.renewAfterFailedPayments(setOf(accountId))
+                assertEquals(1, mint.callbacks, "its renewal is tried")
+            }
+        }
+
     /** A note of the account's own on [mint] at wallet key [index]; its key as hex. */
     private suspend fun held(wallet: Wallet, accountId: String, mint: LookupMint, index: Long): String {
         val id = KeySet.Wallet.key(accountId, mint.host, index)

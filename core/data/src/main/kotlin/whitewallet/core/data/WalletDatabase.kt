@@ -147,6 +147,13 @@ internal interface WalletDao {
 
     @Query("UPDATE journal SET renewedAtMillis = :atMillis WHERE id = :id") suspend fun setRenewed(id: String, atMillis: Long)
 
+    // Rare (a scan finding a note again), so a pass over the done melts is fine; inputIds is comma-separated.
+    @Query(
+        "UPDATE journal SET renewedAtMillis = NULL WHERE type = 'Melt' AND status = 'Rejected' AND renewedAtMillis IS NOT NULL " +
+            "AND (',' || inputIds || ',') LIKE ('%,' || :noteId || ',%')"
+    )
+    suspend fun reopenFailedMelts(noteId: String)
+
     // Newest first; rowid orders rows written in the same millisecond (@Upsert keeps a row's rowid).
     @Query("SELECT * FROM activity WHERE accountId = :accountId ORDER BY createdAtMillis DESC, rowid DESC")
     fun activities(accountId: String): Flow<List<ActivityEntity>>

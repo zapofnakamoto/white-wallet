@@ -135,6 +135,8 @@ internal class KeyProber(private val wallet: Wallet) {
                         )
                     )
                 }
+                // Back from spent or gone: a failed payment it was in may have to renew it again (NoteRotator.renewAfterFailedPayments).
+                if (existing == null || existing.state == NoteState.Spent) wallet.store.reopenFailedMelts(noteId)
                 if (existing == null) ensureCounterPast(id)
                 KeyProbe.Outstanding(info.maxWithdrawableMsat, certificate != null, imported = existing == null, now)
             } catch (e: NoteLookupError) {
