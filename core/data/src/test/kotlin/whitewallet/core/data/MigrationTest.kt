@@ -591,6 +591,46 @@ class MigrationTest {
         }
 
     @Test
+    fun `a wallet of version 12 keeps its notes, journal and received notes, each read by its state`() =
+        runBlocking<Unit> {
+            val q = "u".repeat(64)
+            val r = "v".repeat(64)
+            val s = "w".repeat(64)
+            oldDatabase("v12.db", 12) {
+                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
+                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
+                execSQL(
+                    "INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 0, 3, 2000, NULL, 'Outstanding', 5, NULL, NULL, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO notes VALUES ('$r', 'a0', 'one.example', 'KeyPath', 0, 4, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$r', 'ck1x', '', " +
+                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO received_notes VALUES ('$s', 'a0', 'one.example', 'https://one.example/w', NULL, NULL, NULL, 3000, " +
+                        "NULL, NULL, 'Claimed', 'j1', 5, 6, NULL, NULL)"
+                )
+            }
+            val db =
+                Room.databaseBuilder(context, WalletDatabase::class.java, "v12.db")
+                    .addMigrations(*WalletDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val store = RoomWalletStore(db)
+                assertEquals(listOf(q), store.notes("a0", setOf(NoteState.Outstanding)).first().map { it.id })
+                assertEquals(listOf(r), store.notes("a0", setOf(NoteState.Spent)).first().map { it.id })
+                assertEquals(listOf("j1"), store.journal(setOf(JournalStatus.Rejected)).map { it.id })
+                assertEquals(listOf(s), store.receivedNotes(setOf(ReceivedState.Claimed)).map { it.id })
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
     fun `collecting, its fee cap and its waits stay each account's`() =
         runBlocking<Unit> {
             val file = File(context.filesDir, "collect.preferences_pb").apply { delete() }

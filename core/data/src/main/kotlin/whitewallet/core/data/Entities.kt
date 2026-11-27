@@ -107,7 +107,7 @@ private const val RESTRICT = ForeignKey.RESTRICT
 @Entity(
     tableName = "notes",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId")],
+    indices = [Index("accountId", "state")],
 )
 internal data class NoteEntity(
     @PrimaryKey val id: String,
@@ -324,7 +324,7 @@ internal data class KeyCheckEntity(
 @Entity(
     tableName = "journal",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId")],
+    indices = [Index("accountId"), Index("status", "createdAtMillis")],
 )
 internal data class JournalEntity(
     @PrimaryKey val id: String,
@@ -456,7 +456,7 @@ internal data class ActivityEntity(
 @Entity(
     tableName = "received_notes",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId")],
+    indices = [Index("accountId"), Index("state")],
 )
 internal data class ReceivedNoteEntity(
     @PrimaryKey val id: String,

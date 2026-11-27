@@ -184,7 +184,7 @@ internal interface WalletDao {
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -204,6 +204,7 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration9To10,
                 Migration10To11,
                 Migration11To12,
+                Migration12To13,
             )
     }
 }
@@ -714,5 +715,15 @@ internal object Migration10To11 : Migration(10, 11) {
 internal object Migration11To12 : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE notes ADD COLUMN `handedOut` TEXT")
+    }
+}
+
+/** Notes are found by their state, journal entries and received notes by theirs: indexes, so a read doesn't pass every row. */
+internal object Migration12To13 : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_notes_accountId`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_accountId_state` ON `notes` (`accountId`, `state`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_status_createdAtMillis` ON `journal` (`status`, `createdAtMillis`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_state` ON `received_notes` (`state`)")
     }
 }
