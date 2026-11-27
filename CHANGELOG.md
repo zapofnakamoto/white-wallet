@@ -152,6 +152,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - History is read only while its tab is shown, and no longer with every change of the balance; its filters are worked
   out once per change. A failed payment is looked at for renewing its notes only until they are all renewed or spent
   (database version 14), no longer on every refresh for good.
+- Brand events read only history that may still be news, rows since the app started and rows still open (database
+  version 15), not every row on each change. A wallet's accounts are read without working out each account's balance,
+  and screens redraw only when what they show changed, not on every write to the store or the settings.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no
@@ -316,6 +319,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A mint that refused to renew the notes of a failed payment was asked again on every refresh, without end. It is now
   left alone for an hour (`note.renewal.wait.after.refusal.millis`), kept across restarts; the notes stay in the
   balance meanwhile.
+- For brands: switching from an account whose phrase isn't backed up to one of a wallet that is could send
+  `WalletEvent.BackupDone`. It now comes only when the active wallet's backup is verified.
 - For brands: a font family's weights are used. Every text was drawn in the family's regular weight, whatever
   `brand_text_<style>_weight` or the style itself asked for, so a brand's bold headline came out regular.
 - Moving money between mints said contradicting fees: the preview "₿997 arrives after a fee of ₿-1", the result "after

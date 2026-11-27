@@ -134,10 +134,10 @@ internal class DataStorePreferences(
         prefs.edit { it.remove(addressChecksKey(accountId)) }
     }
 
-    /** Stored as "host pubkey" (a host never contains a space). */
     /** [value] of the preferences, following them: each edit rewrites the whole file, so only a change of [value] is passed on. */
     private fun <T> read(value: (Preferences) -> T): Flow<T> = prefs.data.map(value).distinctUntilChanged()
 
+    /** Stored as "host pubkey" (a host never contains a space). */
     private fun mintKey(entry: String): MintKey? = entry.split(' ').takeIf { it.size == 2 }?.let { MintKey(it[0], it[1]) }
 
     override val notesSort: Flow<String?> = read { it[NOTES_SORT] }
