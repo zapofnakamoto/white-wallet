@@ -26,23 +26,27 @@ class WalletEvents(private val wallet: Wallet, private val clock: () -> Long = S
     @OptIn(ExperimentalCoroutinesApi::class)
     val events: Flow<WalletEvent> = flow {
         var previous: Snapshot? = null
-        // An account's history loads after the switch to it: only rows recorded since then are new.
+        // An account's history loads after the switch to it: only rows recorded since then are new. Its backup comes with it, so a switch
+        // to a wallet already backed up is never taken for a backup of the one before.
         val history =
             wallet.activeAccount
                 .map { it?.account?.id }
                 .distinctUntilChanged()
                 .flatMapLatest { id ->
                     val since = clock()
-                    if (id == null) flowOf(History(null, since, emptyList()))
-                    else wallet.store.recentAndOpenActivities(id, since).map { History(id, since, it) }
+                    if (id == null) flowOf(History(null, since, emptyList(), backedUp = false))
+                    else
+                        combine(wallet.store.recentAndOpenActivities(id, since), wallet.backupVerifiedOf(id)) { rows, backedUp ->
+                            History(id, since, rows, backedUp)
+                        }
                 }
-        combine(history, wallet.accounts, wallet.backupVerified, wallet.lastPolicyRun) { h, accounts, backedUp, run ->
+        combine(history, wallet.accounts, wallet.lastPolicyRun) { h, accounts, run ->
                 Snapshot(
                     h.accountId,
                     h.since,
                     h.rows.filter { it.accountId == h.accountId }.associateBy { it.id },
                     accounts.size,
-                    backedUp,
+                    h.backedUp,
                     run,
                 )
             }
@@ -60,7 +64,7 @@ class WalletEvents(private val wallet: Wallet, private val clock: () -> Long = S
         return if (settled.isEmpty()) now else now.copy(activity = now.activity + settled.associateBy { it.id })
     }
 
-    private class History(val accountId: String?, val since: Long, val rows: List<Activity>)
+    private class History(val accountId: String?, val since: Long, val rows: List<Activity>, val backedUp: Boolean)
 
     internal data class Snapshot(
         val accountId: String?,

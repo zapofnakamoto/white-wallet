@@ -355,7 +355,10 @@ class Wallet(
     val incomingMsat: Flow<Long> = receivedNotes.map { notes ->
         notes.filter { it.isPending }.sumOf { it.amountMsat ?: it.declaredMsat ?: 0 }
     }
-    val backupVerified: Flow<Boolean> = ofActive(false) { id -> flow { emitAll(seeds.backupVerified(walletOf(id))) } }
+    val backupVerified: Flow<Boolean> = ofActive(false, ::backupVerifiedOf)
+
+    /** Whether the phrase of [accountId]'s wallet was written down and checked. */
+    internal fun backupVerifiedOf(accountId: String): Flow<Boolean> = flow { emitAll(seeds.backupVerified(walletOf(accountId))) }
 
     /**
      * The last known status of the active account's primary address; null until checked. A refresh never checks it: it is checked where the

@@ -158,4 +158,28 @@ class WalletEventsTest {
         runCurrent()
         assertEquals(listOf(WalletEvent.NoteSpent(1_000), WalletEvent.PaymentReceived(1_000)), seen)
     }
+
+    @Test
+    fun `switching to a wallet already backed up is no backup, verifying the active one is`() = runTest {
+        val store = InMemoryWalletStore()
+        val seeds = InMemorySeedStore()
+        store.addAccount("a", "Main", null)
+        store.addAccount("b", "Other", null)
+        seeds.setBackupVerified("b")
+        store.setActiveAccount("a")
+        val wallet = Wallet(store, seeds, LnurlcashClient(), scope = backgroundScope)
+
+        val seen = mutableListOf<WalletEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { WalletEvents(wallet) { 100 }.events.collect { seen += it } }
+        runCurrent()
+        store.setActiveAccount("b")
+        runCurrent()
+        store.setActiveAccount("a")
+        runCurrent()
+        assertEquals(emptyList(), seen, "another wallet's backup")
+
+        seeds.setBackupVerified("a")
+        runCurrent()
+        assertEquals(listOf<WalletEvent>(WalletEvent.BackupDone), seen)
+    }
 }
