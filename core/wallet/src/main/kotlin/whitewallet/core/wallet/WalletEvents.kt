@@ -1,8 +1,13 @@
 package whitewallet.core.wallet
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import whitewallet.brand.ProblemKind
 import whitewallet.brand.WalletEvent
 import whitewallet.core.model.Activity
@@ -13,26 +18,49 @@ import whitewallet.core.model.ActivityStatus
  * The [WalletEvent]s brands react to, read from what the wallet records anyway (the active account's history and last run of its note
  * policies, its accounts and its backup), so no money path has to report them. What is already there when collecting starts, or when the
  * user switches accounts, is no event.
+ *
+ * Of the history only what may still be news is read ([WalletStore.recentAndOpenActivities]): rows recorded since then, and rows whose
+ * status can still change. A row that leaves that set (it settled) is looked up by its id once, for its final status.
  */
 class WalletEvents(private val wallet: Wallet, private val clock: () -> Long = System::currentTimeMillis) {
+    @OptIn(ExperimentalCoroutinesApi::class)
     val events: Flow<WalletEvent> = flow {
         var previous: Snapshot? = null
-        combine(wallet.activeAccount, wallet.activity, wallet.accounts, wallet.backupVerified, wallet.lastPolicyRun) {
-                active,
-                activity,
-                accounts,
-                backedUp,
-                run ->
-                val id = active?.account?.id
-                // An account's history loads after the switch to it: only rows recorded since then are new.
-                val since = previous?.takeIf { it.accountId == id }?.since ?: clock()
-                Snapshot(id, since, activity.filter { it.accountId == id }.associateBy { it.id }, accounts.size, backedUp, run)
+        // An account's history loads after the switch to it: only rows recorded since then are new.
+        val history =
+            wallet.activeAccount
+                .map { it?.account?.id }
+                .distinctUntilChanged()
+                .flatMapLatest { id ->
+                    val since = clock()
+                    if (id == null) flowOf(History(null, since, emptyList()))
+                    else wallet.store.recentAndOpenActivities(id, since).map { History(id, since, it) }
+                }
+        combine(history, wallet.accounts, wallet.backupVerified, wallet.lastPolicyRun) { h, accounts, backedUp, run ->
+                Snapshot(
+                    h.accountId,
+                    h.since,
+                    h.rows.filter { it.accountId == h.accountId }.associateBy { it.id },
+                    accounts.size,
+                    backedUp,
+                    run,
+                )
             }
             .collect { now ->
-                previous?.let { before -> changes(before, now).forEach { emit(it) } }
+                previous?.let { before -> changes(before, withSettled(before, now)).forEach { emit(it) } }
                 previous = now
             }
     }
+
+    /** [now], with the rows of [before] that settled since (no longer recent or open), as they are now: their change is news. */
+    private suspend fun withSettled(before: Snapshot, now: Snapshot): Snapshot {
+        if (before.accountId != now.accountId) return now
+        val settled =
+            (before.activity.keys - now.activity.keys).mapNotNull { wallet.store.activity(it) }.filter { it.accountId == now.accountId }
+        return if (settled.isEmpty()) now else now.copy(activity = now.activity + settled.associateBy { it.id })
+    }
+
+    private class History(val accountId: String?, val since: Long, val rows: List<Activity>)
 
     internal data class Snapshot(
         val accountId: String?,

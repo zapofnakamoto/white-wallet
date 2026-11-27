@@ -231,6 +231,29 @@ class RoomWalletStoreTest {
         }
 
     @Test
+    fun `history that may still be news is read, rows since a time and rows still open, each once`() =
+        runBlocking<Unit> {
+            account("acc")
+            account("other", walletId = "acc", index = 1)
+            fun row(id: String, status: ActivityStatus, at: Long, accountId: String = "acc") =
+                Activity(id, accountId, ActivityKind.Sent, 1_000, null, "mint.example", null, null, null, false, status, null, at)
+            listOf(
+                    row("old done", ActivityStatus.Done, 1),
+                    row("old pending", ActivityStatus.Pending, 1),
+                    row("old unverified", ActivityStatus.Unverified, 1),
+                    row("new done", ActivityStatus.Done, 10),
+                    row("new pending", ActivityStatus.Pending, 10),
+                    row("theirs", ActivityStatus.Pending, 10, accountId = "other"),
+                )
+                .forEach { store.putActivity(it) }
+            assertEquals(
+                setOf("old pending", "old unverified", "new done", "new pending"),
+                store.recentAndOpenActivities("acc", 10).first().map { it.id }.toSet(),
+            )
+            assertEquals(4, store.recentAndOpenActivities("acc", 10).first().size, "a new row still open comes once")
+        }
+
+    @Test
     fun `history rows linked to an operation are settled with it`() =
         runBlocking<Unit> {
             account("acc")

@@ -2,13 +2,21 @@ package whitewallet.core.wallet
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import whitewallet.brand.ProblemKind
 import whitewallet.brand.WalletEvent
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
 import whitewallet.core.wallet.WalletEvents.Snapshot
+import whitewallet.lnurlcash.client.LnurlcashClient
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WalletEventsTest {
     private fun row(
         id: String,
@@ -124,5 +132,30 @@ class WalletEventsTest {
     fun `a new account and a verified backup are events`() {
         assertEquals(listOf<WalletEvent>(WalletEvent.AccountCreated), WalletEvents.changes(snapshot(), snapshot(accounts = 2)))
         assertEquals(listOf<WalletEvent>(WalletEvent.BackupDone), WalletEvents.changes(snapshot(), snapshot(backedUp = true)))
+    }
+
+    @Test
+    fun `only what may still be news is read, and a row that settles after it was read is still news`() = runTest {
+        val store = InMemoryWalletStore()
+        store.addAccount("a", "Main", null)
+        val wallet = Wallet(store, InMemorySeedStore(), LnurlcashClient(), scope = backgroundScope)
+        // Recorded before collecting starts: done ones are history, a note handed out is still open.
+        store.putActivity(row("done", ActivityKind.Received, at = 10))
+        store.putActivity(row("handed", ActivityKind.SentNote, ActivityStatus.Pending, at = 10))
+        assertEquals(listOf("handed"), store.recentAndOpenActivities("a", 100).first().map { it.id }, "nothing settled is read")
+
+        val seen = mutableListOf<WalletEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { WalletEvents(wallet) { 100 }.events.collect { seen += it } }
+        runCurrent()
+        store.putActivity(row("done", ActivityKind.Received, at = 10))
+        runCurrent()
+        assertEquals(emptyList(), seen, "an old row written again is no news")
+
+        store.putActivity(row("handed", ActivityKind.SentNote, ActivityStatus.Done, at = 10))
+        runCurrent()
+        assertEquals(listOf<WalletEvent>(WalletEvent.NoteSpent(1_000)), seen, "settled: no longer open, but its change is news")
+        store.putActivity(row("new", ActivityKind.Received, at = 120))
+        runCurrent()
+        assertEquals(listOf(WalletEvent.NoteSpent(1_000), WalletEvent.PaymentReceived(1_000)), seen)
     }
 }

@@ -491,7 +491,12 @@ enum class ActivityStatus {
      * A sent note the user removed for good while its mint didn't know it: whether its recipient claimed it isn't known. Not necessarily
      * the end: a lookup by its id, should the mint know it again, can still tell.
      */
-    Unverified,
+    Unverified;
+
+    companion object {
+        /** The statuses a row can still leave: [Pending] settles, [Unverified] can still turn out claimed. The others are final. */
+        val OPEN: Set<ActivityStatus> = setOf(Pending, Unverified)
+    }
 }
 
 /**

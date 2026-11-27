@@ -158,6 +158,13 @@ internal interface WalletDao {
     @Query("SELECT * FROM activity WHERE accountId = :accountId ORDER BY createdAtMillis DESC, rowid DESC")
     fun activities(accountId: String): Flow<List<ActivityEntity>>
 
+    // Two indexed reads, joined: an OR across the two columns would pass every row of the account.
+    @Query(
+        "SELECT * FROM activity WHERE accountId = :accountId AND createdAtMillis >= :sinceMillis " +
+            "UNION SELECT * FROM activity WHERE accountId = :accountId AND status IN ('Pending', 'Unverified')"
+    )
+    fun recentAndOpenActivities(accountId: String, sinceMillis: Long): Flow<List<ActivityEntity>>
+
     @Query("SELECT * FROM activity WHERE accountId = :accountId AND status = :status")
     suspend fun activities(accountId: String, status: String): List<ActivityEntity>
 
@@ -202,7 +209,7 @@ internal interface WalletDao {
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -224,6 +231,7 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration11To12,
                 Migration12To13,
                 Migration13To14,
+                Migration14To15,
             )
     }
 }
@@ -757,5 +765,12 @@ internal object Migration13To14 : Migration(13, 14) {
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis` ON `journal` (`type`, `status`, `renewedAtMillis`)"
         )
+    }
+}
+
+/** History rows whose status can still change are found by it (see WalletEvents): an index, so reading them doesn't pass every row. */
+internal object Migration14To15 : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_accountId_status` ON `activity` (`accountId`, `status`)")
     }
 }

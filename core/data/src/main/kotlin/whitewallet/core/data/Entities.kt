@@ -401,7 +401,7 @@ internal data class JournalEntity(
 @Entity(
     tableName = "activity",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = CASCADE)],
-    indices = [Index("accountId", "createdAtMillis"), Index("journalId")],
+    indices = [Index("accountId", "createdAtMillis"), Index("journalId"), Index("accountId", "status")],
 )
 internal data class ActivityEntity(
     @PrimaryKey val id: String,

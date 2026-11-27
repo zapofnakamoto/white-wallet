@@ -591,6 +591,33 @@ class MigrationTest {
         }
 
     @Test
+    fun `a wallet of version 14 keeps its history, its open rows found by their status`() =
+        runBlocking<Unit> {
+            oldDatabase("v14.db", 14) {
+                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
+                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
+                execSQL(
+                    "INSERT INTO activity VALUES ('n1', 'a0', 'SentNote', 1000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Pending', NULL, 5)"
+                )
+                execSQL(
+                    "INSERT INTO activity VALUES ('r1', 'a0', 'Received', 2000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Done', NULL, 5)"
+                )
+            }
+            val db =
+                Room.databaseBuilder(context, WalletDatabase::class.java, "v14.db")
+                    .addMigrations(*WalletDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val store = RoomWalletStore(db)
+                assertEquals(listOf("n1"), store.recentAndOpenActivities("a0", 6).first().map { it.id })
+                assertEquals(2, store.activities("a0").first().size)
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
     fun `a wallet of version 13 keeps its failed melts, each read for renewals until marked done`() =
         runBlocking<Unit> {
             val q = "u".repeat(64)

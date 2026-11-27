@@ -278,6 +278,9 @@ class InMemoryWalletStore : WalletStore {
             .map { it.second }
     }
 
+    override fun recentAndOpenActivities(accountId: String, sinceMillis: Long): Flow<List<Activity>> =
+        activities(accountId).map { rows -> rows.filter { it.createdAtMillis >= sinceMillis || it.status in ActivityStatus.OPEN } }
+
     override suspend fun activities(accountId: String, status: ActivityStatus) =
         activityMap.value.values.map { it.second }.filter { it.accountId == accountId && it.status == status }
 

@@ -141,6 +141,12 @@ interface WalletStore {
     /** The account's history, newest first. */
     fun activities(accountId: String): Flow<List<Activity>>
 
+    /**
+     * The account's history rows recorded at or after [sinceMillis], and those whose status can still change ([ActivityStatus.OPEN]), in no
+     * particular order: what may still be news.
+     */
+    fun recentAndOpenActivities(accountId: String, sinceMillis: Long): Flow<List<Activity>>
+
     /** The account's history rows in [status], in no particular order. */
     suspend fun activities(accountId: String, status: ActivityStatus): List<Activity>
 
