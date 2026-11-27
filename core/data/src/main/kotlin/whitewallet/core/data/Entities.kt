@@ -324,7 +324,7 @@ internal data class KeyCheckEntity(
 @Entity(
     tableName = "journal",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId"), Index("status", "createdAtMillis")],
+    indices = [Index("accountId"), Index("status", "createdAtMillis"), Index("type", "status", "renewedAtMillis")],
 )
 internal data class JournalEntity(
     @PrimaryKey val id: String,
@@ -343,6 +343,7 @@ internal data class JournalEntity(
     val createdAtMillis: Long,
     val updatedAtMillis: Long,
     val verifyUrl: String?,
+    val renewedAtMillis: Long? = null,
 ) {
     fun toModel() =
         JournalEntry(
@@ -360,6 +361,7 @@ internal data class JournalEntity(
             createdAtMillis,
             updatedAtMillis,
             verifyUrl,
+            renewedAtMillis,
         )
 
     companion object {
@@ -383,6 +385,7 @@ internal data class JournalEntity(
                 e.createdAtMillis,
                 e.updatedAtMillis,
                 e.verifyUrl,
+                e.renewedAtMillis,
             )
 
         private fun String.split(): List<String> = if (isEmpty()) emptyList() else split(',')

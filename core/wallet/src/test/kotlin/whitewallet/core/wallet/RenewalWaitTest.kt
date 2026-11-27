@@ -13,7 +13,10 @@ import whitewallet.core.wallet.LookupMint.Companion.error
 import whitewallet.core.wallet.LookupMint.Companion.note
 import whitewallet.lnurlcash.client.LnurlcashClient
 
-/** The notes of a failed payment are renewed on each refresh, but a mint that refuses a renewal is left alone for a while. */
+/**
+ * The notes of a failed payment are renewed on each refresh, but a mint that refuses a renewal is left alone for a while; the payment is
+ * read until none of its notes can come back.
+ */
 class RenewalWaitTest {
     private var clock = 1_800_000_000_000L
 
@@ -25,7 +28,7 @@ class RenewalWaitTest {
                 val accountId = (wallet.createAccount(mint.host, "Main") as CreateAccountResult.Created).accountId
                 val first = held(wallet, accountId, mint, 900)
                 val second = held(wallet, accountId, mint, 901)
-                wallet.store.putJournal(failedMelt(mint, accountId, listOf(first, second)))
+                wallet.store.putJournal(failedMelt(mint.host, accountId, listOf(first, second)))
                 mint.lookups[first] = note(5_000)
                 mint.lookups[second] = note(5_000)
                 mint.callback = error("Not now.")
@@ -44,6 +47,33 @@ class RenewalWaitTest {
             }
         }
 
+    @Test
+    fun `a failed payment is read until each of its notes is spent or gone, not while one may come back`() =
+        runBlocking<Unit> {
+            val store = InMemoryWalletStore()
+            val wallet = Wallet(store, InMemorySeedStore(), LnurlcashClient(), now = { clock })
+            store.addAccount("a", "Main", null, "mint.example")
+            fun note(q: String, state: NoteState) = Note(q, "a", "mint.example", NoteKind.KeyPath, 0, 1, 5_000, null, state, clock)
+            val (first, second) = "1".repeat(64) to "2".repeat(64)
+            store.upsertNotes(listOf(note(first, NoteState.Paying), note(second, NoteState.Spent)))
+            store.putJournal(failedMelt("mint.example", "a", listOf(first, second)))
+            val rotator = NoteRotator(wallet)
+
+            for (state in listOf(NoteState.Paying, NoteState.Ambiguous, NoteState.Unknown, NoteState.Shared)) {
+                store.upsertNotes(listOf(note(first, state)))
+                rotator.renewAfterFailedPayments(setOf("a"))
+                assertEquals(listOf("melt"), store.failedMelts(setOf("a")).map { it.id }, "$state may still come back")
+            }
+            store.upsertNotes(listOf(note(first, NoteState.Spent)))
+            rotator.renewAfterFailedPayments(setOf("a"))
+            assertEquals(emptyList(), store.failedMelts(setOf("a")), "every note spent")
+            assertEquals(clock, store.journalEntry("melt")?.renewedAtMillis)
+
+            store.putJournal(failedMelt("mint.example", "a", listOf("3".repeat(64))).copy(id = "gone"))
+            rotator.renewAfterFailedPayments(setOf("a"))
+            assertEquals(emptyList(), store.failedMelts(setOf("a")), "its note is no longer in the wallet")
+        }
+
     /** A note of the account's own on [mint] at wallet key [index]; its key as hex. */
     private suspend fun held(wallet: Wallet, accountId: String, mint: LookupMint, index: Long): String {
         val id = KeySet.Wallet.key(accountId, mint.host, index)
@@ -54,13 +84,13 @@ class RenewalWaitTest {
         return q
     }
 
-    private fun failedMelt(mint: LookupMint, accountId: String, inputs: List<String>) =
+    private fun failedMelt(host: String, accountId: String, inputs: List<String>) =
         JournalEntry(
             id = "melt",
             accountId,
             OperationType.Melt,
-            mint.host,
-            mint.withdrawUrl,
+            host,
+            "http://$host/w",
             inputIds = inputs,
             inputK1s = emptyList(),
             outputs = emptyList(),

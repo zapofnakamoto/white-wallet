@@ -3,11 +3,9 @@ package whitewallet.core.wallet
 import kotlinx.coroutines.flow.first
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
-import whitewallet.core.model.JournalStatus
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
-import whitewallet.core.model.OperationType
 
 sealed interface RotateResult {
     /** The note now lives at wallet key (purpose 0) [toIndex]. */
@@ -81,15 +79,12 @@ internal class NoteRotator(private val wallet: Wallet) {
      * Renews every note of the accounts [accountIds] whose own payment failed: its spend went to the mint with that payment, so it moves on
      * to a fresh key once it is back ([NoteState.Outstanding]). Done on each refresh until it lands; a mint that doesn't answer is left for
      * the next one, and one that refuses waits [WalletSettings.noteRenewalWaitAfterRefusalMillis] for that account. A melt that never sent
-     * its spend renews its note too: a rotate is free.
+     * its spend renews its note too: a rotate is free. A failed melt is read until none of its notes can come back to be renewed.
      */
     suspend fun renewAfterFailedPayments(accountIds: Set<String>) {
-        val inputs =
-            wallet.store
-                .journal(setOf(JournalStatus.Rejected))
-                .filter { it.type == OperationType.Melt && it.accountId in accountIds }
-                .flatMapTo(HashSet()) { it.inputIds }
-        if (inputs.isEmpty()) return
+        val failed = wallet.store.failedMelts(accountIds)
+        if (failed.isEmpty()) return
+        val inputs = failed.flatMapTo(HashSet()) { it.inputIds }
         val now = wallet.now()
         val returned = accountIds.flatMap { id ->
             val waits = wallet.renewalWaits(id)
@@ -107,6 +102,12 @@ internal class NoteRotator(private val wallet: Wallet) {
                 refused += note.accountId
                 wallet.waitToRenew(note.accountId, host, wallet.now() + wallet.settings.noteRenewalWaitAfterRefusalMillis)
             }
+        }
+        // Done with once every note is spent (renewed, or paid later) or gone from the wallet. Not before: a renewal waiting for an
+        // answer leaves its note paying, and one that fails brings it back outstanding; an unknown note can come back too.
+        for (entry in failed) {
+            if (entry.inputIds.all { id -> wallet.store.note(id)?.state.let { it == null || it == NoteState.Spent } })
+                wallet.store.setRenewed(entry.id, wallet.now())
         }
     }
 

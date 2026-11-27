@@ -160,6 +160,10 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override suspend fun journalEntry(id: String) = dao.journalEntry(id)?.toModel()
 
+    override suspend fun failedMelts(accountIds: Set<String>) = dao.failedMelts(accountIds.toList()).map { it.toModel() }
+
+    override suspend fun setRenewed(id: String, atMillis: Long) = dao.setRenewed(id, atMillis)
+
     override fun activities(accountId: String): Flow<List<Activity>> = dao.activities(accountId).map { rows -> rows.map { it.toModel() } }
 
     override suspend fun activities(accountId: String, status: ActivityStatus) = dao.activities(accountId, status.name).map { it.toModel() }

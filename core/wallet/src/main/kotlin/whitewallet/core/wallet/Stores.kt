@@ -159,6 +159,12 @@ interface WalletStore {
     /** The journal entry [id], whatever its status, if there is one. */
     suspend fun journalEntry(id: String): JournalEntry?
 
+    /** The failed melts ([JournalStatus.Rejected]) of [accountIds] whose notes may still need renewing ([JournalEntry.renewedAtMillis]). */
+    suspend fun failedMelts(accountIds: Set<String>): List<JournalEntry>
+
+    /** Marks the failed melt [id] done with: every one of its notes was renewed or spent. */
+    suspend fun setRenewed(id: String, atMillis: Long)
+
     /** The account's received notes (see [ReceivedNote]), newest first. */
     fun receivedNotes(accountId: String): Flow<List<ReceivedNote>>
 

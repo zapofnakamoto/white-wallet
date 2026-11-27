@@ -139,6 +139,14 @@ internal interface WalletDao {
 
     @Query("SELECT * FROM journal WHERE id = :id") suspend fun journalEntry(id: String): JournalEntity?
 
+    @Query(
+        "SELECT * FROM journal WHERE type = 'Melt' AND status = 'Rejected' AND renewedAtMillis IS NULL AND accountId IN (:accountIds) " +
+            "ORDER BY createdAtMillis"
+    )
+    suspend fun failedMelts(accountIds: List<String>): List<JournalEntity>
+
+    @Query("UPDATE journal SET renewedAtMillis = :atMillis WHERE id = :id") suspend fun setRenewed(id: String, atMillis: Long)
+
     // Newest first; rowid orders rows written in the same millisecond (@Upsert keeps a row's rowid).
     @Query("SELECT * FROM activity WHERE accountId = :accountId ORDER BY createdAtMillis DESC, rowid DESC")
     fun activities(accountId: String): Flow<List<ActivityEntity>>
@@ -187,7 +195,7 @@ internal interface WalletDao {
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -208,6 +216,7 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration10To11,
                 Migration11To12,
                 Migration12To13,
+                Migration13To14,
             )
     }
 }
@@ -728,5 +737,18 @@ internal object Migration12To13 : Migration(12, 13) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_accountId_state` ON `notes` (`accountId`, `state`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_status_createdAtMillis` ON `journal` (`status`, `createdAtMillis`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_state` ON `received_notes` (`state`)")
+    }
+}
+
+/**
+ * A failed melt remembers when its notes were all renewed or spent (JournalEntry.renewedAtMillis): from then on it isn't read for renewals.
+ * Every failed melt starts open; the next refresh closes those that are done.
+ */
+internal object Migration13To14 : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE journal ADD COLUMN `renewedAtMillis` INTEGER")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis` ON `journal` (`type`, `status`, `renewedAtMillis`)"
+        )
     }
 }

@@ -591,6 +591,41 @@ class MigrationTest {
         }
 
     @Test
+    fun `a wallet of version 13 keeps its failed melts, each read for renewals until marked done`() =
+        runBlocking<Unit> {
+            val q = "u".repeat(64)
+            oldDatabase("v13.db", 13) {
+                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
+                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
+                execSQL(
+                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$q', 'ck1x', '', " +
+                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO journal VALUES ('j2', 'a0', 'Rotate', 'one.example', 'https://one.example/w', '$q', 'ck1y', '', " +
+                        "'https://one.example/w/cb?k1=ck1y', 'Rejected', NULL, 7, 8, NULL)"
+                )
+            }
+            val db =
+                Room.databaseBuilder(context, WalletDatabase::class.java, "v13.db")
+                    .addMigrations(*WalletDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val store = RoomWalletStore(db)
+                val melt = store.failedMelts(setOf("a0")).single()
+                assertEquals("j1", melt.id)
+                assertNull(melt.renewedAtMillis)
+                assertEquals(emptyList(), store.failedMelts(setOf("other")).map { it.id }, "only the accounts asked for")
+                store.setRenewed("j1", 9)
+                assertEquals(emptyList(), store.failedMelts(setOf("a0")))
+                assertEquals(9L, store.journalEntry("j1")?.renewedAtMillis)
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
     fun `a wallet of version 12 keeps its notes, journal and received notes, each read by its state`() =
         runBlocking<Unit> {
             val q = "u".repeat(64)

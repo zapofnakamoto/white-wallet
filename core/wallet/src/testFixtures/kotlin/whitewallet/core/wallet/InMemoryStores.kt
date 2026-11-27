@@ -16,6 +16,7 @@ import whitewallet.core.model.Mint
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
+import whitewallet.core.model.OperationType
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.RegisteredAddress
@@ -253,6 +254,15 @@ class InMemoryWalletStore : WalletStore {
     override suspend fun journal(statuses: Set<JournalStatus>) = journal.values.filter { it.status in statuses }
 
     override suspend fun journalEntry(id: String) = journal[id]
+
+    override suspend fun failedMelts(accountIds: Set<String>) =
+        journal.values.filter {
+            it.type == OperationType.Melt && it.status == JournalStatus.Rejected && it.renewedAtMillis == null && it.accountId in accountIds
+        }
+
+    override suspend fun setRenewed(id: String, atMillis: Long) {
+        journal[id]?.let { journal[id] = it.copy(renewedAtMillis = atMillis) }
+    }
 
     override fun activities(accountId: String): Flow<List<Activity>> = activityMap.map { rows ->
         rows.values
