@@ -117,7 +117,7 @@ internal class Restore(private val wallet: Wallet) {
         run: LookupRun = LookupRun(wallet.settings.scanLookupsAtOnce),
         onProgress: (host: String, ScanProgress) -> Unit = { _, _ -> },
     ): Map<String, OnboardResult> {
-        val highest = suspend { wallet.store.accounts.first().filter { it.account.walletId == walletId }.maxOf { it.account.index } }
+        val highest = suspend { wallet.store.accountsOf(walletId).maxOf { it.index } }
         val before = highest()
         // Where each mint's scan stopped: the first index whose accounts it found unused, or the first it didn't look at.
         val stops = mutableMapOf<String, Long>()
@@ -173,7 +173,7 @@ internal class Restore(private val wallet: Wallet) {
     ): Boolean {
         val known = wallet.store.mint(walletId, host) ?: return true
         val mint = KeyCheckedMint.of(wallet, known) ?: return false
-        val accounts = wallet.store.accounts.first().map { it.account }.filter { it.walletId == walletId }
+        val accounts = wallet.store.accountsOf(walletId)
         val ids = accounts.flatMap { account ->
             wallet.store
                 .notes(account.id, setOf(NoteState.Outstanding, NoteState.Unknown))
@@ -237,7 +237,7 @@ internal class Restore(private val wallet: Wallet) {
         from: Long = 0,
         onProgress: (ScanProgress) -> Unit = {},
     ): WalletScan {
-        val accounts = wallet.store.accounts.first().map { it.account }.filter { it.walletId == walletId }
+        val accounts = wallet.store.accountsOf(walletId)
         val byIndex = accounts.associateBy { it.index }
         val progress = mutableListOf<ScanProgress.AccountScan>()
         val last = accounts.maxOf { it.index }

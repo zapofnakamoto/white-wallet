@@ -45,6 +45,9 @@ interface WalletStore {
 
     suspend fun account(id: String): Account?
 
+    /** The accounts of wallet [walletId], oldest first: the rows alone, without what [accounts] works out for each. */
+    suspend fun accountsOf(walletId: String): List<Account>
+
     /** Saves [account] in its wallet ([Account.walletId]), which must be saved already; an update keeps everything of the account. */
     suspend fun saveAccount(account: Account)
 

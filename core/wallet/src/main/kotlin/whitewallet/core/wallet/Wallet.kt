@@ -289,7 +289,7 @@ class Wallet(
         get() = store.accounts
 
     val activeAccount: Flow<AccountSummary?> =
-        combine(store.accounts, store.activeAccountId) { list, id -> list.firstOrNull { it.account.id == id } }
+        combine(store.accounts, store.activeAccountId) { list, id -> list.firstOrNull { it.account.id == id } }.distinctUntilChanged()
 
     /** The active account's primary address (Receive offers it first); null if it has none. */
     val primaryAddress: Flow<RegisteredAddress?> = ofActive(null, store::primaryAddress)
@@ -318,6 +318,7 @@ class Wallet(
                 .sortedBy { it.createdAtMillis }
                 .mapIndexed { i, w -> WalletGroup(w, i + 1, accounts.filter { it.account.walletId == w.id }) }
         }
+            .distinctUntilChanged()
 
     /**
      * The accounts the switcher offers and the one in use, with the names the user gave wallets. Its mark shows wherever one account's
@@ -332,6 +333,7 @@ class Wallet(
                 shown = maxAccounts > 1 || maxWallets > 1 || accounts.size > 1,
             )
         }
+            .distinctUntilChanged()
 
     /** The active account's home mint, the one the user trusts most for its money; null while it has none. */
     val homeHost: Flow<String?> = activeAccount.map { it?.account?.homeHost }.distinctUntilChanged()
@@ -389,6 +391,7 @@ class Wallet(
     /** The accounts of the active wallet (one recovery phrase), the active one included. */
     val activeWalletAccounts: Flow<List<AccountSummary>> =
         combine(store.accounts, activeAccount) { all, active -> all.filter { it.account.walletId == active?.account?.walletId } }
+            .distinctUntilChanged()
 
     /** Whether the active wallet may hold another account ([maxAccounts]). */
     val canAddAccount: Flow<Boolean> = activeWalletAccounts.map { it.isEmpty() || it.size < maxAccounts }
@@ -401,7 +404,8 @@ class Wallet(
         activeWalletAccounts.map { accountToUseFirst(it, settings.scanStopAfterUnusedAccounts) }.distinctUntilChanged()
 
     /** Whether another recovery phrase may be created or restored ([maxWallets]). */
-    val canAddWallet: Flow<Boolean> = store.accounts.map { all -> all.map { it.account.walletId }.distinct().size < maxWallets }
+    val canAddWallet: Flow<Boolean> =
+        store.accounts.map { all -> all.map { it.account.walletId }.distinct().size < maxWallets }.distinctUntilChanged()
 
     /** The active account's note strategy: its choice, or the brand's default. */
     val noteStrategy: Flow<NoteStrategy> = ofActive(strategies.default) { id -> policies.strategy(id).map(strategies::resolve) }
@@ -1209,7 +1213,7 @@ class Wallet(
 
     /** Whether [mint] (this host with this key) is trusted in the wallet [walletId]. */
     internal suspend fun isTrusted(walletId: String, mint: MintKey): Boolean {
-        val homes = store.accounts.first().map { it.account }.filter { it.walletId == walletId }.mapNotNull { it.homeHost }.toSet()
+        val homes = store.accountsOf(walletId).mapNotNull { it.homeHost }.toSet()
         val default = trustDefault(mint, store.mint(walletId, mint.host)?.mintPubkey, homes)
         return isTrusted(mint, default, trust.trusted(walletId).first(), trust.untrusted(walletId).first())
     }
@@ -1524,13 +1528,9 @@ class Wallet(
         val ids = walletAccountIds()
         return store.journal(UNSETTLED).any { it.accountId in ids } ||
             store.receivedNotes(ReceivedState.PENDING).any { it.accountId in ids } ||
-            store.accounts
-                .first()
-                .filter { it.account.id in ids }
-                .any { summary ->
-                    val id = summary.account.id
-                    store.addresses(id).first().isNotEmpty() || store.notes(id, NoteState.SHARED + NoteState.Unknown).first().isNotEmpty()
-                }
+            ids.any { id ->
+                store.addresses(id).first().isNotEmpty() || store.notes(id, NoteState.SHARED + NoteState.Unknown).first().isNotEmpty()
+            }
     }
 
     private suspend fun refreshLocked(): RefreshResult {
@@ -1540,7 +1540,8 @@ class Wallet(
         rotator.renewAfterFailedPayments(ids)
         received.retryAll(ids)
         val active = store.currentAccountId()
-        val accounts = store.accounts.first().map { it.account.id }.filter { it in ids }
+        // Oldest first, as walletAccountIds lists them.
+        val accounts = ids.toList()
         // In turn, before the lanes: these rewrite account and address rows.
         for (id in accounts) {
             unknownNotes.recheckDue(id)
@@ -1995,7 +1996,7 @@ class Wallet(
     /** The accounts sharing [accountId]'s wallet, it included. */
     internal suspend fun siblings(accountId: String): List<Account> {
         val walletId = walletOf(accountId)
-        return store.accounts.first().map { it.account }.filter { it.walletId == walletId }
+        return store.accountsOf(walletId)
     }
 
     /** Sets [address]'s last check; an answer is saved with the time, null drops it (the address isn't the account's any more). */

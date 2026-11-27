@@ -83,6 +83,8 @@ class InMemoryWalletStore : WalletStore {
 
     override suspend fun account(id: String) = accountMap.value[id]
 
+    override suspend fun accountsOf(walletId: String) = accountMap.value.values.filter { it.walletId == walletId }.sortedWith(compareBy({ it.createdAtMillis }, { it.index }))
+
     private fun requireAccount(id: String) = check(id in accountMap.value) { "row of account $id saved before the account" }
 
     override suspend fun saveAccount(account: Account) {

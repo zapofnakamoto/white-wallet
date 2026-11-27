@@ -297,6 +297,8 @@ class RoomWalletStoreTest {
                 listOf(Triple("w", "w", 0L), Triple("s", "w", 1L), Triple("o", "o", 0L)),
                 store.accounts.first().map { Triple(it.account.id, it.account.walletId, it.account.index) },
             )
+            assertEquals(listOf("w", "s"), store.accountsOf("w").map { it.id }, "a wallet's accounts, oldest first")
+            assertEquals(emptyList(), store.accountsOf("none"))
         }
 
     @Test

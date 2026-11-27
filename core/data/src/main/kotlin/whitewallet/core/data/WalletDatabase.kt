@@ -26,6 +26,9 @@ internal interface WalletDao {
 
     @Query("SELECT * FROM accounts WHERE id = :id") suspend fun account(id: String): AccountEntity?
 
+    @Query("SELECT * FROM accounts WHERE walletId = :walletId ORDER BY createdAtMillis, accountIndex")
+    suspend fun accountsOf(walletId: String): List<AccountEntity>
+
     // Not @Upsert: it turns any unique conflict into an update by id, which would drop an account taking a used (wallet, index) unnoticed.
     @Insert suspend fun insertAccount(account: AccountEntity)
 

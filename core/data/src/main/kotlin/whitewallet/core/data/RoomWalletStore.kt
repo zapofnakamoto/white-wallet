@@ -47,6 +47,8 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override suspend fun account(id: String) = dao.account(id)?.toModel()
 
+    override suspend fun accountsOf(walletId: String) = dao.accountsOf(walletId).map { it.toModel() }
+
     override suspend fun saveAccount(account: Account) {
         val row = AccountEntity.from(account)
         if (dao.updateAccount(row) == 0) dao.insertAccount(row)
