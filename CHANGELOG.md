@@ -149,6 +149,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - The wallet reads less as it is used: notes, journal entries and received notes are read by their state or id, with
   indexes for it (database version 13), instead of reading every row ever kept and picking in the app. A Receive
   invoice on screen, paying, making a note, a refresh and a scan no longer slow down with every payment made.
+- History is read only while its tab is shown, and no longer with every change of the balance; its filters are worked
+  out once per change. A failed payment is looked at for renewing its notes only until they are all renewed or spent
+  (database version 14), no longer on every refresh for good.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no
