@@ -250,7 +250,7 @@ internal class ReceivedNotes(private val wallet: Wallet) {
      * user again; a claim is gone or waiting, by what the mint says.
      */
     private suspend fun settle(note: ReceivedNote) {
-        val entry = note.journalId?.let { id -> wallet.store.journal(JournalStatus.entries.toSet()).firstOrNull { it.id == id } }
+        val entry = note.journalId?.let { wallet.store.journalEntry(it) }
         when (entry?.status) {
             JournalStatus.Confirmed -> {
                 val out = entry.outputs.firstOrNull()?.let { wallet.store.note(it.q) }

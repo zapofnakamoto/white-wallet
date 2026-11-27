@@ -14,6 +14,7 @@ import whitewallet.core.model.JournalStatus
 import whitewallet.core.model.KeyCounter
 import whitewallet.core.model.Mint
 import whitewallet.core.model.Note
+import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
@@ -114,6 +115,19 @@ class InMemoryWalletStore : WalletStore {
 
     override fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>> =
         notes(accountId).map { list -> list.filter { it.state in states } }
+
+    private fun notesOf(accountId: String) = noteMap.value.values.filter { it.accountId == accountId }
+
+    override suspend fun hasNotes(accountId: String) = notesOf(accountId).isNotEmpty()
+
+    override suspend fun noteHosts(accountId: String, purpose: Int?) =
+        notesOf(accountId).filter { purpose == null || (it.kind == NoteKind.KeyPath && it.purpose == purpose) }.map { it.host }.toSet()
+
+    override suspend fun highestNoteIndex(accountId: String, host: String, purpose: Int, share: Long?) =
+        notesOf(accountId)
+            .filter { it.host == host && it.kind == NoteKind.KeyPath && it.purpose == purpose && it.share == share }
+            .mapNotNull { it.index }
+            .maxOrNull()
 
     override fun primaryAddress(accountId: String): Flow<RegisteredAddress?> =
         combine(primaries, addressMap) { primaries, addresses -> primaryOf(accountId, primaries, addresses) }
@@ -237,6 +251,8 @@ class InMemoryWalletStore : WalletStore {
     }
 
     override suspend fun journal(statuses: Set<JournalStatus>) = journal.values.filter { it.status in statuses }
+
+    override suspend fun journalEntry(id: String) = journal[id]
 
     override fun activities(accountId: String): Flow<List<Activity>> = activityMap.map { rows ->
         rows.values

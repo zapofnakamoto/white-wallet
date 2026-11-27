@@ -555,9 +555,9 @@ internal class NoteSender(private val wallet: Wallet) {
         val order = wallet.payOrder(accountId)
         val changed = wallet.mintsWithChangedKey.first()
         return wallet.store
-            .notes(accountId)
+            .notes(accountId, setOf(NoteState.Outstanding))
             .first()
-            .filter { it.state == NoteState.Outstanding && it.kind == NoteKind.KeyPath && it.index != null && it.isPickable() }
+            .filter { it.kind == NoteKind.KeyPath && it.index != null && it.isPickable() }
             .filter { (from == null || it.host == from) && (it.host in changed) == keyChanged }
             .groupBy { it.host }
             .toList()

@@ -51,7 +51,7 @@ internal class NoteRotator(private val wallet: Wallet) {
     ): RotateAllResult {
         val notes =
             wallet.store
-                .notes(accountId)
+                .notes(accountId, setOf(NoteState.Outstanding))
                 .first()
                 .filter { it.host == host && it.isRotatable() && sets(KeySet.of(it)) }
                 .sortedBy { it.index }

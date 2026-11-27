@@ -60,6 +60,15 @@ interface WalletStore {
     /** The account's notes in one of [states]: what most callers need, as spent notes are kept for good. */
     fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>>
 
+    /** Whether the account holds or held a note, in any state. */
+    suspend fun hasNotes(accountId: String): Boolean
+
+    /** The mints the account holds or held a note at, in any state; with [purpose], only key-path notes of that chain. */
+    suspend fun noteHosts(accountId: String, purpose: Int? = null): Set<String>
+
+    /** The highest index the account holds or held a key-path note at on [host] (whatever its state) in chain [purpose], [share]. */
+    suspend fun highestNoteIndex(accountId: String, host: String, purpose: Int, share: Long?): Long?
+
     /** The address the account's user made primary (Receive offers it first); null for none. */
     fun primaryAddress(accountId: String): Flow<RegisteredAddress?>
 
@@ -146,6 +155,9 @@ interface WalletStore {
 
     /** Journal entries of every account with one of [statuses]. */
     suspend fun journal(statuses: Set<JournalStatus>): List<JournalEntry>
+
+    /** The journal entry [id], whatever its status, if there is one. */
+    suspend fun journalEntry(id: String): JournalEntry?
 
     /** The account's received notes (see [ReceivedNote]), newest first. */
     fun receivedNotes(accountId: String): Flow<List<ReceivedNote>>

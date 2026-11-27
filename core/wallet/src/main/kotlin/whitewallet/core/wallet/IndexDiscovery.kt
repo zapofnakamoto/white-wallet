@@ -4,7 +4,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
 import whitewallet.core.model.OutputRef
 import whitewallet.lnurlcash.spendDomain
 
@@ -59,7 +58,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
      * here, so a scan of this mint doesn't start past them.
      */
     suspend fun highestKnownUsed(accountId: String, host: String, set: KeySet): Long =
-        wallet.store.notes(accountId).first().filter { it.host == host && set.holds(it, host) }.maxOfOrNull { it.index ?: -1 } ?: -1
+        wallet.store.highestNoteIndex(accountId, host, set.purpose, set.share) ?: -1
 
     /**
      * Scans [set] of [accountId] on [host] from [from] (by default past the highest key the wallet holds a note at there), [gap] unused

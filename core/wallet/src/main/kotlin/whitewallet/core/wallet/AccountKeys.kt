@@ -34,7 +34,12 @@ sealed interface KeySet {
     }
 
     data class Share(val n: Long) : KeySet {
-        override val purpose = 2
+        override val purpose = PURPOSE
+
+        companion object {
+            /** The chain of every share: notes paid to a Lightning address. */
+            const val PURPOSE = 2
+        }
     }
 
     companion object {
@@ -67,7 +72,7 @@ internal val KeySet.counter: KeyCounter?
 
 /** A note paid to one of the account's Lightning addresses. */
 internal val Note.isAddressNote: Boolean
-    get() = kind == NoteKind.KeyPath && purpose == 2
+    get() = kind == NoteKind.KeyPath && purpose == KeySet.Share.PURPOSE
 
 /**
  * One account's keys at one mint: account `a` of its wallet's LUD-26 root for the mint's domain. Holds secret keys: kept for the life of
@@ -117,10 +122,3 @@ internal suspend fun WalletStore.setIndexOf(accountId: String, host: String, set
     }
     setShareScanFrom(accountId, host, checkNotNull(set.share), next)
 }
-
-/** Whether [note] is one of [set]'s keys on [host]'s mint domain (the wallet and change counters span the domain, the rest the host). */
-internal fun KeySet.holds(note: Note, host: String): Boolean =
-    note.kind == NoteKind.KeyPath &&
-        note.purpose == purpose &&
-        note.share == share &&
-        if (counter != null) spendDomain(note.host) == spendDomain(host) else note.host == host

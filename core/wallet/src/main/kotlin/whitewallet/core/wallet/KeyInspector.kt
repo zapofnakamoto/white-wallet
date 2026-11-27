@@ -98,7 +98,7 @@ internal class KeyInspector(private val wallet: Wallet) {
     suspend fun hosts(accountId: String): List<String> {
         val home = wallet.homeOf(accountId)
         val mints = wallet.store.mints(wallet.walletOf(accountId)).first().map { it.host }
-        val noteHosts = wallet.store.notes(accountId).first().map { it.host }
+        val noteHosts = wallet.store.noteHosts(accountId)
         return (listOfNotNull(home) + mints + noteHosts).distinct()
     }
 

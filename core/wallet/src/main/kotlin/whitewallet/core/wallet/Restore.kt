@@ -176,7 +176,7 @@ internal class Restore(private val wallet: Wallet) {
         val accounts = wallet.store.accounts.first().map { it.account }.filter { it.walletId == walletId }
         val ids = accounts.flatMap { account ->
             wallet.store
-                .notes(account.id)
+                .notes(account.id, setOf(NoteState.Outstanding, NoteState.Unknown))
                 .first()
                 .filter { it.host == host && (it.isRecheckable() || it.isUnknown()) }
                 .map {
@@ -269,7 +269,7 @@ internal class Restore(private val wallet: Wallet) {
             when (found) {
                 is Scan.Failed -> {
                     val created = if (had == null) unused + account.id else unused
-                    created.filter { wallet.store.notes(it).first().isEmpty() }.forEach { wallet.store.deleteAccount(it) }
+                    created.filter { !wallet.store.hasNotes(it) }.forEach { wallet.store.deleteAccount(it) }
                     return WalletScan.Failed(found.failure)
                 }
                 is Scan.Done -> if (found.used || had != null) unused.clear() else unused += account.id

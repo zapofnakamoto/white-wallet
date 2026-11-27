@@ -367,9 +367,9 @@ internal class NoteManager(private val wallet: Wallet) {
         if (ids.isEmpty()) return Selected.Problem(NoteProblem.NotFound)
         val byId =
             wallet.store
-                .notes(accountId)
+                .notes(accountId, setOf(NoteState.Outstanding))
                 .first()
-                .filter { it.state == NoteState.Outstanding && it.kind == NoteKind.KeyPath && it.index != null }
+                .filter { it.kind == NoteKind.KeyPath && it.index != null }
                 .associateBy { it.id }
         val notes = ids.distinct().map { byId[it] ?: return Selected.Problem(NoteProblem.NotFound) }
         if (notes.map { it.host }.distinct().size > 1) return Selected.Problem(NoteProblem.DifferentMints)
@@ -413,7 +413,7 @@ internal class NoteManager(private val wallet: Wallet) {
 internal class MintReconciler(private val wallet: Wallet) {
     private val log = ActivityLog(wallet)
 
-    suspend fun entry(id: String): JournalEntry? = wallet.store.journal(JournalStatus.entries.toSet()).firstOrNull { it.id == id }
+    suspend fun entry(id: String): JournalEntry? = wallet.store.journalEntry(id)
 
     suspend fun reconcile(entry: JournalEntry): JournalStatus {
         if (entry.status == JournalStatus.Confirmed || entry.status == JournalStatus.Rejected) return entry.status

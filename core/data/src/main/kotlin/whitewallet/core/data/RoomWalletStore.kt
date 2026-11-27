@@ -66,6 +66,14 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override fun notes(accountId: String): Flow<List<Note>> = dao.notes(accountId).map { list -> list.map { it.toModel() } }
 
+    override suspend fun hasNotes(accountId: String) = dao.hasNotes(accountId)
+
+    override suspend fun noteHosts(accountId: String, purpose: Int?) =
+        (if (purpose == null) dao.noteHosts(accountId) else dao.noteHosts(accountId, purpose)).toSet()
+
+    override suspend fun highestNoteIndex(accountId: String, host: String, purpose: Int, share: Long?) =
+        dao.highestNoteIndex(accountId, host, purpose, share)
+
     override fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>> =
         dao.notes(accountId, states.map { it.name }).map { list -> list.map { it.toModel() } }
 
@@ -149,6 +157,8 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
     override suspend fun putJournal(entry: JournalEntry) = dao.putJournal(JournalEntity.from(entry))
 
     override suspend fun journal(statuses: Set<JournalStatus>) = dao.journal(statuses.map { it.name }).map { it.toModel() }
+
+    override suspend fun journalEntry(id: String) = dao.journalEntry(id)?.toModel()
 
     override fun activities(accountId: String): Flow<List<Activity>> = dao.activities(accountId).map { rows -> rows.map { it.toModel() } }
 

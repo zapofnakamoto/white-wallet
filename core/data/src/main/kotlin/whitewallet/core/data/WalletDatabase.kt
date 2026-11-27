@@ -72,6 +72,20 @@ internal interface WalletDao {
     @Query("SELECT * FROM notes WHERE accountId = :accountId AND state IN (:states) ORDER BY updatedAtMillis DESC")
     fun notes(accountId: String, states: List<String>): Flow<List<NoteEntity>>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM notes WHERE accountId = :accountId)") suspend fun hasNotes(accountId: String): Boolean
+
+    @Query("SELECT DISTINCT host FROM notes WHERE accountId = :accountId") suspend fun noteHosts(accountId: String): List<String>
+
+    @Query("SELECT DISTINCT host FROM notes WHERE accountId = :accountId AND kind = 'KeyPath' AND purpose = :purpose")
+    suspend fun noteHosts(accountId: String, purpose: Int): List<String>
+
+    // IS, not =: the wallet and change chains have no share, and NULL = NULL is never true.
+    @Query(
+        "SELECT MAX(noteIndex) FROM notes WHERE accountId = :accountId AND host = :host AND kind = 'KeyPath' AND purpose = :purpose " +
+            "AND share IS :share"
+    )
+    suspend fun highestNoteIndex(accountId: String, host: String, purpose: Int, share: Long?): Long?
+
     @Query("SELECT * FROM notes WHERE id = :id") suspend fun note(id: String): NoteEntity?
 
     @Upsert suspend fun upsertNotes(notes: List<NoteEntity>)
@@ -122,6 +136,8 @@ internal interface WalletDao {
 
     @Query("SELECT * FROM journal WHERE status IN (:statuses) ORDER BY createdAtMillis")
     suspend fun journal(statuses: List<String>): List<JournalEntity>
+
+    @Query("SELECT * FROM journal WHERE id = :id") suspend fun journalEntry(id: String): JournalEntity?
 
     // Newest first; rowid orders rows written in the same millisecond (@Upsert keeps a row's rowid).
     @Query("SELECT * FROM activity WHERE accountId = :accountId ORDER BY createdAtMillis DESC, rowid DESC")

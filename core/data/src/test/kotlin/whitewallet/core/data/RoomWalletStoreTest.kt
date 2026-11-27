@@ -106,6 +106,8 @@ class RoomWalletStoreTest {
             assertEquals(listOf(mint), store.journal(setOf(JournalStatus.Prepared)))
             store.putJournal(entry.copy(status = JournalStatus.Confirmed))
             assertEquals(listOf("j2"), store.journal(setOf(JournalStatus.Prepared, JournalStatus.Unknown)).map { it.id })
+            assertEquals(entry.copy(status = JournalStatus.Confirmed), store.journalEntry("j1"), "found by its id, whatever its status")
+            assertEquals(null, store.journalEntry("j3"))
         }
 
     @Test
@@ -161,6 +163,27 @@ class RoomWalletStoreTest {
             assertEquals(listOf(held), store.notes("acc", NoteState.UNSPENT).first())
             assertEquals(listOf(spent), store.notes("acc", setOf(NoteState.Spent)).first())
             assertEquals(emptyList(), store.notes("acc", NoteState.SHARED).first())
+        }
+
+    @Test
+    fun `a spent note still counts for the highest index, the hosts and whether the account held notes`() =
+        runBlocking<Unit> {
+            account("acc")
+            account("other", walletId = "acc", index = 1)
+            assertEquals(false, store.hasNotes("acc"))
+            assertEquals(null, store.highestNoteIndex("acc", "mint.example", 0, null))
+            val held = Note(q1, "acc", "mint.example", NoteKind.KeyPath, 0, 3, 1_000, null, NoteState.Outstanding, 1)
+            val spent = Note(q2, "acc", "mint.example", NoteKind.KeyPath, 0, 9, 5_000, null, NoteState.Spent, 1)
+            val share = Note(q3, "acc", "pay.example", NoteKind.KeyPath, 2, 12, 2_000, null, NoteState.Spent, 1, share = 1)
+            val theirs = Note("d".repeat(64), "other", "mint.example", NoteKind.KeyPath, 0, 20, 2_000, null, NoteState.Outstanding, 1)
+            store.upsertNotes(listOf(held, spent, share, theirs))
+            assertEquals(true, store.hasNotes("acc"))
+            assertEquals(9, store.highestNoteIndex("acc", "mint.example", 0, null), "the wallet chain has no share")
+            assertEquals(12, store.highestNoteIndex("acc", "pay.example", 2, 1))
+            assertEquals(null, store.highestNoteIndex("acc", "pay.example", 2, 2), "another share")
+            assertEquals(null, store.highestNoteIndex("acc", "mint.example", 1, null), "another chain")
+            assertEquals(setOf("mint.example", "pay.example"), store.noteHosts("acc"))
+            assertEquals(setOf("pay.example"), store.noteHosts("acc", purpose = 2))
         }
 
     @Test

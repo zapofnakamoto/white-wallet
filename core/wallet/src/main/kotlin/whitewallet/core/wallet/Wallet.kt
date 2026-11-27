@@ -620,9 +620,7 @@ class Wallet(
     private suspend fun holdsAnything(ids: Set<String>): Boolean =
         store.journal(UNSETTLED).any { it.accountId in ids } ||
             ids.any { id ->
-                store.notes(id).first().isNotEmpty() ||
-                    store.receivedNotes(id).first().isNotEmpty() ||
-                    store.addresses(id).first().isNotEmpty()
+                store.hasNotes(id) || store.receivedNotes(id).first().isNotEmpty() || store.addresses(id).first().isNotEmpty()
             }
 
     /**
@@ -1188,9 +1186,9 @@ class Wallet(
             .sortedBy { it.index }
             .mapNotNull { account ->
                 store
-                    .notes(account.id)
+                    .notes(account.id, setOf(NoteState.Outstanding))
                     .first()
-                    .filter { it.host == h && it.state == NoteState.Outstanding }
+                    .filter { it.host == h }
                     .sumOf { it.amountMsat }
                     .takeIf { it > 0 }
                     ?.let { account to it }
@@ -1420,7 +1418,7 @@ class Wallet(
         // When it was set aside (updatedAtMillis) stays: it times the asking.
         val archived =
             store
-                .notes(activeId())
+                .notes(activeId(), setOf(NoteState.Unknown))
                 .first()
                 .filter { it.id in ids && it.isUnknown() && !it.isArchived }
                 .map { it.copy(archivedAtMillis = now) }
@@ -1630,8 +1628,8 @@ class Wallet(
     }
 
     /** The mints where [accountId] has handed out shares or holds a note paid to an address, whether or not it knows the address. */
-    private suspend fun hostsPaidAt(id: String): List<String> =
-        store.notes(id).first().filter { it.isAddressNote }.map { it.host } +
+    private suspend fun hostsPaidAt(id: String): Set<String> =
+        store.noteHosts(id, KeySet.Share.PURPOSE) +
             store
                 .mints(walletOf(id))
                 .first()
