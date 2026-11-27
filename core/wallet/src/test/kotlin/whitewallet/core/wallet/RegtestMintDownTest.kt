@@ -74,12 +74,12 @@ class RegtestMintDownTest {
             down += HOST2
             val preview = assertIs<ClaimPreview.Offline>(bob.wallet.previewClaim(Regtest.note(1000, second = true)))
             bob.wallet.keepClaim(preview)
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(setOf(HOST2), bob.silent(), "its claim got no answer")
 
             down.clear()
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(emptySet(), bob.silent(), "it answered the claim")
         }
 

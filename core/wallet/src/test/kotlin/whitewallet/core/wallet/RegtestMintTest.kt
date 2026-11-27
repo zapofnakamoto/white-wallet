@@ -159,7 +159,7 @@ class RegtestMintTest {
         val preview = alice.wallet.previewPayment(Regtest.invoice(4999))
         if (preview is PayPreview.Ready) assertTrue(alice.wallet.pay(preview, 4_999_000) !is PayResult.Paid)
         alice.wallet.refresh()
-        assertEquals(ReceivedState.KeyChanged, alice.wallet.receivedNotes.first().single().state, "asked again, and kept")
+        assertEquals(ReceivedState.KeyChanged, alice.wallet.keptReceivedNotes().single().state, "asked again, and kept")
         assertEquals(0, sent, "no rotate, split or melt went out to a mint without its key")
         assertEquals(0, spends, "no spend went out at all")
         assertEquals(listOf(note.id), alice.notes().map { it.id }, "the note is untouched")

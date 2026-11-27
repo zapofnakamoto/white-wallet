@@ -46,7 +46,7 @@ class RegtestTimelockTest {
                 assertEquals(false, preview.hasOtherPaths)
                 assertEquals(ClaimResult.Claimed(1_999_000, true), alice.wallet.claim(preview))
                 assertEquals(1_999_000, alice.balance(), "renewing is free")
-                assertEquals(ReceivedState.Claimed, alice.wallet.receivedNotes.first().single().state)
+                assertEquals(ReceivedState.Claimed, alice.wallet.keptReceivedNotes().single().state)
                 assertEquals(0, alice.wallet.incomingMsat.first())
             }
         }
@@ -77,7 +77,7 @@ class RegtestTimelockTest {
             assertEquals(PayPreview.Invalid(PayProblem.NoFunds), alice.wallet.previewPayment(bob.address), "a kept note can't pay")
 
             alice.wallet.refresh()
-            assertEquals(ReceivedState.Locked, alice.wallet.receivedNotes.first().single().state, "not tried before the date")
+            assertEquals(ReceivedState.Locked, alice.wallet.keptReceivedNotes().single().state, "not tried before the date")
             assertEquals(1_999_000, alice.wallet.client.lookup(alice.withdrawUrl(), locked.q).maxWithdrawableMsat)
         }
 
@@ -94,7 +94,7 @@ class RegtestTimelockTest {
 
             while (nowSeconds() <= until + 1) delay(500)
             alice.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, alice.wallet.keptReceivedNotes().single().state)
             assertEquals(1_999_000, alice.balance())
             assertEquals(0, alice.wallet.incomingMsat.first())
         }
@@ -115,7 +115,7 @@ class RegtestTimelockTest {
             assertEquals(1_999_000, alice.wallet.incomingMsat.first())
             // Only the mint knows when the wait started: asked on every refresh, it still refuses.
             alice.wallet.refresh()
-            assertEquals(ReceivedState.Locked, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Locked, alice.wallet.keptReceivedNotes().single().state)
             assertEquals(0, alice.balance())
         }
 

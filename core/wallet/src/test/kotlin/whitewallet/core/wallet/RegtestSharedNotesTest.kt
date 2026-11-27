@@ -119,7 +119,7 @@ class RegtestSharedNotesTest {
             assertTrue(own.reachable)
             assertIs<ReclaimResult.Reclaimed>(alice.wallet.reclaimNote(own.id))
             alice.wallet.refresh()
-            assertEquals(emptyList(), alice.wallet.receivedNotes.first(), "never kept as a received note")
+            assertEquals(emptyList(), alice.wallet.keptReceivedNotes(), "never kept as a received note")
             assertEquals(SharedNoteState.Reclaimed, alice.wallet.sharedNote(sent.id)?.state)
             assertEquals(ActivityStatus.Cancelled, alice.sentRow(sent.id).status, "taken back")
             assertTrue(alice.wallet.activity.first().none { it.kind == ActivityKind.Claimed }, "not received from someone")

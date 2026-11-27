@@ -339,8 +339,11 @@ class Wallet(
     val notes: Flow<List<Note>> = ofActive(emptyList()) { store.notes(it, NoteState.UNSPENT) }
     val balanceMsat: Flow<Long> = notes.map { notes -> notes.filter { it.state == NoteState.Outstanding }.sumOf { it.amountMsat } }
 
-    /** The active account's received notes (see [ReceivedNote]), newest first: kept, claimed, or no longer claimable. */
-    val receivedNotes: Flow<List<ReceivedNote>> = ofActive(emptyList()) { id -> store.receivedNotes(id) }
+    /**
+     * The active account's received notes (see [ReceivedNote]) not claimed, newest first: kept, or no longer claimable. Claimed ones are
+     * kept for good, and are the wallet's own notes now.
+     */
+    val receivedNotes: Flow<List<ReceivedNote>> = ofActive(emptyList()) { id -> store.receivedNotes(id, ReceivedState.UNCLAIMED) }
 
     /**
      * What the active account's received notes not claimed yet are worth: not in [balanceMsat] until claimed. A note whose mint hasn't said

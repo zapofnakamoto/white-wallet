@@ -7,7 +7,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
@@ -99,7 +98,7 @@ class RegtestNoteKindsTest {
                 wire.offline = false
                 wire.spends.clear()
                 receiver.wallet.refresh()
-                assertEquals(ReceivedState.Claimed, receiver.wallet.receivedNotes.first().single().state, kind)
+                assertEquals(ReceivedState.Claimed, receiver.wallet.keptReceivedNotes().single().state, kind)
                 assertEquals(1, wire.spends.size, "$kind: one request carried the spend")
                 assertTrue(receiver.balance() > before, "$kind: the money is in the wallet")
             }

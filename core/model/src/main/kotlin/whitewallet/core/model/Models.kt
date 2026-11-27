@@ -225,6 +225,9 @@ enum class ReceivedState {
     companion object {
         /** Not the wallet's yet, and may still become it. */
         val PENDING: Set<ReceivedState> = setOf(Waiting, Locked, KeyChanged, LightningOnly, Claiming, Melting)
+
+        /** Every state but [Claimed]: a claimed note is one of the wallet's own notes now, and no screen shows it as received. */
+        val UNCLAIMED: Set<ReceivedState> = entries.toSet() - Claimed
     }
 }
 

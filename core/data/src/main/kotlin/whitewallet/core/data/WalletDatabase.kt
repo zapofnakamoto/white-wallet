@@ -156,6 +156,9 @@ internal interface WalletDao {
     @Query("SELECT * FROM received_notes WHERE accountId = :accountId ORDER BY receivedAtMillis DESC")
     fun receivedNotes(accountId: String): Flow<List<ReceivedNoteEntity>>
 
+    @Query("SELECT * FROM received_notes WHERE accountId = :accountId AND state IN (:states) ORDER BY receivedAtMillis DESC")
+    fun receivedNotes(accountId: String, states: List<String>): Flow<List<ReceivedNoteEntity>>
+
     @Query("SELECT * FROM received_notes WHERE id = :id") suspend fun receivedNote(id: String): ReceivedNoteEntity?
 
     @Query("SELECT * FROM received_notes WHERE state IN (:states) ORDER BY receivedAtMillis")

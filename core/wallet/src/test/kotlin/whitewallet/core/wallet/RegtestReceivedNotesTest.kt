@@ -94,11 +94,11 @@ class RegtestReceivedNotesTest {
             assertEquals(0, bob.balance())
 
             runSuspendCatching { bob.wallet.refresh() }
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state, "still offline: still waiting")
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state, "still offline: still waiting")
 
             connection.offline = false
             bob.wallet.refresh()
-            val claimed = bob.wallet.receivedNotes.first().single()
+            val claimed = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Claimed, claimed.state)
             assertNull(claimed.k1, "the spend is worth nothing now, and isn't kept")
             assertEquals(1_000_000, bob.balance())
@@ -117,12 +117,12 @@ class RegtestReceivedNotesTest {
             // Cut right after the check: the claim can't be sent, nor its outcome asked about.
             connection.offline = true
             assertEquals(ClaimResult.Pending, bob.wallet.claim(preview))
-            assertEquals(ReceivedState.Claiming, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claiming, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.wallet.incomingMsat.first())
 
             connection.offline = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.balance())
         }
 
@@ -151,13 +151,13 @@ class RegtestReceivedNotesTest {
             val preview = assertIs<ClaimPreview.Ready>(bob.wallet.previewClaim(link))
             loseNext = true
             assertEquals(ClaimResult.Pending, bob.wallet.claim(preview))
-            assertEquals(ReceivedState.Claiming, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claiming, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(0, bob.balance())
 
             loseNext = false
             connection.offline = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.balance())
         }
 
@@ -192,7 +192,7 @@ class RegtestReceivedNotesTest {
             connection.offline = false
             otherKey = true
             runSuspendCatching { bob.wallet.refresh() }
-            val waiting = bob.wallet.receivedNotes.first().single()
+            val waiting = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Claiming, waiting.state, "an answer with another key settles nothing")
             assertNotNull(waiting.k1, "its spend is kept")
             assertNull(bob.store.notes(bob.wallet.activeId()).first().firstOrNull { it.amountMsat == 1_000_000L })
@@ -200,7 +200,7 @@ class RegtestReceivedNotesTest {
             // The key matches again: the claim landed, with a certificate checked against the pinned key, the mint's own.
             otherKey = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             val note = bob.store.notes(bob.wallet.activeId()).first().single { it.state == NoteState.Outstanding }
             assertEquals(1_000_000, note.amountMsat)
             assertNotNull(note.certificate)
@@ -221,7 +221,7 @@ class RegtestReceivedNotesTest {
 
             connection.offline = false
             bob.wallet.refresh()
-            val gone = bob.wallet.receivedNotes.first().single()
+            val gone = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Gone, gone.state)
             assertNull(gone.k1)
             assertEquals(0, bob.wallet.incomingMsat.first())
@@ -231,7 +231,7 @@ class RegtestReceivedNotesTest {
             assertEquals(ActivityStatus.Failed, bob.wallet.activity.first().single { it.kind == ActivityKind.Claimed }.status)
 
             bob.wallet.removeReceivedNote(gone.id)
-            assertEquals(emptyList(), bob.wallet.receivedNotes.first())
+            assertEquals(emptyList(), bob.wallet.keptReceivedNotes())
         }
 
     @Test
@@ -245,7 +245,7 @@ class RegtestReceivedNotesTest {
 
             val failed = assertIs<ClaimResult.Failed>(bob.wallet.claim(preview))
             assertEquals(ClaimFailure.Spent, failed.outcome, "its key was used: it won't come back")
-            assertEquals(ReceivedState.Gone, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Gone, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(0, bob.balance())
         }
 
@@ -268,7 +268,7 @@ class RegtestReceivedNotesTest {
             runSuspendCatching { bob.wallet.refresh() }
             connection.offline = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().first().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().first().state)
             assertTrue(connection.spends.single().isMutation)
             assertEquals(2_000_000, bob.balance())
         }
@@ -290,7 +290,7 @@ class RegtestReceivedNotesTest {
             runSuspendCatching { bob.wallet.refresh() }
             assertEquals(
                 ReceivedState.KeyChanged,
-                bob.wallet.receivedNotes.first().single().state,
+                bob.wallet.keptReceivedNotes().single().state,
                 "nothing claimed from a mint with another key",
             )
             assertEquals(emptyList(), connection.spends, "nor the spend sent there")
@@ -304,7 +304,7 @@ class RegtestReceivedNotesTest {
 
             assertTrue(bob.wallet.acceptMintKey(HOST, Regtest.OTHER_KEY))
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.balance())
             assertTrue(connection.spends.single().isMutation)
         }
@@ -323,7 +323,7 @@ class RegtestReceivedNotesTest {
                 val preview = assertIs<ClaimPreview.KeyChanged>(bob.wallet.previewClaim(link), "not already spent: keyless=$keyless")
                 assertEquals(ReceivedState.KeyChanged, bob.wallet.keepClaim(preview).note.state)
                 runSuspendCatching { bob.wallet.refresh() }
-                val kept = bob.wallet.receivedNotes.first().single()
+                val kept = bob.wallet.keptReceivedNotes().single()
                 assertEquals(ReceivedState.KeyChanged, kept.state, "keyless=$keyless")
                 assertNotNull(kept.k1, "its spend is kept: keyless=$keyless")
                 assertEquals(emptyList(), connection.spends)
@@ -332,7 +332,7 @@ class RegtestReceivedNotesTest {
                 connection.keyless = false
                 connection.worthless = false
                 bob.wallet.refresh()
-                assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state, "keyless=$keyless")
+                assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state, "keyless=$keyless")
                 assertEquals(1_000_000, bob.balance())
             }
         }
@@ -353,7 +353,7 @@ class RegtestReceivedNotesTest {
                 connection.keyless = keyless
                 connection.worthless = true
                 runSuspendCatching { bob.wallet.refresh() }
-                val kept = bob.wallet.receivedNotes.first().single()
+                val kept = bob.wallet.keptReceivedNotes().single()
                 // The claim's outcome is open, and an answer from such a mint settles nothing: it waits for one.
                 assertEquals(ReceivedState.Claiming, kept.state, "keyless=$keyless")
                 assertNotNull(kept.k1, "its spend is kept: keyless=$keyless")
@@ -362,7 +362,7 @@ class RegtestReceivedNotesTest {
                 connection.keyless = false
                 connection.worthless = false
                 bob.wallet.refresh()
-                assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state, "keyless=$keyless")
+                assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state, "keyless=$keyless")
                 assertEquals(1_000_000, bob.balance())
             }
         }
@@ -457,15 +457,15 @@ class RegtestReceivedNotesTest {
 
             assertIs<OnboardResult.Ready>(bob.wallet.onboard(Regtest.name(), HOST, "Second"))
             val second = bob.wallet.activeId()
-            assertEquals(emptyList(), bob.wallet.receivedNotes.first(), "the first account's, not shown in the second")
+            assertEquals(emptyList(), bob.wallet.keptReceivedNotes(), "the first account's, not shown in the second")
             assertEquals(0, bob.wallet.incomingMsat.first())
 
             bob.wallet.refresh()
             assertEquals(0, bob.balance(), "not claimed into the active account")
             bob.wallet.switchAccount(first)
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state, "another wallet's refresh left it alone")
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state, "another wallet's refresh left it alone")
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.balance())
             assertEquals(listOf(ActivityKind.Claimed), bob.wallet.activity.first().map { it.kind })
             bob.wallet.switchAccount(second)
@@ -484,7 +484,7 @@ class RegtestReceivedNotesTest {
 
             val preview = assertIs<ClaimPreview.Ready>(bob.wallet.previewClaim(link))
             assertIs<ClaimResult.Claimed>(bob.wallet.claim(preview))
-            val claimed = bob.wallet.receivedNotes.first().single()
+            val claimed = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Claimed, claimed.state)
             assertEquals(kept.receivedAtMillis, claimed.receivedAtMillis, "received when first kept")
             assertEquals(1_000_000, bob.balance())
@@ -512,27 +512,27 @@ class RegtestReceivedNotesTest {
             val failed = assertIs<ClaimResult.Failed>(bob.wallet.claim(preview))
             assertEquals(RejectionKind.Other, failed.kind)
             assertEquals(ClaimFailure.Retrying, failed.outcome)
-            val refused = bob.wallet.receivedNotes.first().single()
+            val refused = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Waiting, refused.state, "tried again")
             assertEquals(now, refused.failingSinceMillis)
 
             now += 6 * DAY
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state, "six days on, still tried")
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state, "six days on, still tried")
             assertEquals(1_000_000, bob.wallet.incomingMsat.first())
 
             now += DAY
             bob.wallet.refresh()
-            val given = bob.wallet.receivedNotes.first().single()
+            val given = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Archived, given.state, "a week after the first refusal")
             assertEquals(UnclaimedReason.Refused, given.unclaimedReason)
             assertNotNull(given.k1, "kept until the user removes it")
             assertEquals(0, bob.wallet.incomingMsat.first())
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Archived, bob.wallet.receivedNotes.first().single().state, "no longer tried")
+            assertEquals(ReceivedState.Archived, bob.wallet.keptReceivedNotes().single().state, "no longer tried")
 
             bob.wallet.removeReceivedNote(given.id)
-            assertEquals(emptyList(), bob.wallet.receivedNotes.first())
+            assertEquals(emptyList(), bob.wallet.keptReceivedNotes())
             assertEquals(
                 1_000_000,
                 bob.wallet.client
@@ -553,15 +553,15 @@ class RegtestReceivedNotesTest {
             assertIs<ClaimResult.Kept>(bob.wallet.keepClaim(assertIs<ClaimPreview.Offline>(bob.wallet.previewClaim(link))))
 
             bob.wallet.refresh()
-            val first = bob.wallet.receivedNotes.first().single()
+            val first = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Waiting, first.state)
             assertEquals(now, first.failingSinceMillis, "the week starts with the first failed try")
             now += 6 * DAY
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state, "six days on, still tried")
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state, "six days on, still tried")
             now += DAY
             bob.wallet.refresh()
-            val archived = bob.wallet.receivedNotes.first().single()
+            val archived = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Archived, archived.state, "a week of not reaching its mint")
             assertEquals(UnclaimedReason.Unreachable, archived.unclaimedReason)
             assertNotNull(archived.k1, "its spend is kept")
@@ -570,9 +570,9 @@ class RegtestReceivedNotesTest {
             // Back online, an archived note is left alone until the user asks.
             connection.offline = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Archived, bob.wallet.receivedNotes.first().single().state, "not tried by itself")
+            assertEquals(ReceivedState.Archived, bob.wallet.keptReceivedNotes().single().state, "not tried by itself")
             assertIs<ClaimResult.Claimed>(bob.wallet.retryReceivedNote(archived.id))
-            assertEquals(ReceivedState.Claimed, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(1_000_000, bob.wallet.balanceMsat.first())
         }
 
@@ -611,20 +611,20 @@ class RegtestReceivedNotesTest {
             offline = false
             broken = true
             bob.wallet.refresh()
-            val kept = bob.wallet.receivedNotes.first().single()
+            val kept = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.LightningOnly, kept.state)
             assertEquals(UnclaimedReason.NotANote, kept.unclaimedReason)
             assertEquals(UnclaimedReason.NotANote, assertIs<ClaimPreview.Melt>(bob.wallet.previewClaim(link)).reason)
             // Waiting for the user, it isn't archived.
             now += 7 * DAY
             bob.wallet.refresh()
-            assertEquals(ReceivedState.LightningOnly, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.LightningOnly, bob.wallet.keptReceivedNotes().single().state)
 
             // A passing trouble: once its mint answers for it again, Claim offers it at its mint, and a refresh claims it there.
             broken = false
             val ready = assertIs<ClaimPreview.Ready>(bob.wallet.previewClaim(link))
             bob.wallet.refresh()
-            val claimed = bob.wallet.receivedNotes.first().single()
+            val claimed = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Claimed, claimed.state)
             assertNull(claimed.unclaimedReason)
             assertEquals(ready.amountMsat, bob.wallet.balanceMsat.first())
@@ -638,26 +638,26 @@ class RegtestReceivedNotesTest {
             val bob = Regtest.phone(client = Regtest.client(connection))
             connection.offline = true
             assertIs<ClaimResult.Kept>(bob.wallet.keepClaim(assertIs<ClaimPreview.Offline>(bob.wallet.previewClaim(link))))
-            val kept = bob.wallet.receivedNotes.first().single()
+            val kept = bob.wallet.keptReceivedNotes().single()
 
             bob.wallet.archiveReceivedNote(kept.id)
-            val archived = bob.wallet.receivedNotes.first().single()
+            val archived = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Archived, archived.state)
             assertEquals(UnclaimedReason.ByUser, archived.unclaimedReason)
             connection.offline = false
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Archived, bob.wallet.receivedNotes.first().single().state, "not claimed by a refresh")
+            assertEquals(ReceivedState.Archived, bob.wallet.keptReceivedNotes().single().state, "not claimed by a refresh")
 
             // Tried again while offline: back among the kept notes, with a new week.
             connection.offline = true
             assertIs<ClaimResult.Kept>(bob.wallet.retryReceivedNote(kept.id))
-            val again = bob.wallet.receivedNotes.first().single()
+            val again = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Waiting, again.state)
             assertNull(again.unclaimedReason)
 
             bob.wallet.archiveReceivedNote(kept.id)
             bob.wallet.removeReceivedNote(kept.id)
-            assertEquals(emptyList(), bob.wallet.receivedNotes.first(), "gone from the wallet for good")
+            assertEquals(emptyList(), bob.wallet.keptReceivedNotes(), "gone from the wallet for good")
             connection.offline = false
             assertEquals(
                 1_000_000,
@@ -676,9 +676,9 @@ class RegtestReceivedNotesTest {
             val bob = Regtest.phone(client = Regtest.client(connection))
             connection.offline = true
             assertIs<ClaimResult.Kept>(bob.wallet.keepClaim(assertIs<ClaimPreview.Offline>(bob.wallet.previewClaim(link))))
-            val kept = bob.wallet.receivedNotes.first().single()
+            val kept = bob.wallet.keptReceivedNotes().single()
             bob.wallet.removeReceivedNote(kept.id)
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state)
         }
 
     @Test
@@ -702,10 +702,10 @@ class RegtestReceivedNotesTest {
 
             now += HOUR
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state, "an hour on, still tried")
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state, "an hour on, still tried")
             now += HOUR
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Archived, bob.wallet.receivedNotes.first().single().state, "given up after the brand's two hours")
+            assertEquals(ReceivedState.Archived, bob.wallet.keptReceivedNotes().single().state, "given up after the brand's two hours")
         }
 
     @Test

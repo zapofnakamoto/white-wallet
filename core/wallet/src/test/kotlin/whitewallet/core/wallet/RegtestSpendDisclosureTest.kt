@@ -85,12 +85,12 @@ class RegtestSpendDisclosureTest {
             val preview = assertIs<ClaimPreview.Ready>(alice.wallet.previewClaim(link))
             assertIs<ClaimResult.Kept>(alice.wallet.claim(preview))
             assertEquals(emptyList(), spends, "no spend went out")
-            assertEquals(ReceivedState.Waiting, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Waiting, alice.wallet.keptReceivedNotes().single().state)
             assertEquals(2, alice.notes().size, "nothing combined")
 
             // The mint's own callback again: the kept note is claimed.
             elsewhere = false
             alice.wallet.refresh()
-            assertEquals(ReceivedState.Claimed, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, alice.wallet.keptReceivedNotes().single().state)
         }
 }

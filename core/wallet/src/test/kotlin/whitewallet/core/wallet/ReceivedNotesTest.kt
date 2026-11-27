@@ -63,6 +63,11 @@ class ReceivedNotesTest {
             // Kept again (opened twice): one note, still waiting, received when first kept.
             wallet.keepClaim(preview)
             assertEquals(listOf(kept.receivedAtMillis), wallet.receivedNotes.first().map { it.receivedAtMillis })
+
+            // Once claimed it is one of the wallet's own notes: kept, but no longer among the received ones.
+            store.putReceivedNote(kept.copy(state = ReceivedState.Claimed))
+            assertEquals(emptyList(), wallet.receivedNotes.first())
+            assertEquals(ReceivedState.Claimed, wallet.keptReceivedNotes().single().state)
         }
 
     @Test
@@ -81,7 +86,7 @@ class ReceivedNotesTest {
             assertEquals(7_000, wallet.incomingMsat.first())
 
             runSuspendCatching { wallet.refresh() }
-            assertEquals(ReceivedState.Locked, wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Locked, wallet.keptReceivedNotes().single().state)
         }
 
     @Test
@@ -105,7 +110,7 @@ class ReceivedNotesTest {
                     .getOrElse { throw AssertionError("${cw1.controlBlock.size()} / ${cw1.script.size()} threw $it", it) }
                 assertTrue(preview is ClaimPreview.Invalid || preview == ClaimPreview.NotSpendable, "$preview")
             }
-            assertEquals(emptyList(), wallet.receivedNotes.first())
+            assertEquals(emptyList(), wallet.keptReceivedNotes())
         }
 
     @Test

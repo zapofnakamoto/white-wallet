@@ -78,7 +78,7 @@ class RegtestZeroAnswerTest {
 
             val failed = assertIs<ClaimResult.Failed>(bob.wallet.claim(preview))
             assertEquals(ClaimFailure.Spent, failed.outcome)
-            val gone = bob.wallet.receivedNotes.first().single()
+            val gone = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Gone, gone.state)
             assertNull(gone.k1, "never tried again: its spend is dropped")
             assertEquals(0, bob.balance())
@@ -87,7 +87,7 @@ class RegtestZeroAnswerTest {
             // That payment fails, and the note is worth 1000 sats at its mint again: not Bob's to claim.
             fail(hold, link)
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Gone, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Gone, bob.wallet.keptReceivedNotes().single().state)
             assertEquals(0, bob.balance())
 
             // Alice, who made it, still can take it back.
@@ -96,7 +96,7 @@ class RegtestZeroAnswerTest {
             assertEquals(before + 1_000_000, alice.balance())
 
             bob.wallet.removeReceivedNote(gone.id)
-            assertEquals(emptyList(), bob.wallet.receivedNotes.first())
+            assertEquals(emptyList(), bob.wallet.keptReceivedNotes())
         }
 
     @Test
@@ -108,21 +108,21 @@ class RegtestZeroAnswerTest {
             val bob = Regtest.phone(client = Regtest.client(connection))
             connection.offline = true
             bob.wallet.keepClaim(assertIs<ClaimPreview.Offline>(bob.wallet.previewClaim(link)))
-            assertEquals(ReceivedState.Waiting, bob.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Waiting, bob.wallet.keptReceivedNotes().single().state)
 
             val hold = Regtest.holdInvoice(1000)
             payOut(link, hold)
 
             connection.offline = false
             bob.wallet.refresh()
-            val gone = bob.wallet.receivedNotes.first().single()
+            val gone = bob.wallet.keptReceivedNotes().single()
             assertEquals(ReceivedState.Gone, gone.state)
             assertNull(gone.k1)
             assertEquals(0, bob.balance())
 
             fail(hold, link)
             bob.wallet.refresh()
-            assertEquals(ReceivedState.Gone, bob.wallet.receivedNotes.first().single().state, "not asked about again")
+            assertEquals(ReceivedState.Gone, bob.wallet.keptReceivedNotes().single().state, "not asked about again")
             assertEquals(0, bob.balance())
         }
 

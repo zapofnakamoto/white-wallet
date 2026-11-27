@@ -237,12 +237,12 @@ class RegtestRecoveryTest {
             val result = breaker.during { alice.wallet.claim(assertIs<ClaimPreview.Ready>(alice.wallet.previewClaim(link))) }
             assertIs<ClaimResult.Failed>(result)
             assertTrue(breaker.hits > 0)
-            assertEquals(ReceivedState.Waiting, alice.wallet.receivedNotes.first().single().state, "kept")
+            assertEquals(ReceivedState.Waiting, alice.wallet.keptReceivedNotes().single().state, "kept")
             assertEquals(0, alice.balance())
 
             alice.wallet.refresh()
             assertEquals(0, alice.wallet.unresolvedOperations())
-            assertEquals(ReceivedState.Claimed, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, alice.wallet.keptReceivedNotes().single().state)
             assertEquals(1_999_000, alice.balance())
             assertEquals(1, alice.wallet.activity.first().count { it.kind == ActivityKind.Claimed && it.status == ActivityStatus.Done })
             assertIs<ClaimPreview.AlreadyInWallet>(alice.wallet.previewClaim(link))
@@ -479,7 +479,7 @@ class RegtestRecoveryTest {
             alice.wallet.refresh()
             assertEquals(0, alice.wallet.unresolvedOperations())
             assertEquals(1_999_000, alice.balance())
-            assertEquals(ReceivedState.Claimed, alice.wallet.receivedNotes.first().single().state)
+            assertEquals(ReceivedState.Claimed, alice.wallet.keptReceivedNotes().single().state)
         }
 
     @Test

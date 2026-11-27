@@ -214,7 +214,7 @@ class RegtestHandedOutUnknownTest {
             assertTrue(own.reachable)
             assertIs<ReclaimResult.Reclaimed>(alice.wallet.reclaimNote(own.id))
             assertEquals(SharedNoteState.Reclaimed, alice.wallet.sharedNote(note.id)?.state)
-            assertEquals(emptyList(), alice.wallet.receivedNotes.first(), "never kept as a received note")
+            assertEquals(emptyList(), alice.wallet.keptReceivedNotes(), "never kept as a received note")
             assertTrue(alice.balance() > 0)
         }
 
