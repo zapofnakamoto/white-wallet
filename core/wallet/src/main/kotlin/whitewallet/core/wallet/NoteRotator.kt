@@ -80,20 +80,32 @@ internal class NoteRotator(private val wallet: Wallet) {
     /**
      * Renews every note of the accounts [accountIds] whose own payment failed: its spend went to the mint with that payment, so it moves on
      * to a fresh key once it is back ([NoteState.Outstanding]). Done on each refresh until it lands; a mint that doesn't answer is left for
-     * the next one. A melt that never sent its spend renews its note too: a rotate is free.
+     * the next one, and one that refuses waits [WalletSettings.noteRenewalWaitAfterRefusalMillis] for that account. A melt that never sent
+     * its spend renews its note too: a rotate is free.
      */
     suspend fun renewAfterFailedPayments(accountIds: Set<String>) {
-        val returned =
+        val inputs =
             wallet.store
                 .journal(setOf(JournalStatus.Rejected))
                 .filter { it.type == OperationType.Melt && it.accountId in accountIds }
-                .flatMap { entry -> entry.inputIds.mapNotNull { wallet.store.note(it) } }
-                .filter { it.accountId in accountIds && it.isRotatable() }
-                .distinctBy { it.id }
-        for ((_, notes) in returned.groupBy { it.host }) {
+                .flatMapTo(HashSet()) { it.inputIds }
+        if (inputs.isEmpty()) return
+        val now = wallet.now()
+        val returned = accountIds.flatMap { id ->
+            val waits = wallet.renewalWaits(id)
+            wallet.store.notes(id, setOf(NoteState.Outstanding)).first().filter {
+                it.id in inputs && it.isRotatable() && (waits[it.host] ?: 0) <= now
+            }
+        }
+        for ((host, notes) in returned.groupBy { it.host }) {
+            val refused = mutableSetOf<String>()
             for (note in notes) {
+                if (note.accountId in refused) continue
                 val result = rotate(note.accountId, note, automatic = true)
-                if (result is RotateResult.Failed && result.noAnswer) break
+                if (result !is RotateResult.Failed) continue
+                if (result.noAnswer) break
+                refused += note.accountId
+                wallet.waitToRenew(note.accountId, host, wallet.now() + wallet.settings.noteRenewalWaitAfterRefusalMillis)
             }
         }
     }

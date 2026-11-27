@@ -460,6 +460,12 @@ class Wallet(
     internal suspend fun blockCollect(accountId: String, host: String, untilMillis: Long) =
         policies.setCollectWait(accountId, host, untilMillis)
 
+    /** Until when renewing the account's notes at each mint waits after the mint refused a renewal, by host. Kept across restarts. */
+    internal suspend fun renewalWaits(accountId: String): Map<String, Long> = policies.renewalWaits(accountId).first()
+
+    internal suspend fun waitToRenew(accountId: String, host: String, untilMillis: Long) =
+        policies.setRenewalWait(accountId, host, untilMillis)
+
     private val _task = MutableStateFlow<WalletTask?>(null)
 
     /**

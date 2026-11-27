@@ -339,6 +339,11 @@ interface NotePolicies {
 
     suspend fun setCollectWait(accountId: String, host: String, untilMillis: Long)
 
+    /** Until when renewing the account's notes at each mint waits after the mint refused a renewal, by host; past times may stay. */
+    fun renewalWaits(accountId: String): Flow<Map<String, Long>>
+
+    suspend fun setRenewalWait(accountId: String, host: String, untilMillis: Long)
+
     /** Whether the account's payments use notes on other mints before its home mint's; off (home mint first) until chosen. */
     fun payFromOtherMintsFirst(accountId: String): Flow<Boolean>
 
@@ -359,6 +364,7 @@ interface NotePolicies {
         private val collect = MutableStateFlow<Map<String, Boolean>>(emptyMap())
         private val feeCaps = MutableStateFlow<Map<String, Int>>(emptyMap())
         private val collectWaits = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
+        private val renewalWaits = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
         private val otherMintsFirst = MutableStateFlow<Map<String, Boolean>>(emptyMap())
         private val notices = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
@@ -384,6 +390,12 @@ interface NotePolicies {
             it + (accountId to (it[accountId].orEmpty() + (host to untilMillis)))
         }
 
+        override fun renewalWaits(accountId: String): Flow<Map<String, Long>> = renewalWaits.map { it[accountId].orEmpty() }
+
+        override suspend fun setRenewalWait(accountId: String, host: String, untilMillis: Long) = renewalWaits.update {
+            it + (accountId to (it[accountId].orEmpty() + (host to untilMillis)))
+        }
+
         override fun payFromOtherMintsFirst(accountId: String): Flow<Boolean> = otherMintsFirst.map { it[accountId] ?: false }
 
         override suspend fun setPayFromOtherMintsFirst(accountId: String, enabled: Boolean) = otherMintsFirst.update {
@@ -401,6 +413,7 @@ interface NotePolicies {
             collect.update { it - accountId }
             feeCaps.update { it - accountId }
             collectWaits.update { it - accountId }
+            renewalWaits.update { it - accountId }
             otherMintsFirst.update { it - accountId }
         }
     }

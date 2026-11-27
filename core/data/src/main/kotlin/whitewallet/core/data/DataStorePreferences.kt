@@ -175,18 +175,25 @@ internal class DataStorePreferences(
         prefs.edit { it[feeCapKey(accountId)] = percent }
     }
 
-    override fun collectWaits(accountId: String): Flow<Map<String, Long>> =
-        prefs.data.map { prefs -> prefs[collectWaitsKey(accountId)].orEmpty().mapNotNull(::collectWait).toMap() }
+    override fun collectWaits(accountId: String): Flow<Map<String, Long>> = waits(collectWaitsKey(accountId))
 
-    override suspend fun setCollectWait(accountId: String, host: String, untilMillis: Long) {
-        prefs.edit {
-            it[collectWaitsKey(accountId)] =
-                it[collectWaitsKey(accountId)].orEmpty().filterNot { e -> e.startsWith("$host ") }.toSet() + "$host $untilMillis"
-        }
+    override suspend fun setCollectWait(accountId: String, host: String, untilMillis: Long) =
+        setWait(collectWaitsKey(accountId), host, untilMillis)
+
+    override fun renewalWaits(accountId: String): Flow<Map<String, Long>> = waits(renewalWaitsKey(accountId))
+
+    override suspend fun setRenewalWait(accountId: String, host: String, untilMillis: Long) =
+        setWait(renewalWaitsKey(accountId), host, untilMillis)
+
+    private fun waits(key: Preferences.Key<Set<String>>): Flow<Map<String, Long>> =
+        prefs.data.map { prefs -> prefs[key].orEmpty().mapNotNull(::wait).toMap() }
+
+    private suspend fun setWait(key: Preferences.Key<Set<String>>, host: String, untilMillis: Long) {
+        prefs.edit { it[key] = it[key].orEmpty().filterNot { e -> e.startsWith("$host ") }.toSet() + "$host $untilMillis" }
     }
 
     /** Stored as "host untilMillis" (a host never contains a space). */
-    private fun collectWait(entry: String): Pair<String, Long>? =
+    private fun wait(entry: String): Pair<String, Long>? =
         entry.split(' ').takeIf { it.size == 2 }?.let { (host, until) -> until.toLongOrNull()?.let { host to it } }
 
     override fun payFromOtherMintsFirst(accountId: String): Flow<Boolean> = prefs.data.map { it[otherMintsFirstKey(accountId)] ?: false }
@@ -209,6 +216,7 @@ internal class DataStorePreferences(
             it.remove(collectKey(accountId))
             it.remove(feeCapKey(accountId))
             it.remove(collectWaitsKey(accountId))
+            it.remove(renewalWaitsKey(accountId))
             it.remove(otherMintsFirstKey(accountId))
         }
     }
@@ -233,6 +241,8 @@ internal class DataStorePreferences(
         private fun feeCapKey(accountId: String) = intPreferencesKey("collect_fee_cap_$accountId")
 
         private fun collectWaitsKey(accountId: String) = stringSetPreferencesKey("collect_waits_$accountId")
+
+        private fun renewalWaitsKey(accountId: String) = stringSetPreferencesKey("renewal_waits_$accountId")
 
         private fun otherMintsFirstKey(accountId: String) = booleanPreferencesKey("pay_from_other_mints_first_$accountId")
 
