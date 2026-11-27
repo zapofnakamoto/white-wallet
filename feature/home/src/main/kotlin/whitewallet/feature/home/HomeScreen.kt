@@ -182,7 +182,7 @@ fun HomeRoute(
     HomeScreen(
         appName,
         state,
-        history = { viewModel.history.collectAsStateWithLifecycle().value },
+        history = { viewModel.history.collectAsStateWithLifecycle().value?.of(state.activeAccountId) },
         onSend,
         onReceive,
         onRefresh = viewModel::refresh,

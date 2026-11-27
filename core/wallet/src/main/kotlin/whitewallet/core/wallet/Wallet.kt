@@ -383,6 +383,9 @@ class Wallet(
     /** The active account's history, newest first (see [Activity]). */
     val activity: Flow<List<Activity>> = ofActive(emptyList(), store::activities)
 
+    /** Account [accountId]'s history, newest first: for a screen that has to know whose history it shows. */
+    fun activityOf(accountId: String): Flow<List<Activity>> = store.activities(accountId)
+
     /** The accounts of the active wallet (one recovery phrase), the active one included. */
     val activeWalletAccounts: Flow<List<AccountSummary>> =
         combine(store.accounts, activeAccount) { all, active -> all.filter { it.account.walletId == active?.account?.walletId } }

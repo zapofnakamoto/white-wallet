@@ -11,6 +11,14 @@ import whitewallet.core.wallet.NotesCheck
 
 /** What Home makes of received notes: shown apart from the balance, counted as incoming while they may still arrive. */
 class HomeStateTest {
+    @Test
+    fun `a history is shown only for its own account, an empty one too`() {
+        val history = AccountHistory("a", emptyList())
+        assertEquals(emptyList(), history.of("a"))
+        assertEquals(null, history.of("b"), "another account's: nothing until its own is read")
+        assertEquals(null, history.of(null))
+    }
+
     private fun received(
         id: String,
         state: ReceivedState,

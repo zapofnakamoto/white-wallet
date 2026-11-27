@@ -6,12 +6,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -217,6 +220,12 @@ sealed interface UnknownCheck {
     }
 }
 
+/** An account's history (newest first) and the account it is of. */
+data class AccountHistory(val accountId: String, val rows: List<Activity>) {
+    /** The rows, if this is [accountId]'s history; else null: another account's isn't shown, not even for a moment. */
+    fun of(accountId: String?): List<Activity>? = rows.takeIf { this.accountId == accountId }
+}
+
 /** How many mints have a row of their own under the balance; one more is shown rather than counted as "1 more". */
 private const val MINT_ROWS = 3
 
@@ -279,15 +288,20 @@ class HomeViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState(loaded = false))
 
     /**
-     * The active account's history, newest first, maintenance included (History filters it); null until read. Read only while History is
-     * shown: it grows with every payment, and Home's other tabs don't need it. Forgotten when History closes, so another account's never
-     * shows for a moment.
+     * The active account's history, newest first, maintenance included (History filters it), with the account it is of; null until read.
+     * Read only while History is shown: it grows with every payment, and Home's other tabs don't need it. Kept when History closes, so it
+     * shows again at once; Home shows it only while its account is the active one ([AccountHistory.of]).
      */
-    val history: StateFlow<List<Activity>?> =
-        wallet.activity
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val history: StateFlow<AccountHistory?> =
+        wallet.activeAccount
+            .map { it?.account?.id }
             .distinctUntilChanged()
+            .flatMapLatest { id ->
+                id?.let { wallet.activityOf(it).distinctUntilChanged().map { rows -> AccountHistory(id, rows) } } ?: flowOf(null)
+            }
             .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun switchAccount(id: String) {
         viewModelScope.launch {
