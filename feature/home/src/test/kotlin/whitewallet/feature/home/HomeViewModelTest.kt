@@ -97,7 +97,7 @@ class HomeViewModelTest {
         store.saveAddress("a", RegisteredAddress("alice", host, addedAtMillis = 0, share = 0, feeInvoice = "lnbc1fee"))
         val factory = viewModelFactory {
             initializer {
-                HomeViewModel(wallet, AppPreferences.InMemory(), AppDefaults(emptyList(), allowMintChange = true)) { currentTime }
+                HomeViewModel(wallet, AppPreferences.InMemory(), AppDefaults(emptyList(), allowMintChange = true), clock = { currentTime })
             }
         }
         val home = ViewModelProvider.create(viewModels, factory)[HomeViewModel::class]

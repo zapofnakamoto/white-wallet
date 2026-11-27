@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -235,6 +236,8 @@ class HomeViewModel(
     private val preferences: AppPreferences,
     private val defaults: AppDefaults,
     private val clock: () -> Long,
+    /** Where rows are mapped, off the main thread. */
+    private val compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     @Inject
     constructor(
@@ -300,7 +303,7 @@ class HomeViewModel(
             .flatMapLatest { id ->
                 id?.let { wallet.activityOf(it).distinctUntilChanged().map { rows -> AccountHistory(id, rows) } } ?: flowOf(null)
             }
-            .flowOn(Dispatchers.Default)
+            .flowOn(compute)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun switchAccount(id: String) {
