@@ -14,6 +14,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import whitewallet.core.wallet.RecoveryPhrase
@@ -47,7 +48,7 @@ internal class KeystoreSeedStore(private val prefs: DataStore<Preferences>) : Se
         prefs.edit { it[seedKey(walletId)] = Base64.encodeToString(encrypted, Base64.NO_WRAP) }
     }
 
-    override fun backupVerified(walletId: String): Flow<Boolean> = prefs.data.map { it[backupKey(walletId)] == true }
+    override fun backupVerified(walletId: String): Flow<Boolean> = prefs.data.map { it[backupKey(walletId)] == true }.distinctUntilChanged()
 
     override suspend fun setBackupVerified(walletId: String) {
         prefs.edit { it[backupKey(walletId)] = true }

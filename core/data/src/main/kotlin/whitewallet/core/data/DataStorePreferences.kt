@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.wallet.AddressCheckRecord
@@ -28,51 +29,53 @@ internal class DataStorePreferences(
     private val developerModeByDefault: Boolean = false,
     private val appLockByDefault: Boolean = false,
 ) : AppPreferences, NotePolicies, MintTrustStore, AddressChecks {
-    override val developerMode: Flow<Boolean> = prefs.data.map { it[DEVELOPER_MODE] ?: developerModeByDefault }
+    override val developerMode: Flow<Boolean> = read { it[DEVELOPER_MODE] ?: developerModeByDefault }
 
     override suspend fun setDeveloperMode(enabled: Boolean) {
         prefs.edit { it[DEVELOPER_MODE] = enabled }
     }
 
-    override val developerOptionsUnlocked: Flow<Boolean> = prefs.data.map { it[DEVELOPER_UNLOCKED] ?: false }
+    override val developerOptionsUnlocked: Flow<Boolean> = read { it[DEVELOPER_UNLOCKED] ?: false }
 
     override suspend fun setDeveloperOptionsUnlocked() {
         prefs.edit { it[DEVELOPER_UNLOCKED] = true }
     }
 
-    override val maxAddressesPerMint: Flow<Int?> = prefs.data.map { it[MAX_ADDRESSES] }
+    override val maxAddressesPerMint: Flow<Int?> = read { it[MAX_ADDRESSES] }
 
     override suspend fun setMaxAddressesPerMint(max: Int) {
         prefs.edit { it[MAX_ADDRESSES] = max.coerceAtLeast(1) }
     }
 
-    override val networkProfile: Flow<NetworkConditions.Profile> =
-        prefs.data.map { p ->
-            NetworkConditions.Profile.entries.firstOrNull { it.name == p[NETWORK_PROFILE] } ?: NetworkConditions.Profile.Normal
-        }
+    override val networkProfile: Flow<NetworkConditions.Profile> = read { p ->
+        NetworkConditions.Profile.entries.firstOrNull { it.name == p[NETWORK_PROFILE] } ?: NetworkConditions.Profile.Normal
+    }
 
     override suspend fun setNetworkProfile(profile: NetworkConditions.Profile) {
         prefs.edit { it[NETWORK_PROFILE] = profile.name }
     }
 
-    override val amountUnit: Flow<AmountUnit?> =
-        prefs.data.map { p -> p[AMOUNT_UNIT]?.let { name -> AmountUnit.entries.firstOrNull { it.name == name } } }
+    override val amountUnit: Flow<AmountUnit?> = read { p ->
+        p[AMOUNT_UNIT]?.let { name -> AmountUnit.entries.firstOrNull { it.name == name } }
+    }
 
     override suspend fun setAmountUnit(unit: AmountUnit) {
         prefs.edit { it[AMOUNT_UNIT] = unit.name }
     }
 
-    override val balanceHidden: Flow<Boolean> = prefs.data.map { it[BALANCE_HIDDEN] ?: false }
+    override val balanceHidden: Flow<Boolean> = read { it[BALANCE_HIDDEN] ?: false }
 
     override suspend fun setBalanceHidden(hidden: Boolean) {
         prefs.edit { it[BALANCE_HIDDEN] = hidden }
     }
 
-    override fun trusted(walletId: String): Flow<Set<MintKey>> =
-        prefs.data.map { p -> p[trustedKey(walletId)].orEmpty().mapNotNull(::mintKey).toSet() }
+    override fun trusted(walletId: String): Flow<Set<MintKey>> = read { p ->
+        p[trustedKey(walletId)].orEmpty().mapNotNull(::mintKey).toSet()
+    }
 
-    override fun untrusted(walletId: String): Flow<Set<MintKey>> =
-        prefs.data.map { p -> p[untrustedKey(walletId)].orEmpty().mapNotNull(::mintKey).toSet() }
+    override fun untrusted(walletId: String): Flow<Set<MintKey>> = read { p ->
+        p[untrustedKey(walletId)].orEmpty().mapNotNull(::mintKey).toSet()
+    }
 
     override suspend fun setTrusted(walletId: String, mint: MintKey, trusted: Boolean) {
         val entry = "${mint.host} ${mint.pubkey}"
@@ -100,7 +103,7 @@ internal class DataStorePreferences(
         }
     }
 
-    override fun changedKeys(walletId: String): Flow<Set<String>> = prefs.data.map { it[changedKeysKey(walletId)].orEmpty() }
+    override fun changedKeys(walletId: String): Flow<Set<String>> = read { it[changedKeysKey(walletId)].orEmpty() }
 
     override suspend fun setKeyChanged(walletId: String, host: String, changed: Boolean) {
         prefs.edit {
@@ -109,8 +112,9 @@ internal class DataStorePreferences(
         }
     }
 
-    override fun checks(accountId: String): Flow<Map<String, AddressCheckRecord>> =
-        prefs.data.map { prefs -> prefs[addressChecksKey(accountId)].orEmpty().mapNotNull(AddressChecks::decode).toMap() }
+    override fun checks(accountId: String): Flow<Map<String, AddressCheckRecord>> = read { prefs ->
+        prefs[addressChecksKey(accountId)].orEmpty().mapNotNull(AddressChecks::decode).toMap()
+    }
 
     override suspend fun record(accountId: String, address: String, check: AddressCheckRecord) {
         val entry = AddressChecks.encode(address, check) ?: return
@@ -131,45 +135,48 @@ internal class DataStorePreferences(
     }
 
     /** Stored as "host pubkey" (a host never contains a space). */
+    /** [value] of the preferences, following them: each edit rewrites the whole file, so only a change of [value] is passed on. */
+    private fun <T> read(value: (Preferences) -> T): Flow<T> = prefs.data.map(value).distinctUntilChanged()
+
     private fun mintKey(entry: String): MintKey? = entry.split(' ').takeIf { it.size == 2 }?.let { MintKey(it[0], it[1]) }
 
-    override val notesSort: Flow<String?> = prefs.data.map { it[NOTES_SORT] }
+    override val notesSort: Flow<String?> = read { it[NOTES_SORT] }
 
     override suspend fun setNotesSort(sort: String) {
         prefs.edit { it[NOTES_SORT] = sort }
     }
 
-    override val seenReleaseNotes: Flow<Set<String>?> = prefs.data.map { it[SEEN_RELEASE_NOTES] }
+    override val seenReleaseNotes: Flow<Set<String>?> = read { it[SEEN_RELEASE_NOTES] }
 
     override suspend fun setSeenReleaseNotes(ids: Set<String>) {
         prefs.edit { it[SEEN_RELEASE_NOTES] = ids }
     }
 
-    override val appLock: Flow<Boolean> = prefs.data.map { it[APP_LOCK] ?: appLockByDefault }
+    override val appLock: Flow<Boolean> = read { it[APP_LOCK] ?: appLockByDefault }
 
     override suspend fun setAppLock(enabled: Boolean) {
         prefs.edit { it[APP_LOCK] = enabled }
     }
 
-    override fun autoRotate(accountId: String): Flow<Boolean> = prefs.data.map { it[autoRotateKey(accountId)] ?: false }
+    override fun autoRotate(accountId: String): Flow<Boolean> = read { it[autoRotateKey(accountId)] ?: false }
 
     override suspend fun setAutoRotate(accountId: String, enabled: Boolean) {
         prefs.edit { it[autoRotateKey(accountId)] = enabled }
     }
 
-    override fun strategy(accountId: String): Flow<String?> = prefs.data.map { it[strategyKey(accountId)] }
+    override fun strategy(accountId: String): Flow<String?> = read { it[strategyKey(accountId)] }
 
     override suspend fun setStrategy(accountId: String, strategyId: String) {
         prefs.edit { it[strategyKey(accountId)] = strategyId }
     }
 
-    override fun collect(accountId: String): Flow<Boolean?> = prefs.data.map { it[collectKey(accountId)] }
+    override fun collect(accountId: String): Flow<Boolean?> = read { it[collectKey(accountId)] }
 
     override suspend fun setCollect(accountId: String, enabled: Boolean) {
         prefs.edit { it[collectKey(accountId)] = enabled }
     }
 
-    override fun collectFeeCap(accountId: String): Flow<Int?> = prefs.data.map { it[feeCapKey(accountId)] }
+    override fun collectFeeCap(accountId: String): Flow<Int?> = read { it[feeCapKey(accountId)] }
 
     override suspend fun setCollectFeeCap(accountId: String, percent: Int) {
         prefs.edit { it[feeCapKey(accountId)] = percent }
@@ -185,8 +192,9 @@ internal class DataStorePreferences(
     override suspend fun setRenewalWait(accountId: String, host: String, untilMillis: Long) =
         setWait(renewalWaitsKey(accountId), host, untilMillis)
 
-    private fun waits(key: Preferences.Key<Set<String>>): Flow<Map<String, Long>> =
-        prefs.data.map { prefs -> prefs[key].orEmpty().mapNotNull(::wait).toMap() }
+    private fun waits(key: Preferences.Key<Set<String>>): Flow<Map<String, Long>> = read { prefs ->
+        prefs[key].orEmpty().mapNotNull(::wait).toMap()
+    }
 
     private suspend fun setWait(key: Preferences.Key<Set<String>>, host: String, untilMillis: Long) {
         prefs.edit { it[key] = it[key].orEmpty().filterNot { e -> e.startsWith("$host ") }.toSet() + "$host $untilMillis" }
@@ -196,13 +204,13 @@ internal class DataStorePreferences(
     private fun wait(entry: String): Pair<String, Long>? =
         entry.split(' ').takeIf { it.size == 2 }?.let { (host, until) -> until.toLongOrNull()?.let { host to it } }
 
-    override fun payFromOtherMintsFirst(accountId: String): Flow<Boolean> = prefs.data.map { it[otherMintsFirstKey(accountId)] ?: false }
+    override fun payFromOtherMintsFirst(accountId: String): Flow<Boolean> = read { it[otherMintsFirstKey(accountId)] ?: false }
 
     override suspend fun setPayFromOtherMintsFirst(accountId: String, enabled: Boolean) {
         prefs.edit { it[otherMintsFirstKey(accountId)] = enabled }
     }
 
-    override fun maintenanceNotices(accountId: String): Flow<Boolean?> = prefs.data.map { it[noticesKey(accountId)] }
+    override fun maintenanceNotices(accountId: String): Flow<Boolean?> = read { it[noticesKey(accountId)] }
 
     override suspend fun setMaintenanceNotices(accountId: String, enabled: Boolean) {
         prefs.edit { it[noticesKey(accountId)] = enabled }

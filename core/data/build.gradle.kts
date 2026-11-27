@@ -31,6 +31,7 @@ extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
 
 dependencies {
     testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(kotlin("test-junit"))
     testRuntimeOnly(libs.secp256k1.jni.jvm)

@@ -314,10 +314,10 @@ class Wallet(
     /** Every wallet on the phone, oldest first, with its accounts. Only the active one is ever used; the others are listed. */
     val walletGroups: Flow<List<WalletGroup>> =
         combine(store.wallets, store.accounts) { wallets, accounts ->
-            wallets
-                .sortedBy { it.createdAtMillis }
-                .mapIndexed { i, w -> WalletGroup(w, i + 1, accounts.filter { it.account.walletId == w.id }) }
-        }
+                wallets
+                    .sortedBy { it.createdAtMillis }
+                    .mapIndexed { i, w -> WalletGroup(w, i + 1, accounts.filter { it.account.walletId == w.id }) }
+            }
             .distinctUntilChanged()
 
     /**
@@ -326,20 +326,21 @@ class Wallet(
      */
     val accountChoice: Flow<AccountChoice> =
         combine(store.accounts, store.activeAccountId, walletGroups) { accounts, active, groups ->
-            AccountChoice(
-                accounts,
-                accounts.firstOrNull { it.account.id == active }?.account?.id,
-                groups.mapNotNull { g -> g.wallet.name?.let { g.wallet.id to it } }.toMap(),
-                shown = maxAccounts > 1 || maxWallets > 1 || accounts.size > 1,
-            )
-        }
+                AccountChoice(
+                    accounts,
+                    accounts.firstOrNull { it.account.id == active }?.account?.id,
+                    groups.mapNotNull { g -> g.wallet.name?.let { g.wallet.id to it } }.toMap(),
+                    shown = maxAccounts > 1 || maxWallets > 1 || accounts.size > 1,
+                )
+            }
             .distinctUntilChanged()
 
     /** The active account's home mint, the one the user trusts most for its money; null while it has none. */
     val homeHost: Flow<String?> = activeAccount.map { it?.account?.homeHost }.distinctUntilChanged()
     /** The active account's notes that aren't spent: spent ones are kept for good, and no screen shows them. */
     val notes: Flow<List<Note>> = ofActive(emptyList()) { store.notes(it, NoteState.UNSPENT) }
-    val balanceMsat: Flow<Long> = notes.map { notes -> notes.filter { it.state == NoteState.Outstanding }.sumOf { it.amountMsat } }
+    val balanceMsat: Flow<Long> =
+        notes.map { notes -> notes.filter { it.state == NoteState.Outstanding }.sumOf { it.amountMsat } }.distinctUntilChanged()
 
     /**
      * The active account's received notes (see [ReceivedNote]) not claimed, newest first: kept, or no longer claimable. Claimed ones are
@@ -941,76 +942,82 @@ class Wallet(
      */
     val mints: Flow<List<MintInfo>> =
         combine(ofActiveWallet(emptyList(), store::mints), walletHomes, walletNotes, walletAddresses, walletTrust) {
-            mints,
-            (home, homes),
-            held,
-            addresses,
-            (trusted, untrusted) ->
-            val keys = mints.associate { it.host to it.mintPubkey }
-            val known = mints.associateBy { it.host }
-            (keys.keys + held.map { it.host })
-                .distinct()
-                .map { host ->
-                    val key = keys[host]
-                    val default = key?.let { trustDefault(MintKey(host, it), pinned = it, homes) }
-                    MintInfo(
-                        host,
-                        pubkey = key,
-                        trusted = key != null && isTrusted(MintKey(host, key), default, trusted, untrusted),
-                        trustedByDefault = default,
-                        isHome = host == home,
-                        removable = held.none { it.host == host } && addresses.none { it.host == host },
-                        scan = known[host]?.scan,
-                        scannedAtMillis = known[host]?.scanFinishedAtMillis,
-                    )
-                }
-                .sortedWith(compareBy({ !it.isHome }, { it.host }))
-        }
-
-    /**
-     * The active account's mints: its home, then every mint where it has money (or notes it doesn't know) or a Lightning address, by host;
-     * with its money there. What the account can do there (change home, move money) starts from here.
-     */
-    val accountMints: Flow<List<AccountMint>>
-        get() = mintsHeld.combine(mintsNotAnswering) { mints, silent -> mints.map { it.copy(answering = it.host !in silent) } }
+                mints,
+                (home, homes),
+                held,
+                addresses,
+                (trusted, untrusted) ->
+                val keys = mints.associate { it.host to it.mintPubkey }
+                val known = mints.associateBy { it.host }
+                (keys.keys + held.map { it.host })
+                    .distinct()
+                    .map { host ->
+                        val key = keys[host]
+                        val default = key?.let { trustDefault(MintKey(host, it), pinned = it, homes) }
+                        MintInfo(
+                            host,
+                            pubkey = key,
+                            trusted = key != null && isTrusted(MintKey(host, key), default, trusted, untrusted),
+                            trustedByDefault = default,
+                            isHome = host == home,
+                            removable = held.none { it.host == host } && addresses.none { it.host == host },
+                            scan = known[host]?.scan,
+                            scannedAtMillis = known[host]?.scanFinishedAtMillis,
+                        )
+                    }
+                    .sortedWith(compareBy({ !it.isHome }, { it.host }))
+            }
+            .distinctUntilChanged()
 
     /** [accountMints], without whether each answers. */
     private val mintsHeld: Flow<List<AccountMint>> =
         combine(homeHost, notes, ofActive(emptyList(), store::addresses), trustedHosts(), unknownAnsweredAt) {
-            home,
-            notes,
-            addresses,
-            trusted,
-            answeredAt ->
-            val live = notes.filter { it.state == NoteState.Outstanding }
-            val setAside = notes.filter { it.state == NoteState.Unknown }
-            // Archived ones keep their mint listed (they hold it, see removeMint), without a warning. Home's warning is about the balance:
-            // a note handed out as a link was out of it already, and its own page and the notes view tell of it.
-            val unknown = setAside.filter { !it.isArchived && it.handedOut == null }
-            (listOfNotNull(home) + live.map { it.host } + setAside.map { it.host } + addresses.map { it.host })
-                .distinct()
-                .map { host ->
-                    AccountMint(
-                        host,
-                        isHome = host == home,
-                        balanceMsat = live.filter { it.host == host }.sumOf { it.amountMsat },
-                        noteCount = live.count { it.host == host },
-                        addresses = addresses.count { it.host == host },
-                        trusted = host in trusted,
-                        unknownCount = unknown.count { it.host == host },
-                        unknownMsat = unknown.filter { it.host == host }.sumOf { it.amountMsat },
-                        unknownAskedAtMillis =
-                            unknown.filter { it.host == host }.maxOfOrNull { maxOf(it.updatedAtMillis, answeredAt[it.id] ?: 0) } ?: 0,
-                        // Set aside when last changed: answers that it still doesn't know it change nothing.
-                        unknownGraceEndsAtMillis =
-                            unknown
-                                .filter { it.host == host }
-                                .minOfOrNull { it.updatedAtMillis }
-                                ?.plus(settings.unknownNoteGracePeriodMillis) ?: 0,
-                    )
-                }
-                .sortedWith(compareBy({ !it.isHome }, { it.host }))
-        }
+                home,
+                notes,
+                addresses,
+                trusted,
+                answeredAt ->
+                val live = notes.filter { it.state == NoteState.Outstanding }
+                val setAside = notes.filter { it.state == NoteState.Unknown }
+                // Archived ones keep their mint listed (they hold it, see removeMint), without a warning. Home's warning is about the
+                // balance:
+                // a note handed out as a link was out of it already, and its own page and the notes view tell of it.
+                val unknown = setAside.filter { !it.isArchived && it.handedOut == null }
+                (listOfNotNull(home) + live.map { it.host } + setAside.map { it.host } + addresses.map { it.host })
+                    .distinct()
+                    .map { host ->
+                        AccountMint(
+                            host,
+                            isHome = host == home,
+                            balanceMsat = live.filter { it.host == host }.sumOf { it.amountMsat },
+                            noteCount = live.count { it.host == host },
+                            addresses = addresses.count { it.host == host },
+                            trusted = host in trusted,
+                            unknownCount = unknown.count { it.host == host },
+                            unknownMsat = unknown.filter { it.host == host }.sumOf { it.amountMsat },
+                            unknownAskedAtMillis =
+                                unknown.filter { it.host == host }.maxOfOrNull { maxOf(it.updatedAtMillis, answeredAt[it.id] ?: 0) } ?: 0,
+                            // Set aside when last changed: answers that it still doesn't know it change nothing.
+                            unknownGraceEndsAtMillis =
+                                unknown
+                                    .filter { it.host == host }
+                                    .minOfOrNull { it.updatedAtMillis }
+                                    ?.plus(settings.unknownNoteGracePeriodMillis) ?: 0,
+                        )
+                    }
+                    .sortedWith(compareBy({ !it.isHome }, { it.host }))
+            }
+            .distinctUntilChanged()
+
+    /**
+     * The active account's mints: its home, then every mint where it has money (or notes it doesn't know) or a Lightning address, by host;
+     * with its money there. What the account can do there (change home, move money) starts from here. Declared after [mintsHeld], which it
+     * is built from.
+     */
+    val accountMints: Flow<List<AccountMint>> =
+        mintsHeld
+            .combine(mintsNotAnswering) { mints, silent -> mints.map { it.copy(answering = it.host !in silent) } }
+            .distinctUntilChanged()
 
     /**
      * Forgets the active wallet's mint at [host]: its pinned signing key and the user's trust choice for it, so adding it again is a first
@@ -1922,11 +1929,15 @@ class Wallet(
 
     /** [ofAccount] of whichever account is active, following switches; [none] while there is no account. */
     private fun <T> ofActive(none: T, ofAccount: (String) -> Flow<T>): Flow<T> =
-        store.activeAccountId.flatMapLatest { id -> id?.let(ofAccount) ?: flowOf(none) }
+        store.activeAccountId.flatMapLatest { id -> id?.let(ofAccount) ?: flowOf(none) }.distinctUntilChanged()
 
     /** [ofWallet] of the active account's wallet, following switches; [none] while there is no account. */
     private fun <T> ofActiveWallet(none: T, ofWallet: (String) -> Flow<T>): Flow<T> =
-        activeAccount.map { it?.account?.walletId }.distinctUntilChanged().flatMapLatest { id -> id?.let(ofWallet) ?: flowOf(none) }
+        activeAccount
+            .map { it?.account?.walletId }
+            .distinctUntilChanged()
+            .flatMapLatest { id -> id?.let(ofWallet) ?: flowOf(none) }
+            .distinctUntilChanged()
 
     /** [ofAccount] of every account of the active wallet, joined, following switches and accounts being added and removed. */
     private fun <T> ofActiveWalletAccounts(ofAccount: (String) -> Flow<List<T>>): Flow<List<T>> =
@@ -1936,6 +1947,7 @@ class Wallet(
             .flatMapLatest { ids ->
                 if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map(ofAccount)) { lists -> lists.flatMap { it.toList() } }
             }
+            .distinctUntilChanged()
 
     internal suspend fun activeId(): String = checkNotNull(store.currentAccountId()) { "no active account" }
 
