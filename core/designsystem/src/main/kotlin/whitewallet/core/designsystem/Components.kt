@@ -138,11 +138,10 @@ fun QrCodeCover(label: String, onReveal: () -> Unit, modifier: Modifier = Modifi
 
 private fun qrBitmap(content: String): Bitmap {
     val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2))
-    val bitmap = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
-    for (x in 0 until matrix.width) {
-        for (y in 0 until matrix.height) bitmap.setPixel(x, y, if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
-    }
-    return bitmap
+    val (width, height) = matrix.width to matrix.height
+    // One module a pixel (the brand scales it up), written at once.
+    val pixels = IntArray(width * height) { i -> if (matrix[i % width, i / width]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt() }
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, width, 0, 0, width, height) }
 }
 
 /** Centered column used by the simple screens. */
