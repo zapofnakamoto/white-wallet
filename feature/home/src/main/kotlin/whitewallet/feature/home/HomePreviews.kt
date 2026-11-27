@@ -50,18 +50,20 @@ private fun activity(id: String, kind: ActivityKind, msat: Long, host: String, c
         createdAtMillis = PREVIEW_MILLIS - minutesBefore * 60_000L,
     )
 
-/** Two accounts, money on the home mint and another one, and a few payments. */
+/** A few payments, newest first. */
+internal val homeHistory =
+    listOf(
+        activity("p3", ActivityKind.Sent, 2_100_000, HOME, "coffee@shop.example", 5),
+        activity("p2", ActivityKind.Claimed, 4_000_000, OTHER, null, 90),
+        activity("p1", ActivityKind.Received, 21_000_000, HOME, null, 600),
+    )
+
+/** Two accounts, money on the home mint and another one (its history: [homeHistory]). */
 internal val homeState =
     HomeState(
         accounts = listOf(AccountSummary(satoshi, 25_000_000, used = true), AccountSummary(hal, 5_000_000, used = true)),
         activeAccountId = satoshi.id,
         balanceMsat = 25_000_000,
-        activity =
-            listOf(
-                activity("p3", ActivityKind.Sent, 2_100_000, HOME, "coffee@shop.example", 5),
-                activity("p2", ActivityKind.Claimed, 4_000_000, OTHER, null, 90),
-                activity("p1", ActivityKind.Received, 21_000_000, HOME, null, 600),
-            ),
         mints =
             listOf(
                 AccountMint(HOME, isHome = true, balanceMsat = 21_000_000, noteCount = 2, addresses = 1, trusted = true),
@@ -84,6 +86,7 @@ private fun HomePreview() =
     HomeScreen(
         LocalAppName.current,
         homeState,
+        history = { homeHistory },
         onSend = {},
         onReceive = {},
         onRefresh = {},
@@ -100,6 +103,7 @@ private fun HomeNoticePreview() =
     HomeScreen(
         LocalAppName.current,
         homeState.copy(notice = MaintenanceNotice.Combined(notes = 2, into = 1, amountMsat = 63_000, balanceChangeMsat = 1_000)),
+        history = { homeHistory },
         onSend = {},
         onReceive = {},
         onRefresh = {},
@@ -149,6 +153,7 @@ private fun HomeWith(state: HomeState) =
     HomeScreen(
         LocalAppName.current,
         state,
+        history = { homeHistory },
         onSend = {},
         onReceive = {},
         onRefresh = {},

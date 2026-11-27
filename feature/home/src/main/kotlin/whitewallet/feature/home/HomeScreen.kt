@@ -182,6 +182,7 @@ fun HomeRoute(
     HomeScreen(
         appName,
         state,
+        history = { viewModel.history.collectAsStateWithLifecycle().value },
         onSend,
         onReceive,
         onRefresh = viewModel::refresh,
@@ -241,6 +242,8 @@ private enum class HomeTab {
 fun HomeScreen(
     appName: String,
     state: HomeState,
+    /** The account's history, newest first; null until read. Asked only while History is shown. */
+    history: @Composable () -> List<Activity>?,
     onSend: (() -> Unit)?,
     onReceive: () -> Unit,
     onRefresh: () -> Unit,
@@ -409,15 +412,18 @@ fun HomeScreen(
                                 lastBalance,
                             )
                         HomeTab.Notes -> notesTab?.content?.invoke()
+                        // Nothing until the history is read (an empty one would say "no payments yet").
                         HomeTab.History ->
-                            HistoryTab(
-                                state.activity,
-                                option = state.historyFilter,
-                                selected = historyFilters,
-                                onSelect = { historyFilters = it },
-                                onOpenNote,
-                                onReceive,
-                            )
+                            history()?.let { activity ->
+                                HistoryTab(
+                                    activity,
+                                    option = state.historyFilter,
+                                    selected = historyFilters,
+                                    onSelect = { historyFilters = it },
+                                    onOpenNote,
+                                    onReceive,
+                                )
+                            }
                     }
             }
         }
@@ -812,6 +818,38 @@ private enum class HistoryFilter(val label: Int, val icon: Int) {
     }
 }
 
+/** What History shows of [HistoryView.of]'s history: the filters there are, those on, the chips and the rows. */
+private data class HistoryView(
+    val available: List<HistoryFilter>,
+    val active: Set<HistoryFilter>,
+    val chips: List<HistoryFilter>,
+    val visible: List<Activity>,
+) {
+    companion object {
+        fun of(activity: List<Activity>, option: HistoryFilterOption, selected: Set<HistoryFilter>): HistoryView {
+            val available =
+                when (option) {
+                    HistoryFilterOption.Types -> HistoryFilter.entries.filter { f -> activity.any { HistoryFilter.of(it.kind) == f } }
+                    HistoryFilterOption.Maintenance -> listOf(HistoryFilter.Maintenance).filter { activity.any { it.kind.isMaintenance } }
+                    // No filters, but a message's Details shows note maintenance, until the user turns it off again.
+                    HistoryFilterOption.None ->
+                        listOf(HistoryFilter.Maintenance).filter { it in selected && activity.any { a -> a.kind.isMaintenance } }
+                }
+            // A filter whose entries are gone (or that the brand doesn't offer) doesn't hide anything.
+            val active = selected.filter { it in available }.toSet()
+            // Kinds to choose from: more than one, or the one maintenance switch; and always once one is on, to turn it off.
+            val chips = available.takeIf { it.size > 1 || option == HistoryFilterOption.Maintenance || active.isNotEmpty() }.orEmpty()
+            val visible =
+                when {
+                    option != HistoryFilterOption.Types && HistoryFilter.Maintenance in active -> activity
+                    active.isNotEmpty() -> activity.filter { HistoryFilter.of(it.kind) in active }
+                    else -> activity.filterNot { it.kind.isMaintenance }
+                }
+            return HistoryView(available, active, chips, visible)
+        }
+    }
+}
+
 /**
  * What happened to the account's money, one row per event. Note maintenance (merges, rotations) is logged too but hidden unless the user
  * asks for it, since it changes the balance by fees at most. Depending on the brand ([option]), the user narrows the list to kinds of
@@ -827,24 +865,8 @@ private fun HistoryTab(
     onOpenNote: (String) -> Unit,
     onReceive: () -> Unit,
 ) {
-    val available =
-        when (option) {
-            HistoryFilterOption.Types -> HistoryFilter.entries.filter { f -> activity.any { HistoryFilter.of(it.kind) == f } }
-            HistoryFilterOption.Maintenance -> listOf(HistoryFilter.Maintenance).filter { activity.any { it.kind.isMaintenance } }
-            // No filters, but a message's Details shows note maintenance, until the user turns it off again.
-            HistoryFilterOption.None ->
-                listOf(HistoryFilter.Maintenance).filter { it in selected && activity.any { a -> a.kind.isMaintenance } }
-        }
-    // A filter whose entries are gone (or that the brand doesn't offer) doesn't hide anything.
-    val active = selected.filter { it in available }.toSet()
-    // Kinds to choose from: more than one, or the one maintenance switch; and always once one is on, to turn it off.
-    val chips = available.takeIf { it.size > 1 || option == HistoryFilterOption.Maintenance || active.isNotEmpty() }.orEmpty()
-    val visible =
-        when {
-            option != HistoryFilterOption.Types && HistoryFilter.Maintenance in active -> activity
-            active.isNotEmpty() -> activity.filter { HistoryFilter.of(it.kind) in active }
-            else -> activity.filterNot { it.kind.isMaintenance }
-        }
+    // Worked out once per change of the history or the filters, not on every recomposition: the history only grows.
+    val (available, active, chips, visible) = remember(activity, option, selected) { HistoryView.of(activity, option, selected) }
     BrandBody(Page.History, if (activity.isEmpty()) WalletStatus.Empty else WalletStatus.Idle) {
         LazyColumn(Modifier.fillMaxSize()) {
             if (chips.isNotEmpty()) {

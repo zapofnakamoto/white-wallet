@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -48,8 +50,6 @@ data class HomeState(
     val accounts: List<AccountSummary> = emptyList(),
     val activeAccountId: String? = null,
     val balanceMsat: Long = 0,
-    /** The active account's history, newest first, maintenance included (History filters it). */
-    val activity: List<Activity> = emptyList(),
     val refreshing: Boolean = false,
     val unresolved: Int = 0,
     /** The phone is offline now: what Home shows may be out of date until it's back, and no mint's silence says anything. */
@@ -260,11 +260,7 @@ class HomeViewModel(
     private val accountInfo = combine(wallet.accountChoice, wallet.activeAccount, work, ::AccountInfo)
 
     val state: StateFlow<HomeState> =
-        combine(accountInfo, wallet.activity, walletFlags, status) {
-                (choice, active, work),
-                activity,
-                (backedUp, hidden, hasMint, unscanned),
-                s ->
+        combine(accountInfo, walletFlags, status) { (choice, active, work), (backedUp, hidden, hasMint, unscanned), s ->
                 val balance = active?.balanceMsat ?: 0
                 s.copy(
                     task = work.first,
@@ -272,7 +268,6 @@ class HomeViewModel(
                     accounts = choice.accounts,
                     activeAccountId = active?.account?.id,
                     balanceMsat = balance,
-                    activity = activity,
                     showBackupPrompt = defaults.remindBackup(balance) && !backedUp && !s.backupPromptDismissed,
                     showAddMintPrompt = active != null && !hasMint,
                     showScanPrompt = active != null && unscanned,
@@ -282,6 +277,17 @@ class HomeViewModel(
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState(loaded = false))
+
+    /**
+     * The active account's history, newest first, maintenance included (History filters it); null until read. Read only while History is
+     * shown: it grows with every payment, and Home's other tabs don't need it. Forgotten when History closes, so another account's never
+     * shows for a moment.
+     */
+    val history: StateFlow<List<Activity>?> =
+        wallet.activity
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
 
     fun switchAccount(id: String) {
         viewModelScope.launch {

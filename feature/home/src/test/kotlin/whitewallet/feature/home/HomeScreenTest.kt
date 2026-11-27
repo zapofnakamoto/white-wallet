@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +62,7 @@ class HomeScreenTest {
 
     private fun show(
         state: HomeState,
+        history: List<Activity> = emptyList(),
         onOpenMint: (String) -> Unit = {},
         onToggle: () -> Unit = {},
         onRefresh: () -> Unit = {},
@@ -70,6 +72,7 @@ class HomeScreenTest {
         HomeScreen(
             "Wallet",
             state,
+            history = { history },
             onSend = {},
             onReceive = {},
             onRefresh = onRefresh,
@@ -91,6 +94,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(balanceMsat = 845_000),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -115,6 +119,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(activeAccountId = "a", showAddMintPrompt = true),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -153,6 +158,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 state,
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -188,6 +194,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(activeAccountId = "a", showScanPrompt = true),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -217,6 +224,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(balanceMsat = 845_000, balanceHidden = hidden),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -255,6 +263,7 @@ class HomeScreenTest {
                 HomeScreen(
                     "Wallet",
                     HomeState(activeAccountId = "a"),
+                    history = { emptyList() },
                     onSend = {},
                     onReceive = { receiving++ },
                     onRefresh = {},
@@ -292,6 +301,7 @@ class HomeScreenTest {
                 HomeScreen(
                     "Wallet",
                     HomeState(),
+                    history = { emptyList() },
                     onSend = {},
                     onReceive = {},
                     onRefresh = {},
@@ -313,6 +323,7 @@ class HomeScreenTest {
                 HomeScreen(
                     "Wallet",
                     HomeState(),
+                    history = { emptyList() },
                     onSend = {},
                     onReceive = {},
                     onRefresh = {},
@@ -335,6 +346,7 @@ class HomeScreenTest {
                 HomeScreen(
                     "Wallet",
                     HomeState(),
+                    history = { emptyList() },
                     onSend = {},
                     onReceive = {},
                     onRefresh = {},
@@ -412,6 +424,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(balanceMsat = 845_000),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = { refreshed++ },
@@ -536,8 +549,34 @@ class HomeScreenTest {
         )
 
     @Test
+    fun theHistoryIsAskedForOnlyOnItsTabAndShowsNothingUntilRead() {
+        var asked = 0
+        compose.setContent {
+            HomeScreen(
+                "Wallet",
+                HomeState(),
+                history = {
+                    asked++
+                    null
+                },
+                onSend = {},
+                onReceive = {},
+                onRefresh = {},
+                onSettings = {},
+                onBackup = {},
+                onDismissBackup = {},
+                accountActions = AccountActions({}, {}, {}),
+            )
+        }
+        assertEquals("not on the wallet tab", 0, asked)
+        compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
+        compose.runOnIdle { assertTrue("asked once History is shown", asked > 0) }
+        compose.onNodeWithText(text(R.string.home_empty)).assertDoesNotExist()
+    }
+
+    @Test
     fun aFeeTheMintPaidBackShowsAsARefund() {
-        show(HomeState(activity = listOf(combined(-1_000))))
+        show(HomeState(), history = listOf(combined(-1_000)))
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.history_show_maintenance)).performClick()
         compose.onNodeWithText(text(R.string.activity_fee_refunded, "₿1"), substring = true).assertExists()
@@ -547,7 +586,7 @@ class HomeScreenTest {
     @Test
     @Config(qualifiers = "de")
     fun aRefundInGerman() {
-        show(HomeState(activity = listOf(combined(-1_000))))
+        show(HomeState(), history = listOf(combined(-1_000)))
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("Pflege der Scheine anzeigen").performClick()
         compose.onNodeWithText("Gebühr erstattet: 1 ₿", substring = true).assertExists()
@@ -582,7 +621,7 @@ class HomeScreenTest {
 
     @Test
     fun whoDidAnEntryShowsNextToItsTitle() {
-        show(HomeState(activity = mixed))
+        show(HomeState(), history = mixed)
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.history_filter_maintenance)).performClick()
         compose.onAllNodesWithText(text(R.string.activity_automatic)).assertCountEquals(1)
@@ -596,7 +635,8 @@ class HomeScreenTest {
     @Test
     fun aPaymentFromAWithdrawLinkNamesItsService() {
         show(
-            HomeState(activity = listOf(row("r", ActivityKind.Received), row("w", ActivityKind.Received, counterparty = "lnbits.example")))
+            HomeState(),
+            history = listOf(row("r", ActivityKind.Received), row("w", ActivityKind.Received, counterparty = "lnbits.example")),
         )
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.activity_received_from, "lnbits.example")).assertExists()
@@ -605,7 +645,7 @@ class HomeScreenTest {
 
     @Test
     fun theHistoryNarrowsToAKindOfEntry() {
-        show(HomeState(activity = mixed))
+        show(HomeState(), history = mixed)
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.activity_split)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.activity_sent_to, "bob@mint.example")).assertExists()
@@ -628,10 +668,8 @@ class HomeScreenTest {
     @Test
     fun aBrandCanOfferOnlyTheMaintenanceSwitchOrNoFilter() {
         show(
-            HomeState(
-                activity = listOf(row("n", ActivityKind.SentNote), row("m", ActivityKind.MovedMint), row("x", ActivityKind.Split)),
-                historyFilter = HistoryFilterOption.Maintenance,
-            )
+            HomeState(historyFilter = HistoryFilterOption.Maintenance),
+            history = listOf(row("n", ActivityKind.SentNote), row("m", ActivityKind.MovedMint), row("x", ActivityKind.Split)),
         )
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.history_filter_moved)).assertDoesNotExist()
@@ -642,7 +680,7 @@ class HomeScreenTest {
 
     @Test
     fun withoutFiltersMaintenanceStaysHidden() {
-        show(HomeState(activity = mixed, historyFilter = HistoryFilterOption.None))
+        show(HomeState(historyFilter = HistoryFilterOption.None), history = mixed)
         compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
         compose.onNodeWithText(text(R.string.history_filter_maintenance)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.activity_split)).assertDoesNotExist()
@@ -652,7 +690,7 @@ class HomeScreenTest {
     @Test
     @Config(qualifiers = "de")
     fun theFiltersInGerman() {
-        show(HomeState(activity = mixed))
+        show(HomeState(), history = mixed)
         compose.onNodeWithText("Verlauf").performClick()
         compose.onNodeWithText("Verschoben").performClick()
         compose.onNodeWithText("Automatisch").assertExists()
@@ -730,6 +768,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(unknownNotes = listOf(unknown())),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -755,6 +794,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(keyChangedHost = "mint.example"),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -780,6 +820,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(unknownNotes = listOf(unknown())),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -808,10 +849,10 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(
-                    activity = listOf(row("x", ActivityKind.Split), row("n", ActivityKind.SentNote)),
                     historyFilter = HistoryFilterOption.None,
                     notice = MaintenanceNotice.Split(1, 2, -1_000),
                 ),
+                history = { listOf(row("x", ActivityKind.Split), row("n", ActivityKind.SentNote)) },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -839,6 +880,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 state,
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -1011,6 +1053,7 @@ class HomeScreenTest {
                 HomeScreen(
                     "Wallet",
                     HomeState(task = WalletTask.Updating),
+                    history = { emptyList() },
                     onSend = {},
                     onReceive = {},
                     onRefresh = {},
@@ -1165,6 +1208,7 @@ class HomeScreenTest {
                     mints = listOf(mint("a.example", 6_000_000, home = true), mint("b.example", 2_000_000)),
                     receiveHosts = setOf("a.example", "b.example"),
                 ),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -1298,6 +1342,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(activeAccountId = "a", balanceMsat = 15_000_000, mints = mints),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
@@ -1390,6 +1435,7 @@ class HomeScreenTest {
             HomeScreen(
                 "Wallet",
                 HomeState(activeAccountId = "a", received = listOf(gone)),
+                history = { emptyList() },
                 onSend = {},
                 onReceive = {},
                 onRefresh = {},
