@@ -9,6 +9,7 @@ import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.UnclaimedReason
 import whitewallet.lnurl.LnurlResponse
+import whitewallet.lnurlcash.Redaction
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.Spend
 import whitewallet.lnurlcash.protocol.InvalidMintPubkey
@@ -408,7 +409,11 @@ internal sealed interface KeyLookup {
      * which pays between [minMsat] and [maxMsat] to [callback].
      */
     data class OtherService(val callback: String, @property:RevealsNoteSecret val k1: String, val minMsat: Long, val maxMsat: Long) :
-        KeyLookup
+        KeyLookup {
+        /** Debug text without the `k1`. */
+        @OptIn(RevealsNoteSecret::class)
+        override fun toString(): String = "OtherService(callback=$callback, k1=${Redaction.mask(k1)}, minMsat=$minMsat, maxMsat=$maxMsat)"
+    }
 
     /** No answer for a note: a service that answers only the link itself, or a host's passing trouble (a proxy's error page). */
     data object NotANote : KeyLookup
