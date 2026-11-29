@@ -67,6 +67,7 @@ class HomeViewModelTest {
             LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(mints).build(), io = dispatcher),
             connection = connection,
             scope = background,
+            compute = dispatcher,
         )
 
     /** Where the screen's state is collected, as the screen would; cancelled after each test. */

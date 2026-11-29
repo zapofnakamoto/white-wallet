@@ -159,6 +159,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   two below the account's own), which every scan and every new note uses. A recovery phrase is turned into keys off
   the main thread. The developer key page works its keys out off the main thread too, and reads their notes in one
   query instead of one per key.
+- What the wallet does for a screen (refresh, scan, pay, claim, previews and checks that ask a mint) no longer runs on
+  the main thread. On an emulator a scan of 30 notes took about half as long, with half the work on the main thread.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no

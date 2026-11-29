@@ -117,7 +117,7 @@ class Wallet(
     internal val settings: WalletSettings = WalletSettings(),
     /** Where the wallet keeps state of its own up to date, for as long as it lives ([offline]); tests pass theirs. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    /** Where key derivation runs, off the caller's thread; tests pass theirs. */
+    /** Where the entry points run ([locked], [offMain]) and keys are worked out, off the caller's thread; tests pass theirs. */
     internal val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val lock = Mutex()
@@ -194,10 +194,10 @@ class Wallet(
      * says what can be done with a mint asks before the user tries. Nothing is recorded if the mint can't be asked; the next call asks
      * again.
      */
-    suspend fun checkMintKey(host: String) {
+    suspend fun checkMintKey(host: String): Unit = offMain {
         val walletId = walletOf(activeId())
-        val pinned = store.mint(walletId, host)?.mintPubkey ?: return
-        if ((walletId to host) in keysCompared.value) return
+        val pinned = store.mint(walletId, host)?.mintPubkey ?: return@offMain
+        if ((walletId to host) in keysCompared.value) return@offMain
         compareMintKey(walletId, host, pinned)
     }
 
@@ -442,18 +442,18 @@ class Wallet(
     suspend fun setMaintenanceNotices(enabled: Boolean) = policies.setMaintenanceNotices(activeId(), enabled)
 
     /** Names the active wallet; a blank [name] takes its name away, and it shows its number again. A name is only on this phone. */
-    suspend fun renameWallet(name: String) = lock.withLock {
+    suspend fun renameWallet(name: String) = locked {
         store.wallet(walletOf(activeId()))?.let { store.saveWallet(it.copy(name = name.trim().ifEmpty { null })) }
     }
 
     /** Names the active account; [name] must not be blank. A name is only on this phone. */
-    suspend fun renameAccount(name: String) = lock.withLock {
+    suspend fun renameAccount(name: String) = locked {
         require(name.isNotBlank()) { "an account needs a name" }
         accountOf(activeId())?.let { store.saveAccount(it.copy(name = name.trim())) }
     }
 
     /** Switches collecting at its home mint on or off for the active account and applies it right away. */
-    suspend fun setCollectAtHome(enabled: Boolean) = lock.withLock {
+    suspend fun setCollectAtHome(enabled: Boolean) = locked {
         check(collectDefaults.offered) { "collecting at the home mint is not offered" }
         val id = activeId()
         policies.setCollect(id, enabled)
@@ -461,7 +461,7 @@ class Wallet(
     }
 
     /** Sets the active account's fee cap for collecting, in percent, and applies it right away. */
-    suspend fun setCollectFeeCap(percent: Int) = lock.withLock {
+    suspend fun setCollectFeeCap(percent: Int) = locked {
         require(percent in 0..100) { "fee cap must be 0 to 100 percent" }
         val id = activeId()
         policies.setCollectFeeCap(id, percent)
@@ -516,14 +516,14 @@ class Wallet(
     val lastPolicyRun: Flow<PolicyRun?> = combine(store.activeAccountId, _lastPolicyRun) { id, runs -> runs[id] }
 
     /** Saves the active account's auto-rotate setting (address-key notes only) and applies it right away. */
-    suspend fun setAutoRotate(enabled: Boolean) = lock.withLock {
+    suspend fun setAutoRotate(enabled: Boolean) = locked {
         val id = activeId()
         policies.setAutoRotate(id, enabled)
         applyPolicies(id)
     }
 
     /** Saves the active account's note strategy (one of [noteStrategies], by id) and applies it right away. */
-    suspend fun setNoteStrategy(strategyId: String) = lock.withLock {
+    suspend fun setNoteStrategy(strategyId: String) = locked {
         require(strategies.isOffered(strategyId)) { "note strategy '$strategyId' is not offered" }
         val id = activeId()
         policies.setStrategy(id, strategyId)
@@ -537,7 +537,7 @@ class Wallet(
     val setupStep: Flow<SetupStep?> = activeWallet.map { it?.setupStep }.distinctUntilChanged()
 
     /** Moves the active wallet's setup on to [step], or ends it (null): from then on it opens as any wallet. */
-    suspend fun setSetupStep(step: SetupStep?) = lock.withLock {
+    suspend fun setSetupStep(step: SetupStep?) = locked {
         val walletId = walletOf(activeId())
         store.wallet(walletId)?.let {
             store.saveWallet(it.copy(setupStep = step, activeBeforeSetup = it.activeBeforeSetup.takeIf { step != null }))
@@ -548,7 +548,7 @@ class Wallet(
      * Creates a wallet: a fresh recovery phrase and its first account, named [name], with no mint and no address. It becomes active, at the
      * start of its setup ([SetupStep.Mint]); the account active before comes back if the setup is abandoned ([abandonSetup]).
      */
-    suspend fun createWallet(name: String): CreateAccountResult = lock.withLock { onboarding.createWallet(name) }
+    suspend fun createWallet(name: String): CreateAccountResult = locked { onboarding.createWallet(name) }
 
     /**
      * Adds the active wallet's next account, named [name], at its lowest free index, and makes it active. It exists on each of the wallet's
@@ -559,7 +559,7 @@ class Wallet(
      */
     suspend fun createAccount(name: String, onProgress: (ScanProgress) -> Unit = {}): CreateAccountResult =
         withContext(NonCancellable) {
-            lock.withLock {
+            locked {
                 onboarding
                     .createAccount(name) { restorer.scanAccount(it, onProgress) }
                     .also { if (it is CreateAccountResult.Created) takeBackAddresses() }
@@ -612,10 +612,10 @@ class Wallet(
      */
     suspend fun removeAccount(): RemoveAccountResult =
         withContext(NonCancellable) {
-            lock.withLock {
+            locked {
                 val id = activeId()
                 removal(id).blocked?.let {
-                    return@withLock it
+                    return@locked it
                 }
                 val next = siblings(id).filter { it.id != id }.minBy { it.index }.id
                 deleteActive(prefer = next, wholeWallet = false)
@@ -628,12 +628,12 @@ class Wallet(
      * wallet created here and never backed up once it holds something (a note, a received note, an open operation, an address, registered
      * or held): its phrase would be gone with it.
      */
-    suspend fun abandonSetup(): AbandonResult = lock.withLock {
+    suspend fun abandonSetup(): AbandonResult = locked {
         val id = activeId()
         val walletId = walletOf(id)
         val record = checkNotNull(store.wallet(walletId)?.takeIf { it.setupStep != null }) { "no setup in progress" }
         if (!seeds.backupVerified(walletId).first() && holdsAnything(siblings(id).map { it.id }.toSet()))
-            return@withLock AbandonResult.Refused
+            return@locked AbandonResult.Refused
         AbandonResult.Abandoned(deleteActive(prefer = record.activeBeforeSetup, wholeWallet = true))
     }
 
@@ -648,7 +648,7 @@ class Wallet(
      * [host] only the phrase comes in ([SetupStep.Mint]), and adding a mint ([addMint]) finds what it holds there; with [host], what it
      * holds there is found now ([SetupStep.Address]). No address comes back by itself: [claimAddress] accepts one it already owns.
      */
-    suspend fun restore(phrase: String, host: String?, accountName: String): RestoreResult = lock.withLock {
+    suspend fun restore(phrase: String, host: String?, accountName: String): RestoreResult = locked {
         restorer.restore(phrase, host, accountName)
     }
 
@@ -658,11 +658,11 @@ class Wallet(
     suspend fun markBackupVerified() = seeds.setBackupVerified(walletOf(activeId()))
 
     /** Claims [username] on [host] as the active account's primary address and confirms the claim (or takes back one it owns). */
-    suspend fun claimAddress(username: String, host: String): OnboardResult = lock.withLock { onboarding.claimAddress(username, host) }
+    suspend fun claimAddress(username: String, host: String): OnboardResult = locked { onboarding.claimAddress(username, host) }
 
     /** Validates and stores a mint (and pins its key) without registering a username. */
-    suspend fun connectMint(host: String): ConnectResult = lock.withLock {
-        val id = store.currentAccountId() ?: return@withLock ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.NoAccount))
+    suspend fun connectMint(host: String): ConnectResult = locked {
+        val id = store.currentAccountId() ?: return@locked ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.NoAccount))
         onboarding.connectMint(walletOf(id), host).also {
             if (it is ConnectResult.Connected) onboarding.homeIfNone(walletOf(id), it.mint.host)
         }
@@ -672,33 +672,33 @@ class Wallet(
      * Checks whether [username]@[host] is free, taken, or already the active account's. Pass [forNewAccount] when choosing a name for an
      * account that does not exist yet, so nothing counts as ours. Read-only.
      */
-    suspend fun checkAddress(username: String, host: String, forNewAccount: Boolean = false): AddressStatus {
+    suspend fun checkAddress(username: String, host: String, forNewAccount: Boolean = false): AddressStatus = offMain {
         // A name to choose: held to the rule for registering one.
-        val name = Onboarding.normalizeUsername(username) ?: return AddressStatus.Invalid(AddressProblem.Name)
-        return addressCheck.check(name, host, if (forNewAccount) null else store.currentAccountId())
+        val name = Onboarding.normalizeUsername(username) ?: return@offMain AddressStatus.Invalid(AddressProblem.Name)
+        addressCheck.check(name, host, if (forNewAccount) null else store.currentAccountId())
     }
 
     /**
      * Registers another address for the active account: on its home mint, or on [host] (same recovery phrase, that mint's own keys; never
      * the primary address). Refused with [OnboardResult.LimitReached] once the account holds [limit] addresses there.
      */
-    suspend fun addAddress(username: String, limit: Int, host: String? = null): OnboardResult = lock.withLock {
+    suspend fun addAddress(username: String, limit: Int, host: String? = null): OnboardResult = locked {
         onboarding.addAddress(username, limit, host)
     }
 
     /** The fee [host] asks to register an address (LUD-26), or null for none. Throws IOException when the mint can't be reached. */
-    suspend fun addressFeeMsat(host: String): Long? = client.servicePayRequest(host).fee?.addressMsat?.takeIf { it > 0 }
+    suspend fun addressFeeMsat(host: String): Long? = offMain { client.servicePayRequest(host).fee?.addressMsat?.takeIf { it > 0 } }
 
     /** Pays held [address]'s fee from the account's notes on its mint, which registers it there and then. */
     suspend fun payAddressFee(address: RegisteredAddress): PayResult? {
         val preview = previewPayment(address.feeInvoice ?: return null) as? PayPreview.Ready ?: return null
         val paid = pay(preview, preview.fixedAmountMsat ?: return null)
-        lock.withLock { onboarding.settleHeld(activeId(), address) }
+        locked { onboarding.settleHeld(activeId(), address) }
         return paid
     }
 
     /** Asks the mint about held [address] of the active account: the address as it is now, or null once its hold is over. */
-    suspend fun checkHeldAddress(address: RegisteredAddress): RegisteredAddress? = lock.withLock {
+    suspend fun checkHeldAddress(address: RegisteredAddress): RegisteredAddress? = locked {
         val id = activeId()
         onboarding.settleHeld(id, address)
         store.addresses(id).first().firstOrNull { it.username == address.username && it.host == address.host }
@@ -708,16 +708,16 @@ class Wallet(
      * Checks [shown], an address of the active account, with its mint as it is shown to be handed out (Receive), unless its last answer is
      * younger than `address.check.interval.millis`: each check tells the mint, signed, that this phone holds the name.
      */
-    suspend fun checkShownAddress(shown: String) {
+    suspend fun checkShownAddress(shown: String): Unit = offMain {
         val id = activeId()
-        val address = store.addresses(id).first().firstOrNull { it.address == shown && it.feeInvoice == null } ?: return
+        val address = store.addresses(id).first().firstOrNull { it.address == shown && it.feeInvoice == null } ?: return@offMain
         val last = addressChecks.checks(id).first()[address.address]
-        if (last != null && now() - last.atMillis < settings.addressCheckIntervalMillis) return
+        if (last != null && now() - last.atMillis < settings.addressCheckIntervalMillis) return@offMain
         setAddressStatus(id, address.address, addressCheck.check(address.username, address.host, id))
     }
 
     /** Checks every address of the active account, or only [address], against its mint. */
-    suspend fun checkAddresses(address: RegisteredAddress? = null) {
+    suspend fun checkAddresses(address: RegisteredAddress? = null): Unit = offMain {
         val id = activeId()
         for (a in address?.let(::listOf) ?: store.addresses(id).first()) {
             setAddressStatus(id, a.address, addressCheck.check(a.username, a.host, id))
@@ -725,7 +725,7 @@ class Wallet(
     }
 
     /** Makes one of the active account's addresses the primary one (Receive offers it first), on whichever mint it is. */
-    suspend fun setPrimaryAddress(address: RegisteredAddress) = lock.withLock {
+    suspend fun setPrimaryAddress(address: RegisteredAddress) = locked {
         val id = activeId()
         check(store.addresses(id).first().any { it.username == address.username && it.host == address.host }) {
             "not an address of this account"
@@ -740,12 +740,12 @@ class Wallet(
      * account collects) and leave the move nothing to do. Nothing moves unless the change succeeds. Addresses stay where they are, and the
      * old home stays trusted if it was.
      */
-    suspend fun setHomeMint(host: String, lines: List<MovePreview.Line> = emptyList()): HomeChanged<ConnectResult> = lock.withLock {
+    suspend fun setHomeMint(host: String, lines: List<MovePreview.Line> = emptyList()): HomeChanged<ConnectResult> = locked {
         val (id, keepTrusted) =
-            leavingHome(host) ?: return@withLock HomeChanged(ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.AlreadyHome)))
+            leavingHome(host) ?: return@locked HomeChanged(ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.AlreadyHome)))
         val walletId = walletOf(id)
         val result = onboarding.connectMint(walletId, host)
-        if (result !is ConnectResult.Connected) return@withLock HomeChanged(result)
+        if (result !is ConnectResult.Connected) return@locked HomeChanged(result)
         accountOf(id)?.let { store.saveAccount(it.copy(homeHost = result.mint.host)) }
         onboarding.homeIfNone(walletId, result.mint.host)
         keepTrusted?.let { trust.setTrusted(walletId, it, true) }
@@ -757,9 +757,9 @@ class Wallet(
      * over Lightning picks its mint, Receive asks for one) can be tried. Its mints, notes and addresses stay, and the old home stays
      * trusted if it was, as with [setHomeMint], which gives it one again.
      */
-    suspend fun forgetHomeMint(): Unit = lock.withLock {
+    suspend fun forgetHomeMint(): Unit = locked {
         val id = activeId()
-        val home = homeOf(id) ?: return@withLock
+        val home = homeOf(id) ?: return@locked
         val walletId = walletOf(id)
         val trusted = store.mint(walletId, home)?.mintPubkey?.let { MintKey(home, it) }?.takeIf { isTrusted(walletId, it) }
         accountOf(id)?.let { store.saveAccount(it.copy(homeHost = null)) }
@@ -771,17 +771,17 @@ class Wallet(
      * fee, or why it can't move. Null if [toHost] is not a valid host. Connects to [toHost] (pinning its key) to ask for the quotes;
      * nothing is paid.
      */
-    suspend fun previewMove(toHost: String, fromHost: String? = null): MovePreview? {
+    suspend fun previewMove(toHost: String, fromHost: String? = null): MovePreview? = offMain {
         val id = activeId()
-        val h = Onboarding.normalizeHost(toHost) ?: return null
-        return moneyMove.preview(id, h, fromHost, collectFeeCap(id).first())
+        val h = Onboarding.normalizeHost(toHost) ?: return@offMain null
+        moneyMove.preview(id, h, fromHost, collectFeeCap(id).first())
     }
 
     /**
      * Moves the money of [lines] (from [previewMove], as the user confirmed them) to [toHost]: per mint, its notes combined into one and
      * paid over Lightning, only at the confirmed fee or less. Says per mint what happened.
      */
-    suspend fun moveMoney(toHost: String, lines: List<MovePreview.Line>): List<MoneyMoved> = lock.withLock {
+    suspend fun moveMoney(toHost: String, lines: List<MovePreview.Line>): List<MoneyMoved> = locked {
         val h = requireNotNull(Onboarding.normalizeHost(toHost)) { "not a valid host" }
         moneyMove.move(activeId(), h, lines)
     }
@@ -799,12 +799,12 @@ class Wallet(
     }
 
     /** Frees one of the active account's addresses at its mint. Freeing the primary one leaves the account without one. */
-    suspend fun unregisterAddress(address: RegisteredAddress): UnregisterResult = lock.withLock {
+    suspend fun unregisterAddress(address: RegisteredAddress): UnregisterResult = locked {
         onboarding.unregister(activeId(), address)
     }
 
     /** Registers [address] again, once its mint says the name is free: it is one of the account's, so the limit doesn't apply. */
-    suspend fun registerAgain(address: RegisteredAddress): OnboardResult = lock.withLock {
+    suspend fun registerAgain(address: RegisteredAddress): OnboardResult = locked {
         onboarding.addAddress(address.username, limit = Int.MAX_VALUE, address.host)
     }
 
@@ -812,19 +812,19 @@ class Wallet(
      * Removes [address] from the account if its mint says, checked now, that it is someone else's or no one's: payments to it never reach
      * this wallet again, and there is nothing to free. Whether it was removed.
      */
-    suspend fun removeLostAddress(address: RegisteredAddress): Boolean = lock.withLock {
+    suspend fun removeLostAddress(address: RegisteredAddress): Boolean = locked {
         val id = activeId()
         val status = addressCheck.check(address.username, address.host, id)
         if (status != AddressStatus.Taken && status != AddressStatus.Available) {
             setAddressStatus(id, address.address, status)
-            return@withLock false
+            return@locked false
         }
         store.deleteAddress(id, address.username, address.host)
         setAddressStatus(id, address.address, null)
         true
     }
 
-    suspend fun switchAccount(accountId: String) = lock.withLock {
+    suspend fun switchAccount(accountId: String) = locked {
         checkNotNull(store.account(accountId)) { "unknown account" }
         store.setActiveAccount(accountId)
     }
@@ -833,10 +833,10 @@ class Wallet(
      * Reads what the user entered or scanned: an invoice, a Lightning address or a pay link (see [Payer]). With [from], the payment is made
      * from that mint's notes only; else the wallet chooses as [payOrder] says.
      */
-    suspend fun previewPayment(input: String, from: String? = null): PayPreview = payer.preview(input, from)
+    suspend fun previewPayment(input: String, from: String? = null): PayPreview = offMain { payer.preview(input, from) }
 
     /** The most one payment or note can be from each of the active account's mints, by host; mints it can't pay from aren't in it. */
-    suspend fun sendableByMint(): Map<String, Long> = payer.availableByMint()
+    suspend fun sendableByMint(): Map<String, Long> = offMain { payer.availableByMint() }
 
     /** What the active account holds on each mint whose signing key doesn't match, by host: not sendable until it matches again. */
     suspend fun heldWhereKeyChanged(): Map<String, Long> {
@@ -849,10 +849,10 @@ class Wallet(
     }
 
     /** Whether [amountMsat] can be paid to [preview]'s destination right now, and the fee. */
-    suspend fun quotePayment(preview: PayPreview.Ready, amountMsat: Long): PayQuote = payer.quote(preview, amountMsat)
+    suspend fun quotePayment(preview: PayPreview.Ready, amountMsat: Long): PayQuote = offMain { payer.quote(preview, amountMsat) }
 
     /** Pays [amountMsat] to [preview]'s destination from the active account. [comment] goes to pay links that accept one. */
-    suspend fun pay(preview: PayPreview.Ready, amountMsat: Long, comment: String? = null): PayResult = lock.withLock {
+    suspend fun pay(preview: PayPreview.Ready, amountMsat: Long, comment: String? = null): PayResult = locked {
         payer.pay(preview, amountMsat, comment)
     }
 
@@ -870,11 +870,11 @@ class Wallet(
      * After a restore: the seed-derived address on [host] that is still registered to the active account, if any. Null if none is (it was
      * never taken, or was unregistered) or the mint can't be reached.
      */
-    suspend fun recoverableUsername(host: String): String? {
+    suspend fun recoverableUsername(host: String): String? = offMain {
         val accountId = activeId()
-        val h = Onboarding.normalizeHost(host) ?: return null
-        val keys = keysIfSeeded(accountId, h) ?: return null
-        return DefaultAddress.names(keys).firstOrNull { addressCheck.check(it, h, accountId) == AddressStatus.Ours }
+        val h = Onboarding.normalizeHost(host) ?: return@offMain null
+        val keys = keysIfSeeded(accountId, h) ?: return@offMain null
+        DefaultAddress.names(keys).firstOrNull { addressCheck.check(it, h, accountId) == AddressStatus.Ours }
     }
 
     /** The active account's addresses a restore can't find by itself (not seed-derived): to be written down. */
@@ -891,7 +891,7 @@ class Wallet(
     }
 
     /** A mint as the details page shows it, checked live (this also refreshes its stored fees and limits). */
-    suspend fun mintDetails(host: String): MintDetails = mintInspector.details(host)
+    suspend fun mintDetails(host: String): MintDetails = offMain { mintInspector.details(host) }
 
     /**
      * The watch-only key (`cx1`) of the active account's [address]: it lets someone see the notes paid to that address, never spend them.
@@ -903,22 +903,22 @@ class Wallet(
     }
 
     /** The most one note can be sent as, or one payment be, from the active account's notes: all it has on one mint ([from], if given). */
-    suspend fun sendableNoteMsat(from: String? = null): Long = sender.availableMsat(from)
+    suspend fun sendableNoteMsat(from: String? = null): Long = offMain { sender.availableMsat(from) }
 
     /** What sending [amountMsat] as a note would cost, or why it can't be made; with [from], made from that mint's notes. */
-    suspend fun quoteNote(amountMsat: Long, from: String? = null): PayQuote = sender.quote(amountMsat, from)
+    suspend fun quoteNote(amountMsat: Long, from: String? = null): PayQuote = offMain { sender.quote(amountMsat, from) }
 
     /**
      * Makes a note worth exactly [amountMsat] and hands it out as a link (out of the balance until taken back). With [from], it is made
      * from that mint's notes; else the wallet chooses as for a payment.
      */
-    suspend fun createNote(amountMsat: Long, from: String? = null): CreateNoteResult = lock.withLock { sender.create(amountMsat, from) }
+    suspend fun createNote(amountMsat: Long, from: String? = null): CreateNoteResult = locked { sender.create(amountMsat, from) }
 
     /** A sent note of the active account, with its link while nobody has claimed it. */
     suspend fun sharedNote(id: String): SharedNote? = sender.sharedNote(id)
 
     /** Takes back a sent note nobody has claimed yet. */
-    suspend fun reclaimNote(id: String): ReclaimResult = lock.withLock {
+    suspend fun reclaimNote(id: String): ReclaimResult = locked {
         val accountId = activeId()
         sender.reclaim(id).also { applyPolicies(accountId) }
     }
@@ -1030,7 +1030,7 @@ class Wallet(
      */
     suspend fun removeMint(host: String): RemoveMintResult =
         withContext(NonCancellable) {
-            lock.withLock {
+            locked {
                 val h = Onboarding.normalizeHost(host) ?: host
                 val id = activeId()
                 val walletId = walletOf(id)
@@ -1043,7 +1043,7 @@ class Wallet(
                         store.journal(UNSETTLED).any { it.host == h && it.accountId in ids } -> MintUse.OpenOperation
                         else -> null
                     }
-                if (use != null) return@withLock RemoveMintResult.InUse(use)
+                if (use != null) return@locked RemoveMintResult.InUse(use)
                 store.mint(walletId, h)?.mintPubkey?.let { trust.forget(walletId, MintKey(h, it)) }
                 store.removeMint(walletId, h)
                 // Added again, it pins the key it presents then: what was compared with the old one says nothing.
@@ -1078,9 +1078,9 @@ class Wallet(
      * trusted stays trusted with the new key, and the wallet's notes held there get the mint's certificates under the new key (see
      * [recertify]). Another wallet keeps the old key until it accepts the new one itself.
      */
-    suspend fun acceptMintKey(host: String, key: String): Boolean = lock.withLock {
+    suspend fun acceptMintKey(host: String, key: String): Boolean = locked {
         val walletId = walletOf(activeId())
-        val mint = store.mint(walletId, host) ?: return false
+        val mint = store.mint(walletId, host) ?: return@locked false
         @Suppress("TooGenericExceptionCaught") // Not asked, not accepted: whatever stopped it.
         val presented =
             try {
@@ -1088,9 +1088,9 @@ class Wallet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return false
+                return@locked false
             }
-        if (presented == null || presented.toHex() != key) return false
+        if (presented == null || presented.toHex() != key) return@locked false
         val old = mint.mintPubkey
         store.saveMint(mint.copy(mintPubkey = key))
         sawKey(walletId, host, changed = false)
@@ -1123,7 +1123,7 @@ class Wallet(
     }
 
     /** What the mint at [host] is, as asked now: for the user to look at before adding it. Writes nothing, pins nothing. */
-    suspend fun previewMint(host: String): MintPreview = mintInspector.preview(host)
+    suspend fun previewMint(host: String): MintPreview = offMain { mintInspector.preview(host) }
 
     /**
      * Connects to a mint the user names (pinning its key; with [expectedKey], only that one, as [previewMint] showed it), so it can be
@@ -1135,17 +1135,17 @@ class Wallet(
      */
     suspend fun addMint(host: String, expectedKey: String? = null, onProgress: (ScanProgress) -> Unit = {}): ConnectResult =
         withContext(NonCancellable) {
-            lock.withLock {
-                val id = store.currentAccountId() ?: return@withLock ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.NoAccount))
+            locked {
+                val id = store.currentAccountId() ?: return@locked ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.NoAccount))
                 val walletId = walletOf(id)
                 val connected = onboarding.connectMint(walletId, host, expectedKey)
-                if (connected !is ConnectResult.Connected) return@withLock connected
+                if (connected !is ConnectResult.Connected) return@locked connected
                 val h = connected.mint.host
                 onboarding.homeIfNone(walletId, h)
                 val created = store.wallet(walletId)?.setupStep != null && !seeds.backupVerified(walletId).first()
                 if (created) {
                     restorer.markScanned(walletId, h)
-                    return@withLock connected
+                    return@locked connected
                 }
                 // The other mints are looked at again for the accounts found here; how that goes shows on each of them, not here.
                 val failed = restorer.scanMints(walletId, listOf(h)) { host, progress -> if (host == h) onProgress(progress) }[h]
@@ -1168,7 +1168,7 @@ class Wallet(
      */
     suspend fun scan(onProgress: (host: String, ScanProgress) -> Unit = { _, _ -> }): ScanResult =
         withContext(NonCancellable) {
-            lock.withLock {
+            locked {
                 val walletId = walletOf(activeId())
                 val held = suspend {
                     siblings(activeId()).sumOf { a ->
@@ -1240,10 +1240,10 @@ class Wallet(
         }
 
     /** Hands out the active account's note [id] whole, as a link (see [NoteSender.share]). */
-    suspend fun shareNote(id: String): ShareNoteResult = lock.withLock { sender.share(id) }
+    suspend fun shareNote(id: String): ShareNoteResult = locked { sender.share(id) }
 
     /** Asks the mint about the active account's outstanding note [id] and follows its answer (see [NoteCheck]). */
-    suspend fun recheckNote(id: String): NoteCheck = lock.withLock { recheck(id) }
+    suspend fun recheckNote(id: String): NoteCheck = locked { recheck(id) }
 
     /**
      * Refreshes (as on Home), then asks the mints about every outstanding note of the active account. A mint that doesn't answer is skipped
@@ -1254,7 +1254,7 @@ class Wallet(
      * back that were ([NotesCheck.takenBack]) or that the mint refused ([NotesCheck.takeBackRefused]); none of them in [NotesCheck.checked]
      * or [NotesCheck.unknown].
      */
-    suspend fun recheckNotes(): NotesCheck = lock.withLock {
+    suspend fun recheckNotes(): NotesCheck = locked {
         working(WalletTask.Updating) {
             val accountId = activeId()
             val handedOutBefore = store.notes(accountId, NoteState.UNSPENT).first().filter { it.isHandedOut() }
@@ -1389,9 +1389,9 @@ class Wallet(
      * claimed again, out of the balance ([NotesCheck.handedOutAgain]), or is taken back into it if the user asked to
      * ([NotesCheck.takenBack], not in [NotesCheck.checked]), unless the mint refuses ([NotesCheck.takeBackRefused]).
      */
-    suspend fun recheckUnknownNotes(): NotesCheck = lock.withLock {
+    suspend fun recheckUnknownNotes(): NotesCheck = locked {
         val notes = store.notes(activeId(), setOf(NoteState.Unknown)).first().filter { it.isUnknown() && !it.isArchived }
-        if (notes.isEmpty()) return@withLock NotesCheck(0, 0, emptyList())
+        if (notes.isEmpty()) return@locked NotesCheck(0, 0, emptyList())
         working(WalletTask.CheckingNotes(0, notes.size)) {
                 var back = 0
                 var still = 0
@@ -1439,7 +1439,7 @@ class Wallet(
      * the archive shows them. They stay out of the balance and are still asked about on refresh; one the mint knows again is back in the
      * balance, out of the archive. Returns how many were archived.
      */
-    suspend fun archiveUnknownNotes(ids: Set<String>): Int = lock.withLock {
+    suspend fun archiveUnknownNotes(ids: Set<String>): Int = locked {
         val now = now()
         // When it was set aside (updatedAtMillis) stays: it times the asking.
         val archived =
@@ -1458,8 +1458,8 @@ class Wallet(
      * the wallet for good without anyone knowing whether it was claimed: its History row is unverified ([ActivityStatus.Unverified]). False
      * if it isn't archived.
      */
-    suspend fun removeArchivedNote(id: String): Boolean = lock.withLock {
-        val note = store.note(id)?.takeIf { it.accountId == activeId() && it.isArchived } ?: return@withLock false
+    suspend fun removeArchivedNote(id: String): Boolean = locked {
+        val note = store.note(id)?.takeIf { it.accountId == activeId() && it.isArchived } ?: return@locked false
         if (note.handedOut != null) sentNoteEnds(note, ActivityStatus.Unverified)
         store.deleteNote(note.id)
         unknownCheckedAt.remove(note.id)
@@ -1484,10 +1484,10 @@ class Wallet(
     }
 
     /** Renews the active account's note [id]: rotated onto a fresh wallet key, so any copy of the old one is worthless. */
-    suspend fun rotateNote(id: String): RotateResult = lock.withLock {
+    suspend fun rotateNote(id: String): RotateResult = locked {
         val note =
             store.note(id)?.takeIf { it.accountId == activeId() && it.isRecheckable() }
-                ?: return@withLock RotateResult.NotRotatable("no outstanding note $id")
+                ?: return@locked RotateResult.NotRotatable("no outstanding note $id")
         rotator.rotate(note.accountId, note.host, KeySet.of(note), note.indexInSet)
     }
 
@@ -1495,7 +1495,7 @@ class Wallet(
      * Checks whether sent note [id] has been spent (on top of the check every refresh does). One its mint didn't know is asked about again:
      * known again, it waits to be claimed again, or is taken back if the user asked to.
      */
-    suspend fun checkSharedNote(id: String): SharedNote? = lock.withLock {
+    suspend fun checkSharedNote(id: String): SharedNote? = locked {
         val accountId = activeId()
         val before = sender.sharedNote(id)?.state
         sender.askAgain(id)
@@ -1505,19 +1505,19 @@ class Wallet(
     }
 
     /** Merges the active account's notes [ids] (on one mint) into one. */
-    suspend fun combineNotes(ids: Collection<String>): NoteActionResult = lock.withLock { noteManager.combine(ids) }
+    suspend fun combineNotes(ids: Collection<String>): NoteActionResult = locked { noteManager.combine(ids) }
 
     /** The amounts note [id] can be split into, or null if it is too small to split. */
-    suspend fun splitLimits(id: String): SplitLimits? = noteManager.splitLimits(id)
+    suspend fun splitLimits(id: String): SplitLimits? = offMain { noteManager.splitLimits(id) }
 
     /** Splits note [id] into one worth [amountMsat] and the change (minus the mint's split fee). */
-    suspend fun splitNote(id: String, amountMsat: Long): NoteActionResult = lock.withLock { noteManager.split(id, amountMsat) }
+    suspend fun splitNote(id: String, amountMsat: Long): NoteActionResult = locked { noteManager.split(id, amountMsat) }
 
     /** What moving notes [ids] to the mint at [toHost] would send and deliver. */
-    suspend fun quoteMintMove(ids: Collection<String>, toHost: String): MintMoveQuote = noteManager.quoteMove(ids, toHost)
+    suspend fun quoteMintMove(ids: Collection<String>, toHost: String): MintMoveQuote = offMain { noteManager.quoteMove(ids, toHost) }
 
     /** Moves notes [ids] to the mint at [toHost]: melted here, minted there to a key of this account. */
-    suspend fun moveToMint(ids: Collection<String>, toHost: String): MintMoveResult = lock.withLock { noteManager.move(ids, toHost) }
+    suspend fun moveToMint(ids: Collection<String>, toHost: String): MintMoveResult = locked { noteManager.move(ids, toHost) }
 
     /**
      * Settles unknown outcomes, then checks the address of every account of the active wallet and scans for new notes. As
@@ -1529,7 +1529,7 @@ class Wallet(
      * once per app session, and on each refresh for a mint whose key doesn't match, which gets none of the wallet's keys. A mint that
      * doesn't answer ends its own lane alone, and a lane that fails lets the others finish before the refresh does.
      */
-    suspend fun refresh(): RefreshResult = lock.withLock { refreshUnderLock() }
+    suspend fun refresh(): RefreshResult = locked { refreshUnderLock() }
 
     private suspend fun refreshUnderLock(): RefreshResult =
         if (asksMints()) working(WalletTask.Updating) { refreshLocked() } else refreshLocked()
@@ -1663,10 +1663,10 @@ class Wallet(
      * An invoice for [amountMsat] that mints a note to the active account once paid (see [InvoiceReceiver]): on [on], one of its mints,
      * else on its home mint. The way to receive without a Lightning address. Follow it with [invoiceStatus].
      */
-    suspend fun requestInvoice(amountMsat: Long, on: String? = null): InvoiceRequest = lock.withLock { invoices.request(amountMsat, on) }
+    suspend fun requestInvoice(amountMsat: Long, on: String? = null): InvoiceRequest = locked { invoices.request(amountMsat, on) }
 
     /** Looks up whether invoice [id] was paid; a paid one's note is in the wallet afterwards. */
-    suspend fun invoiceStatus(id: String): InvoiceStatus = lock.withLock {
+    suspend fun invoiceStatus(id: String): InvoiceStatus = locked {
         invoices.status(id).also { if (it is InvoiceStatus.Paid) applyPolicies(activeId()) }
     }
 
@@ -1675,44 +1675,44 @@ class Wallet(
      * stopped (see [AddressScanner]). What Receive asks while it shows the address; [refresh] does the rest. Nothing is asked of a mint
      * whose signing key doesn't match ([RefreshResult.keyChanged]).
      */
-    suspend fun lookForPayments(address: String): RefreshResult = lock.withLock {
+    suspend fun lookForPayments(address: String): RefreshResult = locked {
         val id = activeId()
         val registered = store.addresses(id).first().firstOrNull { it.address == address && it.feeInvoice == null }
-        val host = registered?.host ?: return@withLock RefreshResult(0, 0)
+        val host = registered?.host ?: return@locked RefreshResult(0, 0)
         val result = scanner.scan(id, host, KeySet.Share(registered.share), LookupRun(settings.scanLookupsAtOnce))
         // As with a paid invoice: the note strategies see the money at once.
         if (result.receivedMsat > 0) applyPolicies(id)
         result
     }
 
-    suspend fun previewClaim(input: String): ClaimPreview = claimer.preview(input, activeId())
+    suspend fun previewClaim(input: String): ClaimPreview = offMain { claimer.preview(input, activeId()) }
 
     /** Claims the note now. It is kept first, so if it can't be claimed now ([ClaimResult.Kept]), a refresh claims it later. */
-    suspend fun claim(preview: ClaimPreview.Ready): ClaimResult = lock.withLock {
+    suspend fun claim(preview: ClaimPreview.Ready): ClaimResult = locked {
         val id = activeId()
         claimer.claim(preview, id).also { applyPolicies(id) }
     }
 
     /** Keeps a note that can't be claimed now (offline, or locked); a refresh claims it once it can be. */
-    suspend fun keepClaim(preview: ClaimPreview.Keepable): ClaimResult.Kept = lock.withLock { claimer.keep(preview, activeId()) }
+    suspend fun keepClaim(preview: ClaimPreview.Keepable): ClaimResult.Kept = locked { claimer.keep(preview, activeId()) }
 
     /**
      * Receives a link over Lightning into the preview's target mint (see [ClaimPreview.Melt]): the link's service pays an invoice of that
      * mint. A note link is kept meanwhile, and settled with the invoice if it isn't paid at once ([ClaimResult.Pending]).
      */
-    suspend fun melt(preview: ClaimPreview.Melt): ClaimResult = lock.withLock {
+    suspend fun melt(preview: ClaimPreview.Melt): ClaimResult = locked {
         val id = activeId()
         claimer.melt(preview, id).also { applyPolicies(id) }
     }
 
     /** Asks a link's service, with the link itself, what it pays: the user agreed to show it the link ([UnclaimedReason.NotANote]). */
-    suspend fun askLink(preview: ClaimPreview.Melt): ClaimPreview = claimer.ask(preview, activeId())
+    suspend fun askLink(preview: ClaimPreview.Melt): ClaimPreview = offMain { claimer.ask(preview, activeId()) }
 
     /** [preview], received into [host], one of the account's mints, instead (for an account without a home mint). */
-    suspend fun meltInto(preview: ClaimPreview.Melt, host: String): ClaimPreview = claimer.into(preview, host, activeId())
+    suspend fun meltInto(preview: ClaimPreview.Melt, host: String): ClaimPreview = offMain { claimer.into(preview, host, activeId()) }
 
     /** Keeps a note link to be received over Lightning later: the account has no mint to receive it into yet. */
-    suspend fun keepForLightning(preview: ClaimPreview.Melt): ClaimResult = lock.withLock { claimer.keepForLightning(preview, activeId()) }
+    suspend fun keepForLightning(preview: ClaimPreview.Melt): ClaimResult = locked { claimer.keepForLightning(preview, activeId()) }
 
     /** The link of a received note not claimed yet, to open it in Claim again (one that can only be received over Lightning). */
     @RevealsNoteSecret
@@ -1726,13 +1726,13 @@ class Wallet(
      * Forgets a received note for good: one spent by someone else, or an archived one (its spend goes with it; the recovery phrase can't
      * bring it back).
      */
-    suspend fun removeReceivedNote(id: String) = lock.withLock { received.remove(id) }
+    suspend fun removeReceivedNote(id: String) = locked { received.remove(id) }
 
     /** Puts a kept received note aside: no longer tried until [retryReceivedNote]. */
-    suspend fun archiveReceivedNote(id: String) = lock.withLock { received.archive(id) }
+    suspend fun archiveReceivedNote(id: String) = locked { received.archive(id) }
 
     /** Takes an archived received note out of the archive and claims it now (kept again if it can't be); null if it isn't archived. */
-    suspend fun retryReceivedNote(id: String): ClaimResult? = lock.withLock {
+    suspend fun retryReceivedNote(id: String): ClaimResult? = locked {
         val account = activeId()
         received.retry(id).also { if (it != null) applyPolicies(account) }
     }
@@ -1744,7 +1744,7 @@ class Wallet(
      * money is at are added to that wallet's list ([moveAddsMints]). A mint that can't take part keeps its notes here: the result says
      * which.
      */
-    suspend fun moveFunds(toAccountId: String, amountMsat: Long?): MoveResult = lock.withLock {
+    suspend fun moveFunds(toAccountId: String, amountMsat: Long?): MoveResult = locked {
         val id = activeId()
         // The other account's policies run once it is active: note policies move only the active account's money.
         mover.move(id, toAccountId, amountMsat).also { applyPolicies(id) }
@@ -1755,20 +1755,24 @@ class Wallet(
      * the active account because its mint doesn't answer or its signing key isn't the one known. For the user to decide on a move that
      * can't be whole before any of it is made.
      */
-    suspend fun checkMoveFunds(toAccountId: String, amountMsat: Long?): MoveCheck = mover.check(activeId(), toAccountId, amountMsat)
+    suspend fun checkMoveFunds(toAccountId: String, amountMsat: Long?): MoveCheck = offMain {
+        mover.check(activeId(), toAccountId, amountMsat)
+    }
 
     /**
      * The mints [moveFunds] would add to the list of [toAccountId]'s wallet: those the money is at that the wallet doesn't have yet. None
      * for an account of the active wallet.
      */
-    suspend fun moveAddsMints(toAccountId: String, amountMsat: Long?): List<String> = mover.mintsToAdd(activeId(), toAccountId, amountMsat)
+    suspend fun moveAddsMints(toAccountId: String, amountMsat: Long?): List<String> = offMain {
+        mover.mintsToAdd(activeId(), toAccountId, amountMsat)
+    }
 
     /**
      * Deletes the active wallet from this device: its recovery phrase and every account of it, with their notes, journals and settings.
      * Their funds stay at the mint and can only be recovered with the phrase. Another account becomes active if there is one. Returns true
      * if one did.
      */
-    suspend fun deleteActiveAccount(): Boolean = lock.withLock { deleteActive(prefer = null, wholeWallet = true) }
+    suspend fun deleteActiveAccount(): Boolean = locked { deleteActive(prefer = null, wholeWallet = true) }
 
     private suspend fun deleteActive(prefer: String?, wholeWallet: Boolean): Boolean {
         val active = activeId()
@@ -1818,12 +1822,12 @@ class Wallet(
         activeId().let { id -> inspector.keys(id, host, set, gap, store.keyChecks(id).first(), failedProbes.value) }
 
     /** Looks up keys index until index + [gap], importing notes and moving the index past any used key found. */
-    suspend fun scanKeysAhead(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): KeyScanResult = lock.withLock {
+    suspend fun scanKeysAhead(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): KeyScanResult = locked {
         inspector.scanAhead(activeId(), host, set, gap)
     }
 
     /** Looks one key up; null if [host]'s signing key doesn't match, and nothing is asked. */
-    suspend fun recheckKey(host: String, set: KeySet, index: Long): KeyProbe? = lock.withLock {
+    suspend fun recheckKey(host: String, set: KeySet, index: Long): KeyProbe? = locked {
         try {
             inspector.recheck(set.key(activeId(), host, index))
         } catch (e: MintKeyChangedException) {
@@ -1832,21 +1836,21 @@ class Wallet(
     }
 
     /** Finds the right index for [set] on [host] (lookups past the highest used key, gap limit 20) and sets it. */
-    suspend fun findKeyIndex(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): DiscoveryResult = lock.withLock {
+    suspend fun findKeyIndex(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): DiscoveryResult = locked {
         discovery.discover(activeId(), host, set, gap)
     }
 
     /** Sets an index by hand; refused below the highest key the wallet knows is used (+1). */
-    suspend fun setKeyIndex(host: String, set: KeySet, index: Long): SetIndexResult = lock.withLock {
+    suspend fun setKeyIndex(host: String, set: KeySet, index: Long): SetIndexResult = locked {
         val id = activeId()
         val floor = discovery.highestKnownUsed(id, host, set) + 1
-        if (index < floor) return@withLock SetIndexResult.BelowFloor(floor)
+        if (index < floor) return@locked SetIndexResult.BelowFloor(floor)
         store.setIndexOf(id, host, set, index)
         SetIndexResult.Applied(index)
     }
 
     /** Looks up keys 0 until index + [gap] of [set] on [host] and syncs the wallet with the answers. */
-    suspend fun recheckAllKeys(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): KeyScanResult = lock.withLock {
+    suspend fun recheckAllKeys(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): KeyScanResult = locked {
         inspector.recheckAll(activeId(), host, set, gap)
     }
 
@@ -1879,12 +1883,12 @@ class Wallet(
         )
 
     /** Rotates the active account's note at ([host], [set], [index]) onto the next wallet key. */
-    suspend fun rotateKey(host: String, set: KeySet, index: Long): RotateResult = lock.withLock {
+    suspend fun rotateKey(host: String, set: KeySet, index: Long): RotateResult = locked {
         rotator.rotate(activeId(), host, set, index)
     }
 
     /** Rotates every outstanding note of [set] on [host] onto new wallet keys, one at a time. */
-    suspend fun rotateAllKeys(host: String, set: KeySet): RotateAllResult = lock.withLock {
+    suspend fun rotateAllKeys(host: String, set: KeySet): RotateAllResult = locked {
         rotator.rotateAll(activeId(), host, { it == set })
     }
 
@@ -1951,6 +1955,17 @@ class Wallet(
                 if (ids.isEmpty()) flowOf(emptyList()) else combine(ids.map(ofAccount)) { lists -> lists.flatMap { it.toList() } }
             }
             .distinctUntilChanged()
+
+    /**
+     * Runs [block] under the wallet's lock, off the caller's thread: an entry point that asks mints, works out keys or checks signatures is
+     * safe to call from the main thread ([compute]).
+     */
+    private suspend fun <T> locked(block: suspend () -> T): T = withContext(compute) { lock.withLock { block() } }
+
+    /**
+     * Runs [block] off the caller's thread, like [locked] without the lock: for what only reads, or asks a mint without changing anything.
+     */
+    private suspend fun <T> offMain(block: suspend () -> T): T = withContext(compute) { block() }
 
     internal suspend fun activeId(): String = checkNotNull(store.currentAccountId()) { "no active account" }
 
