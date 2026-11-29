@@ -112,6 +112,9 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override suspend fun note(id: String) = dao.note(id)?.toModel()
 
+    // SQLite before 3.32 (Android 10 and older) takes at most 999 bound arguments.
+    override suspend fun notes(ids: Collection<String>) = ids.chunked(MAX_ARGUMENTS).flatMap { dao.notes(it) }.map { it.toModel() }
+
     override suspend fun upsertNotes(notes: List<Note>) = dao.upsertNotes(notes.map(NoteEntity::from))
 
     override suspend fun deleteNote(id: String) = dao.deleteNote(id)
@@ -195,3 +198,5 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override suspend fun deleteReceivedNote(id: String) = dao.deleteReceivedNote(id)
 }
+
+private const val MAX_ARGUMENTS = 999

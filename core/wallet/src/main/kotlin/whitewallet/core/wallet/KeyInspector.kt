@@ -1,6 +1,7 @@
 package whitewallet.core.wallet
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteState
 import whitewallet.lnurlcash.Cp1
@@ -117,10 +118,13 @@ internal class KeyInspector(private val wallet: Wallet) {
         val keys = wallet.keysIfSeeded(accountId, host) ?: return emptyList()
         val tabIndex = index(accountId, host, set)
         val count = (tabIndex + gap).coerceAtMost(wallet.settings.keyScreenMaxKeysListed.toLong())
-        return (0 until count).map { index ->
+        // Up to keyScreenMaxKeysListed derivations: off the caller's (main) thread, and their notes read in one query.
+        val qs = withContext(wallet.compute) { (0 until count).map { keys.pubkey(set, it) } }
+        val notes = wallet.store.notes(qs.map { it.toHex() }).associateBy { it.id }
+        return qs.mapIndexed { i, q ->
+            val index = i.toLong()
             val id = set.key(accountId, host, index)
-            val q = keys.pubkey(set, index)
-            val note = wallet.store.note(q.toHex())
+            val note = notes[q.toHex()]
             val probe = probes[id]
             val failure = failures[id]?.takeIf { it.checkedAtMillis >= (probe?.checkedAtMillis ?: Long.MIN_VALUE) }
             DerivedKey(

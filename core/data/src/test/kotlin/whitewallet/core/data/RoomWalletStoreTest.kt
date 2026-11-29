@@ -166,6 +166,31 @@ class RoomWalletStoreTest {
         }
 
     @Test
+    fun `notes are read by id in batches past SQLite's argument limit, unknown ids left out`() =
+        runBlocking<Unit> {
+            account("acc")
+            val notes =
+                (0 until 1_200).map { i ->
+                    Note(
+                        i.toString(16).padStart(64, '0'),
+                        "acc",
+                        "mint.example",
+                        NoteKind.KeyPath,
+                        0,
+                        i.toLong(),
+                        1_000,
+                        null,
+                        NoteState.Outstanding,
+                        1,
+                    )
+                }
+            store.upsertNotes(notes)
+            val asked = notes.map { it.id } + "f".repeat(64)
+            assertEquals(notes.toSet(), store.notes(asked).toSet())
+            assertEquals(emptyList(), store.notes(emptyList()))
+        }
+
+    @Test
     fun `a spent note still counts for the highest index, the hosts and whether the account held notes`() =
         runBlocking<Unit> {
             account("acc")

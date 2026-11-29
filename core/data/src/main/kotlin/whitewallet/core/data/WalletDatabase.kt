@@ -91,6 +91,8 @@ internal interface WalletDao {
 
     @Query("SELECT * FROM notes WHERE id = :id") suspend fun note(id: String): NoteEntity?
 
+    @Query("SELECT * FROM notes WHERE id IN (:ids)") suspend fun notes(ids: List<String>): List<NoteEntity>
+
     @Upsert suspend fun upsertNotes(notes: List<NoteEntity>)
 
     @Query("DELETE FROM notes WHERE id = :id") suspend fun deleteNote(id: String)

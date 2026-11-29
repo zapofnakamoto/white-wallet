@@ -105,6 +105,9 @@ interface WalletStore {
     /** A note by `Q`, whichever account holds it. */
     suspend fun note(id: String): Note?
 
+    /** The notes among [ids] (by `Q`), in no particular order; ids with no note are left out. */
+    suspend fun notes(ids: Collection<String>): List<Note>
+
     suspend fun upsertNotes(notes: List<Note>)
 
     /** Forgets the note [id] (see [Wallet.removeArchivedNote]); its key's counter and checks stay. */

@@ -155,6 +155,10 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - Brand events read only history that may still be news, rows since the app started and rows still open (database
   version 15), not every row on each change. A wallet's accounts are read without working out each account's balance,
   and screens redraw only when what they show changed, not on every write to the store or the settings.
+- Wallet and change keys are worked out about twice as fast (each is one step below a key kept per account, no longer
+  two below the account's own), which every scan and every new note uses. A recovery phrase is turned into keys off
+  the main thread. The developer key page works its keys out off the main thread too, and reads their notes in one
+  query instead of one per key.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no

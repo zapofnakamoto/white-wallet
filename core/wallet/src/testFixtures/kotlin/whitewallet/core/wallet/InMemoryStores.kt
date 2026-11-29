@@ -194,6 +194,8 @@ class InMemoryWalletStore : WalletStore {
 
     override suspend fun note(id: String) = noteMap.value[id]
 
+    override suspend fun notes(ids: Collection<String>) = noteMap.value.let { map -> ids.mapNotNull { map[it] } }
+
     override suspend fun upsertNotes(notes: List<Note>) {
         noteMap.value = noteMap.value + notes.associateBy { it.id }
     }
