@@ -164,6 +164,11 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A progress bar or spinner repaints only itself, no longer the whole page around it on every frame. Times in lists
   (History, notes) no longer look up the locale's date pattern for every row, and a scan's mint rows stay as they are
   while another mint is scanned.
+- More reads find their rows by an index instead of passing every row ever kept (database version 16): received links
+  not claimed yet (Home and the notes view; claimed ones are kept for good), failed payments to renew (on every
+  refresh), and the mints paid to an address and the highest key used at a mint, spent notes included (every refresh,
+  every scan). Removing an account no longer reads every link it ever received, and the developer key page reads the
+  lookups of the mint and key set it shows, not the whole account's.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no

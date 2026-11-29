@@ -12,8 +12,10 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -585,6 +587,71 @@ class MigrationTest {
                 assertNull(shared.handedOut)
                 store.upsertNotes(listOf(shared.copy(state = NoteState.Unknown, handedOut = HandedOut.TakeBack)))
                 assertEquals(HandedOut.TakeBack, store.note(r)?.handedOut)
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun `a wallet of version 15 keeps its notes, received notes and failed melts, read by their new indexes`() =
+        runBlocking<Unit> {
+            val q = "u".repeat(64)
+            val r = "v".repeat(64)
+            val s = "w".repeat(64)
+            val t = "x".repeat(64)
+            oldDatabase("v15.db", 15) {
+                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
+                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
+                execSQL(
+                    "INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 2, 3, 2000, NULL, 'Outstanding', 5, NULL, 1, NULL, NULL)"
+                )
+                execSQL("INSERT INTO notes VALUES ('$r', 'a0', 'two.example', 'KeyPath', 0, 7, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)")
+                execSQL(
+                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$q', 'ck1x', '', " +
+                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO journal VALUES ('j2', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$r', 'ck1y', '', " +
+                        "'https://one.example/w/cb?k1=ck1y&pr=lnbc2', 'Rejected', NULL, 7, 8, NULL, 9)"
+                )
+                execSQL(
+                    "INSERT INTO received_notes VALUES ('$s', 'a0', 'one.example', 'https://one.example/w', NULL, NULL, NULL, 3000, " +
+                        "NULL, NULL, 'Claimed', 'j1', 5, 6, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO received_notes VALUES ('$t', 'a0', 'one.example', 'https://one.example/w', 'ck1z', NULL, 4000, NULL, " +
+                        "NULL, NULL, 'Waiting', NULL, 7, 7, NULL, NULL)"
+                )
+            }
+            val db =
+                Room.databaseBuilder(context, WalletDatabase::class.java, "v15.db")
+                    .addMigrations(*WalletDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val store = RoomWalletStore(db)
+                assertEquals(setOf(q, r), store.notes("a0").first().map { it.id }.toSet())
+                assertEquals(setOf("one.example"), store.noteHosts("a0", purpose = 2))
+                assertEquals(3, store.highestNoteIndex("a0", "one.example", 2, 1))
+                assertEquals(7, store.highestNoteIndex("a0", "two.example", 0, null), "a spent note counts")
+                assertEquals(listOf(t), store.receivedNotes("a0", ReceivedState.UNCLAIMED).first().map { it.id })
+                assertEquals(listOf(s), store.receivedNotes(setOf(ReceivedState.Claimed)).map { it.id })
+                assertEquals(listOf("j1"), store.failedMelts(setOf("a0")).map { it.id }, "the renewed one stays done")
+                val indexes =
+                    db.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_%'").use {
+                        buildSet { while (it.moveToNext()) add(it.getString(0)) }
+                    }
+                for (gone in listOf("index_received_notes_accountId", "index_journal_type_status_renewedAtMillis")) {
+                    assertFalse(gone in indexes, "$gone is replaced")
+                }
+                for (added in
+                    listOf(
+                        "index_received_notes_accountId_state",
+                        "index_journal_type_status_renewedAtMillis_createdAtMillis",
+                        "index_notes_accountId_kind_purpose_host_share_noteIndex",
+                    )) {
+                    assertTrue(added in indexes, added)
+                }
             } finally {
                 db.close()
             }

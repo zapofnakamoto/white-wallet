@@ -107,7 +107,8 @@ private const val RESTRICT = ForeignKey.RESTRICT
 @Entity(
     tableName = "notes",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId", "state")],
+    // The second for a key set's notes in any state (spent ones too: they count for the key indexes), read from the index alone.
+    indices = [Index("accountId", "state"), Index("accountId", "kind", "purpose", "host", "share", "noteIndex")],
 )
 internal data class NoteEntity(
     @PrimaryKey val id: String,
@@ -324,7 +325,9 @@ internal data class KeyCheckEntity(
 @Entity(
     tableName = "journal",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId"), Index("status", "createdAtMillis"), Index("type", "status", "renewedAtMillis")],
+    // The last one ends in createdAtMillis: failed melts are read in that order, and without it SQLite passes every rejected entry by the
+    // second one, whose order it is.
+    indices = [Index("accountId"), Index("status", "createdAtMillis"), Index("type", "status", "renewedAtMillis", "createdAtMillis")],
 )
 internal data class JournalEntity(
     @PrimaryKey val id: String,
@@ -459,7 +462,8 @@ internal data class ActivityEntity(
 @Entity(
     tableName = "received_notes",
     foreignKeys = [ForeignKey(AccountEntity::class, ["id"], ["accountId"], onDelete = RESTRICT)],
-    indices = [Index("accountId"), Index("state")],
+    // Claimed ones are kept for good: an account's received notes are read by state, past those.
+    indices = [Index("accountId", "state"), Index("state")],
 )
 internal data class ReceivedNoteEntity(
     @PrimaryKey val id: String,

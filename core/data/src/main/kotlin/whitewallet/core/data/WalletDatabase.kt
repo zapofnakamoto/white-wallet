@@ -222,7 +222,7 @@ internal interface WalletDao {
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -245,6 +245,7 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration12To13,
                 Migration13To14,
                 Migration14To15,
+                Migration15To16,
             )
     }
 }
@@ -785,5 +786,27 @@ internal object Migration13To14 : Migration(13, 14) {
 internal object Migration14To15 : Migration(14, 15) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_accountId_status` ON `activity` (`accountId`, `status`)")
+    }
+}
+
+/**
+ * Reads that passed every row of an account find their rows by an index: received notes by account and state (claimed ones are kept for
+ * good), failed melts to renew in their order (SQLite read every rejected entry to keep it), and a key set's notes, spent ones too, from
+ * the index alone (the mints paid to an address on every refresh, the highest index on every scan). Each new index starts with the one
+ * it replaces.
+ */
+internal object Migration15To16 : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_received_notes_accountId`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_accountId_state` ON `received_notes` (`accountId`, `state`)")
+        db.execSQL("DROP INDEX IF EXISTS `index_journal_type_status_renewedAtMillis`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis_createdAtMillis` ON `journal` " +
+                "(`type`, `status`, `renewedAtMillis`, `createdAtMillis`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_notes_accountId_kind_purpose_host_share_noteIndex` ON `notes` " +
+                "(`accountId`, `kind`, `purpose`, `host`, `share`, `noteIndex`)"
+        )
     }
 }
