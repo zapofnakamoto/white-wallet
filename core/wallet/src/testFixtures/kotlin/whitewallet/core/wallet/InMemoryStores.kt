@@ -115,10 +115,9 @@ class InMemoryWalletStore : WalletStore {
         if (active.value == id) active.value = null
     }
 
-    override fun notes(accountId: String): Flow<List<Note>> = noteMap.map { it.values.filter { n -> n.accountId == accountId } }
-
-    override fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>> =
-        notes(accountId).map { list -> list.filter { it.state in states } }
+    override fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>> = noteMap.map {
+        it.values.filter { n -> n.accountId == accountId && n.state in states }
+    }
 
     private fun notesOf(accountId: String) = noteMap.value.values.filter { it.accountId == accountId }
 
@@ -311,12 +310,9 @@ class InMemoryWalletStore : WalletStore {
 
     private val receivedMap = MutableStateFlow<Map<String, ReceivedNote>>(emptyMap())
 
-    override fun receivedNotes(accountId: String): Flow<List<ReceivedNote>> = receivedMap.map {
-        it.values.filter { n -> n.accountId == accountId }.sortedByDescending { n -> n.receivedAtMillis }
+    override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> = receivedMap.map {
+        it.values.filter { n -> n.accountId == accountId && n.state in states }.sortedByDescending { n -> n.receivedAtMillis }
     }
-
-    override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> =
-        receivedNotes(accountId).map { list -> list.filter { it.state in states } }
 
     override suspend fun hasReceivedNotes(accountId: String) = receivedMap.value.values.any { it.accountId == accountId }
 

@@ -292,7 +292,7 @@ Output keys for the wallet's own purposes (0 wallet, 1 change) come from `IndexG
 ## Reading the store
 
 Notes, History rows, journal entries and received notes are never deleted while the account exists, so a read of a whole table grows with every payment. Read only what the code uses:
-- Notes by the states the path handles: `store.notes(accountId, states)`, e.g. `NoteState.UNSPENT`. A whole read (`store.notes(accountId)`) only where spent notes matter (key indexes, restore); name the reason there. Narrowing a note read is a money change: check every state the path compares against, its helpers (`isRecheckable`, `isRotatable`, ...) and its callers.
+- Notes by the states the path handles: `store.notes(accountId, states)`, e.g. `NoteState.UNSPENT`. The store has no read of every note: where spent notes matter, ask for what is needed (`hasNotes`, `noteHosts`, `highestNoteIndex`). Narrowing a note read is a money change: check every state the path compares against, its helpers (`isRecheckable`, `isRotatable`, ...) and its callers.
 - One row by its id or status from a query (`store.activity(id)`, `store.activities(accountId, status)`), never a whole list with `firstOrNull { it.id == id }` or `filter` in Kotlin. Same for an existence check, a maximum or a set of hosts: a query, not a list.
 - No store read per item in a loop; read the items at once.
 - A column a query filters or sorts on has an index (`@Entity(indices = ...)`), added with a migration (see "Module map", `core/data`).

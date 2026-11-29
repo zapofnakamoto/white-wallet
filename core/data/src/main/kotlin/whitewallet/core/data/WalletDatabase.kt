@@ -74,9 +74,6 @@ internal interface WalletDao {
 
     @Query("DELETE FROM journal WHERE accountId = :id") suspend fun deleteJournal(id: String)
 
-    @Query("SELECT * FROM notes WHERE accountId = :accountId ORDER BY updatedAtMillis DESC")
-    fun notes(accountId: String): Flow<List<NoteEntity>>
-
     @Query("SELECT * FROM notes WHERE accountId = :accountId AND state IN (:states) ORDER BY updatedAtMillis DESC")
     fun notes(accountId: String, states: List<String>): Flow<List<NoteEntity>>
 
@@ -184,9 +181,6 @@ internal interface WalletDao {
 
     @Query("UPDATE activity SET status = :status WHERE journalId = :journalId AND status = 'Pending'")
     suspend fun settleActivities(journalId: String, status: String)
-
-    @Query("SELECT * FROM received_notes WHERE accountId = :accountId ORDER BY receivedAtMillis DESC")
-    fun receivedNotes(accountId: String): Flow<List<ReceivedNoteEntity>>
 
     @Query("SELECT * FROM received_notes WHERE accountId = :accountId AND state IN (:states) ORDER BY receivedAtMillis DESC")
     fun receivedNotes(accountId: String, states: List<String>): Flow<List<ReceivedNoteEntity>>

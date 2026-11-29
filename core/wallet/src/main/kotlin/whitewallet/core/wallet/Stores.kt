@@ -57,9 +57,6 @@ interface WalletStore {
      */
     suspend fun deleteAccount(id: String)
 
-    /** Every note the account has had, spent ones too. */
-    fun notes(accountId: String): Flow<List<Note>>
-
     /** The account's notes in one of [states]: what most callers need, as spent notes are kept for good. */
     fun notes(accountId: String, states: Set<NoteState>): Flow<List<Note>>
 
@@ -186,10 +183,7 @@ interface WalletStore {
     /** Opens again every failed melt done with that spent note [noteId]: the note is back, and may need renewing again. */
     suspend fun reopenFailedMelts(noteId: String)
 
-    /** The account's received notes (see [ReceivedNote]), newest first. */
-    fun receivedNotes(accountId: String): Flow<List<ReceivedNote>>
-
-    /** The account's received notes in one of [states], newest first. */
+    /** The account's received notes (see [ReceivedNote]) in one of [states], newest first. */
     fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>>
 
     /** Whether the account keeps or kept a received note, in any state. */

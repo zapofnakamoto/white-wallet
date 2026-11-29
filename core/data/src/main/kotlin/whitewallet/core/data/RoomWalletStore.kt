@@ -66,8 +66,6 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
         if (dao.currentAccountId() == id) dao.saveAppState(AppStateEntity(activeAccountId = null))
     }
 
-    override fun notes(accountId: String): Flow<List<Note>> = dao.notes(accountId).map { list -> list.map { it.toModel() } }
-
     override suspend fun hasNotes(accountId: String) = dao.hasNotes(accountId)
 
     override suspend fun noteHosts(accountId: String, purpose: Int?) =
@@ -187,9 +185,6 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
     override suspend fun putActivity(activity: Activity) = dao.putActivity(ActivityEntity.from(activity))
 
     override suspend fun settleActivities(journalId: String, status: ActivityStatus) = dao.settleActivities(journalId, status.name)
-
-    override fun receivedNotes(accountId: String): Flow<List<ReceivedNote>> =
-        dao.receivedNotes(accountId).map { rows -> rows.map { it.toModel() } }
 
     override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> =
         dao.receivedNotes(accountId, states.map { it.name }).map { rows -> rows.map { it.toModel() } }
