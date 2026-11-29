@@ -5,6 +5,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ## [Unreleased]
 
+## [0.11.0]
+
 ### Added
 
 - For brands and developers: a contrast check. Every preview is drawn light and dark in the brand's design, and a text
