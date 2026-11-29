@@ -12,8 +12,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
 import whitewallet.core.model.Note
@@ -61,7 +61,7 @@ class ManyNotesTest {
     private fun micros(since: Long) = (System.nanoTime() - since) / 1_000
 
     @Test
-    fun `a thousand notes keep the notes view's state and its taps quick`() = runBlocking {
+    fun `a thousand notes keep the notes view's state and its taps quick`() = runTest {
         val hosts = listOf("home.example", "one.example", "two.example")
         store.addAccount("a", "Main", null, hosts[0])
         store.upsertNotes(
