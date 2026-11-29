@@ -79,23 +79,8 @@ fun ScanScreen(state: ScanState, onBack: () -> Unit, onScan: () -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 state.mints.forEach { mint ->
                     val current = state.scanning && mint.host == state.host
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        WalletMintMark(mint.host, mint.isHome)
-                        Column {
-                            HostText(mint.host, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                if (current) scanningText(state.progress) else scanStatus(mint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color =
-                                    if (current || mint.scan == MintScan.Finished) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+                    // Only the mint being scanned gets the progress: the others' rows are skipped on each step.
+                    ScanMintRow(mint, current, if (current) state.progress else null)
                 }
             }
             if (state.scanning) {
@@ -111,6 +96,28 @@ fun ScanScreen(state: ScanState, onBack: () -> Unit, onScan: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** One mint: its mark and name, and how far its scan got ([current]: being scanned now, [progress] how far). */
+@Composable
+private fun ScanMintRow(mint: MintInfo, current: Boolean, progress: ScanProgress?) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        WalletMintMark(mint.host, mint.isHome)
+        Column {
+            HostText(mint.host, style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (current) scanningText(progress) else scanStatus(mint),
+                style = MaterialTheme.typography.bodySmall,
+                color =
+                    if (current || mint.scan == MintScan.Finished) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.error,
+            )
         }
     }
 }
