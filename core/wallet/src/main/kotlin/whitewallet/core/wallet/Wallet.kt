@@ -280,10 +280,10 @@ class Wallet(
     }
 
     /**
-     * The mint's last answer for each of the active account's looked-up keys (scans, rechecks, rotates), for the developer key page. Saved,
-     * so it survives restarts.
+     * The last answer of the mint at [host] for each of the active account's keys looked up there (scans, rechecks, rotates), for the
+     * developer key page. Saved, so it survives restarts.
      */
-    val keyProbes: Flow<Map<KeyId, KeyProbe>> = ofActive(emptyMap(), store::keyChecks)
+    fun keyProbes(host: String): Flow<Map<KeyId, KeyProbe>> = ofActive(emptyMap()) { id -> store.keyChecks(id, host) }
 
     val accounts: Flow<List<AccountSummary>>
         get() = store.accounts
@@ -1820,7 +1820,7 @@ class Wallet(
 
     /** Keys 0 until index + [gap] of [set] on [host]. */
     suspend fun derivedKeys(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): List<DerivedKey> =
-        activeId().let { id -> inspector.keys(id, host, set, gap, store.keyChecks(id).first(), failedProbes.value) }
+        activeId().let { id -> inspector.keys(id, host, set, gap, store.keyChecks(id, host, set), failedProbes.value) }
 
     /** Looks up keys index until index + [gap], importing notes and moving the index past any used key found. */
     suspend fun scanKeysAhead(host: String, set: KeySet, gap: Int = settings.scanStopAfterUnusedKeys): KeyScanResult = locked {
@@ -1876,7 +1876,7 @@ class Wallet(
     fun keyViewChanges(host: String): Flow<Unit> =
         merge(
             notes.map {},
-            keyProbes.map {},
+            keyProbes(host).map {},
             failedProbes.map {},
             keyIndexesFlow(host).map {},
             lastPolicyRun.map {},

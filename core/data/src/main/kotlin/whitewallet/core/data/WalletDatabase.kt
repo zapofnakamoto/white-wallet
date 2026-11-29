@@ -63,7 +63,12 @@ internal interface WalletDao {
     @Query("DELETE FROM addresses WHERE accountId = :accountId AND host = :host AND username = :username")
     suspend fun deleteAddress(accountId: String, host: String, username: String)
 
-    @Query("SELECT * FROM key_checks WHERE accountId = :accountId") fun keyChecks(accountId: String): Flow<List<KeyCheckEntity>>
+    // Both by a prefix of the primary key: the checks grow with every key used, an account's on all mints and chains.
+    @Query("SELECT * FROM key_checks WHERE accountId = :accountId AND host = :host")
+    fun keyChecks(accountId: String, host: String): Flow<List<KeyCheckEntity>>
+
+    @Query("SELECT * FROM key_checks WHERE accountId = :accountId AND host = :host AND purpose = :purpose AND share = :share")
+    suspend fun keyChecks(accountId: String, host: String, purpose: Int, share: Long): List<KeyCheckEntity>
 
     @Upsert suspend fun putKeyCheck(check: KeyCheckEntity)
 

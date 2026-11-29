@@ -53,8 +53,8 @@ class NoteRotatorTest {
         assertNotNull(fresh.certificate)
         assertEquals(1, wallet.nextWalletIndex(mint.host))
         assertEquals(JournalStatus.Confirmed, store.journal.values.single().status)
-        assertIs<KeyProbe.Spent>(wallet.keyProbes.first()[KeySet.Share(0).key("a", mint.host, 0)])
-        assertIs<KeyProbe.Outstanding>(wallet.keyProbes.first()[KeySet.Wallet.key("a", mint.host, 0)])
+        assertIs<KeyProbe.Spent>(wallet.keyProbes(mint.host).first()[KeySet.Share(0).key("a", mint.host, 0)])
+        assertIs<KeyProbe.Outstanding>(wallet.keyProbes(mint.host).first()[KeySet.Wallet.key("a", mint.host, 0)])
     }
 
     @Test

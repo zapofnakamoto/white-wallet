@@ -55,8 +55,8 @@ class KeyInspectorTest {
         )
         assertEquals(4_000, wallet.balanceMsat.first())
         assertEquals(31, wallet.keyIndex(mint.host, KeySet.Share(0)))
-        assertIs<KeyProbe.Outstanding>(wallet.keyProbes.first()[KeySet.Share(0).key("a", mint.host, 30)])
-        assertIs<KeyProbe.Unused>(wallet.keyProbes.first()[KeySet.Share(0).key("a", mint.host, 29)])
+        assertIs<KeyProbe.Outstanding>(wallet.keyProbes(mint.host).first()[KeySet.Share(0).key("a", mint.host, 30)])
+        assertIs<KeyProbe.Unused>(wallet.keyProbes(mint.host).first()[KeySet.Share(0).key("a", mint.host, 29)])
     }
 
     @Test

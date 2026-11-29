@@ -242,7 +242,16 @@ class RoomWalletStoreTest {
             val probes =
                 listOf(KeyProbe.Unused(1), KeyProbe.Outstanding(1_000, true, false, 2), KeyProbe.Spent(3), KeyProbe.Refused("pending", 4))
             probes.forEachIndexed { i, p -> store.putKeyCheck(KeyId("acc", "mint.example", KeySet.Share(0), i.toLong()), p) }
-            assertEquals(probes, store.keyChecks("acc").first().toSortedMap(compareBy { it.index }).values.toList())
+            assertEquals(probes, store.keyChecks("acc", "mint.example").first().toSortedMap(compareBy { it.index }).values.toList())
+
+            // Read by mint, or by mint and key set: another mint's, chain's or share's checks aren't.
+            val wallet = KeyId("acc", "mint.example", KeySet.Wallet, 0)
+            store.putKeyCheck(wallet, KeyProbe.Spent(5))
+            store.putKeyCheck(KeyId("acc", "mint.example", KeySet.Share(1), 0), KeyProbe.Spent(6))
+            store.putKeyCheck(KeyId("acc", "other.example", KeySet.Wallet, 0), KeyProbe.Spent(7))
+            assertEquals(6, store.keyChecks("acc", "mint.example").first().size)
+            assertEquals(mapOf(wallet to KeyProbe.Spent(5)), store.keyChecks("acc", "mint.example", KeySet.Wallet))
+            assertEquals(probes, store.keyChecks("acc", "mint.example", KeySet.Share(0)).toSortedMap(compareBy { it.index }).values.toList())
         }
 
     @Test

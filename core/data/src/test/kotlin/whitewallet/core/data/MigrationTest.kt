@@ -214,7 +214,7 @@ class MigrationTest {
                 // Everything on the older keys went with their support (version 9): the note, its check, the address and the operation's
                 // output. The operation stays, so its inputs still settle.
                 assertNull(store.note("n1"))
-                assertEquals(emptyMap(), store.keyChecks("acc").first())
+                assertEquals(emptyMap(), store.keyChecks("acc", "mint.example").first())
                 assertEquals(emptyList(), store.addresses("acc").first())
                 assertEquals(
                     listOf("j1" to emptyList<OutputRef>()),
@@ -235,7 +235,7 @@ class MigrationTest {
                 assertEquals(shared, store.note("n2"))
                 val check = KeyId("acc", "mint.example", KeySet.Share(1), 0)
                 store.putKeyCheck(check, KeyProbe.Spent(10))
-                assertEquals(KeyProbe.Spent(10), store.keyChecks("acc").first()[check])
+                assertEquals(KeyProbe.Spent(10), store.keyChecks("acc", "mint.example").first()[check])
                 val outputs = listOf(OutputRef("acc", 2, 0, "b".repeat(64), 1), OutputRef("acc", 0, 4, "c".repeat(64)))
                 store.putJournal(
                     JournalEntry(
@@ -472,7 +472,7 @@ class MigrationTest {
                 )
                 assertEquals(
                     mapOf(KeyId("a0", "one.example", KeySet.Share(0), 1) to KeyProbe.Outstanding(2000, true, false, 5)),
-                    store.keyChecks("a0").first(),
+                    store.keyChecks("a0", "one.example").first(),
                 )
                 assertEquals(listOf("bob", "held"), store.addresses("a0").first().map { it.username }.sorted())
                 // The primary address went: the oldest one left that isn't held for its fee is primary now.

@@ -136,8 +136,14 @@ interface WalletStore {
      */
     fun indexesFlow(accountId: String, host: String): Flow<Map<KeySet, Long>>
 
-    /** The last answer the mint gave for each of the account's derived keys that was looked up, kept across restarts. */
-    fun keyChecks(accountId: String): Flow<Map<KeyId, KeyProbe>>
+    /**
+     * The last answer the mint at [host] gave for each of the account's derived keys that was looked up there, kept across restarts. They
+     * grow with every key used: read one mint's, or one key set's ([keyChecks] with a set), never the whole account's.
+     */
+    fun keyChecks(accountId: String, host: String): Flow<Map<KeyId, KeyProbe>>
+
+    /** The last answers for the account's keys of [set] on [host] that were looked up. */
+    suspend fun keyChecks(accountId: String, host: String, set: KeySet): Map<KeyId, KeyProbe>
 
     /** Saves [probe] as the last answer for [id], replacing the previous one. */
     suspend fun putKeyCheck(id: KeyId, probe: KeyProbe)
