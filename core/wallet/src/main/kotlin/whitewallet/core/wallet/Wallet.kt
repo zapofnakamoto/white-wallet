@@ -118,7 +118,7 @@ class Wallet(
     /** Where the wallet keeps state of its own up to date, for as long as it lives ([offline]); tests pass theirs. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     /** Where key derivation runs, off the caller's thread; tests pass theirs. */
-    private val compute: CoroutineDispatcher = Dispatchers.Default,
+    internal val compute: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val lock = Mutex()
 
@@ -1965,13 +1965,16 @@ class Wallet(
         }
         val account = accountOf(accountId)
         val words = checkNotNull(seeds.load(account?.walletId ?: accountId)) { "account has no seed" }
-        val seed = RecoveryPhrase.seed(words)
-        return try {
-            keySets.getOrPut(accountId to spendDomain(host)) {
-                AccountKeys(ServiceRoot.fromSeed(seed, host).account(account?.index ?: 0))
+        // PBKDF2 (2048 rounds) and BIP-32: off the caller's thread, which may be the main one.
+        return withContext(compute) {
+            val seed = RecoveryPhrase.seed(words)
+            try {
+                keySets.getOrPut(accountId to spendDomain(host)) {
+                    AccountKeys(ServiceRoot.fromSeed(seed, host).account(account?.index ?: 0))
+                }
+            } finally {
+                seed.fill(0)
             }
-        } finally {
-            seed.fill(0)
         }
     }
 
