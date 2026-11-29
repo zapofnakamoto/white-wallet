@@ -87,9 +87,11 @@ class ManyNotesTest {
             val loaded = screen.state.first { it.loaded && it.mints.isNotEmpty() }
             first = micros(start)
             screen.startSelecting()
+            // Notes a tap selects: one it can't would never show as selected, and the wait below would never end.
+            val selectable = loaded.mints[0].notes.filter(NotesViewModel::selectable)
             tap =
                 List(TAPS) { i ->
-                        val note = loaded.mints[0].notes[i]
+                        val note = selectable[i]
                         val at = System.nanoTime()
                         screen.select(note)
                         screen.state.first { note.id in it.selected }
