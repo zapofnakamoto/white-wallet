@@ -11,6 +11,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.BeforeEach
 import whitewallet.core.model.Note
 import whitewallet.core.wallet.Regtest.HOST
 import whitewallet.core.wallet.Regtest.HOST2
@@ -37,6 +38,13 @@ class SameDomainKeysTest {
         }
         assertEquals(a.share(0).cx1(), b.share(0).cx1())
     }
+}
+
+/** [SameDomainKeysTest] on the two real reference mints, which share one hostname. */
+class RegtestSameDomainKeysTest {
+    private val words = MnemonicCode.toMnemonics(ByteArray(16).also(SecureRandom()::nextBytes))
+
+    @BeforeEach fun requireStack() = Regtest.requireStack()
 
     private fun phone(store: InMemoryWalletStore) =
         Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
@@ -53,7 +61,6 @@ class SameDomainKeysTest {
     @Test
     fun `two real mints on one domain give a phrase's first note the same key, yet hold it apart, and one wallet never uses it twice`() =
         runBlocking<Unit> {
-            Regtest.requireStack()
             val store = InMemoryWalletStore()
             val wallet = phone(store)
             assertIs<CreateAccountResult.Created>(wallet.createAccount(HOST, "Main"))
