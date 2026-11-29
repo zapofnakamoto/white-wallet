@@ -5,12 +5,17 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** The locale's own pattern for [skeleton] (field order, 12/24-hour, month names), e.g. "jm" for a time of day. */
 fun localTime(millis: Long, skeleton: String): String {
     val locale = Locale.getDefault()
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(Date(millis))
+    val pattern = patterns.getOrPut(locale to skeleton) { DateFormat.getBestDateTimePattern(locale, skeleton) }
+    return SimpleDateFormat(pattern, locale).format(Date(millis))
 }
+
+// Asking ICU for a pattern is slow, and every row with a time asks on each recomposition; the answer depends on the locale alone.
+private val patterns = ConcurrentHashMap<Pair<Locale, String>, String>()
 
 /** A moment as briefly as it stays clear: the time for today, the day and time this year, the full date otherwise. */
 fun recentTime(millis: Long, now: Long = System.currentTimeMillis()): String {
