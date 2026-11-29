@@ -19,9 +19,9 @@ import whitewallet.core.model.WalletRecord
 import whitewallet.core.wallet.KeySet
 
 /**
- * The store's reads of tables that grow with every payment (notes, spent ones too; the journal; received notes; key checks) find their
- * rows through an index, not by passing every row of the account, and need no sort of their own. Each read is the SQL the store runs
- * (caught by Room's query callback), explained by SQLite. The database has no statistics (no ANALYZE), as on a phone.
+ * The store's reads of tables that grow with every payment (notes, spent ones too; the journal; received notes; key checks) find their rows
+ * through an index, not by passing every row of the account, and need no sort of their own. Each read is the SQL the store runs (caught by
+ * Room's query callback), explained by SQLite. The database has no statistics (no ANALYZE), as on a phone.
  */
 @RunWith(RobolectricTestRunner::class)
 class QueryPlanTest {
@@ -59,14 +59,20 @@ class QueryPlanTest {
     @Test
     fun `failed melts to renew are found by their index, without passing every rejected operation`() {
         val plan = plan("journal") { store.failedMelts(setOf("a")) }
-        assertContains(plan, "USING INDEX index_journal_type_status_renewedAtMillis_createdAtMillis (type=? AND status=? AND renewedAtMillis=?)")
+        assertContains(
+            plan,
+            "USING INDEX index_journal_type_status_renewedAtMillis_createdAtMillis (type=? AND status=? AND renewedAtMillis=?)",
+        )
         assertNoSort(plan)
     }
 
     @Test
     fun `a failed melt is opened again through the same index`() {
         val plan = plan("journal") { store.reopenFailedMelts("q") }
-        assertContains(plan, "USING INDEX index_journal_type_status_renewedAtMillis_createdAtMillis (type=? AND status=? AND renewedAtMillis>?)")
+        assertContains(
+            plan,
+            "USING INDEX index_journal_type_status_renewedAtMillis_createdAtMillis (type=? AND status=? AND renewedAtMillis>?)",
+        )
     }
 
     @Test

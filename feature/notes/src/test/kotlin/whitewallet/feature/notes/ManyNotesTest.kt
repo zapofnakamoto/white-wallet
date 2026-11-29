@@ -32,8 +32,8 @@ import whitewallet.lnurlcash.client.LnurlcashClient
  * what needs the user, what can be selected) as it draws.
  *
  * Measured 2026-11-29 on the JVM, warm: the first state about 9 ms, a selection tap about 0.5 ms, what one drawing reads about 0.4 ms; a
- * phone is several times slower, still well within a frame. The limits are far above that: they only catch work that stops growing with
- * the notes and starts growing with their square. The times are printed; compare them when changing the state.
+ * phone is several times slower, still well within a frame. The limits are far above that: they only catch work that stops growing with the
+ * notes and starts growing with their square. The times are printed; compare them when changing the state.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ManyNotesTest {
@@ -82,7 +82,8 @@ class ManyNotesTest {
         var drawing = 0L
         repeat(3) {
             val start = System.nanoTime()
-            val screen = NotesViewModel(wallet, AppPreferences.InMemory(), AppDefaults(emptyList(), allowMintChange = true), SavedStateHandle())
+            val screen =
+                NotesViewModel(wallet, AppPreferences.InMemory(), AppDefaults(emptyList(), allowMintChange = true), SavedStateHandle())
             collectors.launch { screen.state.collect {} }
             val loaded = screen.state.first { it.loaded && it.mints.isNotEmpty() }
             first = micros(start)

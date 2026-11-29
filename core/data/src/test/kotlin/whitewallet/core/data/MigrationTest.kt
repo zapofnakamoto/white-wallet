@@ -605,7 +605,9 @@ class MigrationTest {
                 execSQL(
                     "INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 2, 3, 2000, NULL, 'Outstanding', 5, NULL, 1, NULL, NULL)"
                 )
-                execSQL("INSERT INTO notes VALUES ('$r', 'a0', 'two.example', 'KeyPath', 0, 7, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)")
+                execSQL(
+                    "INSERT INTO notes VALUES ('$r', 'a0', 'two.example', 'KeyPath', 0, 7, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)"
+                )
                 execSQL(
                     "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$q', 'ck1x', '', " +
                         "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL, NULL)"
@@ -638,9 +640,11 @@ class MigrationTest {
                 assertEquals(listOf(s), store.receivedNotes(setOf(ReceivedState.Claimed)).map { it.id })
                 assertEquals(listOf("j1"), store.failedMelts(setOf("a0")).map { it.id }, "the renewed one stays done")
                 val indexes =
-                    db.openHelper.readableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_%'").use {
-                        buildSet { while (it.moveToNext()) add(it.getString(0)) }
-                    }
+                    db.openHelper.readableDatabase
+                        .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_%'")
+                        .use {
+                            buildSet { while (it.moveToNext()) add(it.getString(0)) }
+                        }
                 for (gone in listOf("index_received_notes_accountId", "index_journal_type_status_renewedAtMillis")) {
                     assertFalse(gone in indexes, "$gone is replaced")
                 }

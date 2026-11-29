@@ -792,8 +792,8 @@ internal object Migration14To15 : Migration(14, 15) {
 /**
  * Reads that passed every row of an account find their rows by an index: received notes by account and state (claimed ones are kept for
  * good), failed melts to renew in their order (SQLite read every rejected entry to keep it), and a key set's notes, spent ones too, from
- * the index alone (the mints paid to an address on every refresh, the highest index on every scan). Each new index starts with the one
- * it replaces.
+ * the index alone (the mints paid to an address on every refresh, the highest index on every scan). Each new index starts with the one it
+ * replaces.
  */
 internal object Migration15To16 : Migration(15, 16) {
     override fun migrate(db: SupportSQLiteDatabase) {

@@ -152,8 +152,7 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
             }
         }
 
-    override fun keyChecks(accountId: String, host: String): Flow<Map<KeyId, KeyProbe>> =
-        dao.keyChecks(accountId, host).map(::probes)
+    override fun keyChecks(accountId: String, host: String): Flow<Map<KeyId, KeyProbe>> = dao.keyChecks(accountId, host).map(::probes)
 
     override suspend fun keyChecks(accountId: String, host: String, set: KeySet) =
         probes(dao.keyChecks(accountId, host, set.purpose, set.share ?: -1))

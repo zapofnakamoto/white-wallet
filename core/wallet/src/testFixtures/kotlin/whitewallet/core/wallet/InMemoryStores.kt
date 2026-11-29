@@ -246,8 +246,9 @@ class InMemoryWalletStore : WalletStore {
         }
     }
 
-    override fun keyChecks(accountId: String, host: String): Flow<Map<KeyId, KeyProbe>> =
-        checks.map { it.filterKeys { id -> id.accountId == accountId && id.host == host } }
+    override fun keyChecks(accountId: String, host: String): Flow<Map<KeyId, KeyProbe>> = checks.map {
+        it.filterKeys { id -> id.accountId == accountId && id.host == host }
+    }
 
     override suspend fun keyChecks(accountId: String, host: String, set: KeySet) =
         checks.value.filterKeys { id -> id.accountId == accountId && id.host == host && id.set == set }

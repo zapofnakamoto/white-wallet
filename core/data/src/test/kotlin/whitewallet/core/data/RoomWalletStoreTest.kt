@@ -251,7 +251,10 @@ class RoomWalletStoreTest {
             store.putKeyCheck(KeyId("acc", "other.example", KeySet.Wallet, 0), KeyProbe.Spent(7))
             assertEquals(6, store.keyChecks("acc", "mint.example").first().size)
             assertEquals(mapOf(wallet to KeyProbe.Spent(5)), store.keyChecks("acc", "mint.example", KeySet.Wallet))
-            assertEquals(probes, store.keyChecks("acc", "mint.example", KeySet.Share(0)).toSortedMap(compareBy { it.index }).values.toList())
+            assertEquals(
+                probes,
+                store.keyChecks("acc", "mint.example", KeySet.Share(0)).toSortedMap(compareBy { it.index }).values.toList(),
+            )
         }
 
     @Test
