@@ -12,10 +12,8 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -560,15 +558,45 @@ class MigrationTest {
         }
 
     @Test
-    fun `a wallet of version 11 keeps its notes, none of them handed out unknown, and can keep a take back for one`() =
+    fun `a wallet of version 11 keeps its notes, journal, received notes and history, each read by its state through an index`() =
         runBlocking<Unit> {
             val q = "u".repeat(64)
             val r = "v".repeat(64)
+            val o = "o".repeat(64)
+            val p = "p".repeat(64)
+            val s = "w".repeat(64)
+            val t = "x".repeat(64)
             oldDatabase("v11.db", 11) {
                 execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
                 execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
                 execSQL("INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 0, 3, 2000, NULL, 'Unknown', 5, NULL, NULL, 7)")
                 execSQL("INSERT INTO notes VALUES ('$r', 'a0', 'one.example', 'KeyPath', 0, 4, 1000, NULL, 'Shared', 5, 6, NULL, NULL)")
+                execSQL(
+                    "INSERT INTO notes VALUES ('$o', 'a0', 'one.example', 'KeyPath', 2, 3, 2000, NULL, 'Outstanding', 5, NULL, 1, NULL)"
+                )
+                execSQL("INSERT INTO notes VALUES ('$p', 'a0', 'two.example', 'KeyPath', 0, 7, 1000, NULL, 'Spent', 5, NULL, NULL, NULL)")
+                execSQL(
+                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$o', 'ck1x', '', " +
+                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO journal VALUES ('j2', 'a0', 'Rotate', 'one.example', 'https://one.example/w', '$o', 'ck1y', '', " +
+                        "'https://one.example/w/cb?k1=ck1y', 'Rejected', NULL, 7, 8, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO received_notes VALUES ('$s', 'a0', 'one.example', 'https://one.example/w', NULL, NULL, NULL, 3000, " +
+                        "NULL, NULL, 'Claimed', 'j1', 5, 6, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO received_notes VALUES ('$t', 'a0', 'one.example', 'https://one.example/w', 'ck1z', NULL, 4000, NULL, " +
+                        "NULL, NULL, 'Waiting', NULL, 7, 7, NULL, NULL)"
+                )
+                execSQL(
+                    "INSERT INTO activity VALUES ('n1', 'a0', 'SentNote', 1000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Pending', NULL, 5)"
+                )
+                execSQL(
+                    "INSERT INTO activity VALUES ('r1', 'a0', 'Received', 2000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Done', NULL, 5)"
+                )
             }
             val db =
                 Room.databaseBuilder(context, WalletDatabase::class.java, "v11.db")
@@ -577,6 +605,7 @@ class MigrationTest {
                     .build()
             try {
                 val store = RoomWalletStore(db)
+                // No note was handed out unknown before; one can be now, and the user can ask to take it back.
                 val unknown = assertNotNull(store.note(q))
                 assertEquals(NoteState.Unknown, unknown.state)
                 assertEquals(7L, unknown.archivedAtMillis)
@@ -587,130 +616,20 @@ class MigrationTest {
                 assertNull(shared.handedOut)
                 store.upsertNotes(listOf(shared.copy(state = NoteState.Unknown, handedOut = HandedOut.TakeBack)))
                 assertEquals(HandedOut.TakeBack, store.note(r)?.handedOut)
-            } finally {
-                db.close()
-            }
-        }
 
-    @Test
-    fun `a wallet of version 15 keeps its notes, received notes and failed melts, read by their new indexes`() =
-        runBlocking<Unit> {
-            val q = "u".repeat(64)
-            val r = "v".repeat(64)
-            val s = "w".repeat(64)
-            val t = "x".repeat(64)
-            oldDatabase("v15.db", 15) {
-                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
-                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
-                execSQL(
-                    "INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 2, 3, 2000, NULL, 'Outstanding', 5, NULL, 1, NULL, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO notes VALUES ('$r', 'a0', 'two.example', 'KeyPath', 0, 7, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$q', 'ck1x', '', " +
-                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO journal VALUES ('j2', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$r', 'ck1y', '', " +
-                        "'https://one.example/w/cb?k1=ck1y&pr=lnbc2', 'Rejected', NULL, 7, 8, NULL, 9)"
-                )
-                execSQL(
-                    "INSERT INTO received_notes VALUES ('$s', 'a0', 'one.example', 'https://one.example/w', NULL, NULL, NULL, 3000, " +
-                        "NULL, NULL, 'Claimed', 'j1', 5, 6, NULL, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO received_notes VALUES ('$t', 'a0', 'one.example', 'https://one.example/w', 'ck1z', NULL, 4000, NULL, " +
-                        "NULL, NULL, 'Waiting', NULL, 7, 7, NULL, NULL)"
-                )
-            }
-            val db =
-                Room.databaseBuilder(context, WalletDatabase::class.java, "v15.db")
-                    .addMigrations(*WalletDatabase.MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-            try {
-                val store = RoomWalletStore(db)
-                assertEquals(setOf(q, r), store.notes("a0").first().map { it.id }.toSet())
+                // Notes by their state and key set, spent ones too.
+                assertEquals(listOf(o), store.notes("a0", setOf(NoteState.Outstanding)).first().map { it.id })
+                assertEquals(listOf(p), store.notes("a0", setOf(NoteState.Spent)).first().map { it.id })
                 assertEquals(setOf("one.example"), store.noteHosts("a0", purpose = 2))
                 assertEquals(3, store.highestNoteIndex("a0", "one.example", 2, 1))
                 assertEquals(7, store.highestNoteIndex("a0", "two.example", 0, null), "a spent note counts")
+
+                // Received notes by their state.
                 assertEquals(listOf(t), store.receivedNotes("a0", ReceivedState.UNCLAIMED).first().map { it.id })
                 assertEquals(listOf(s), store.receivedNotes(setOf(ReceivedState.Claimed)).map { it.id })
-                assertEquals(listOf("j1"), store.failedMelts(setOf("a0")).map { it.id }, "the renewed one stays done")
-                val indexes =
-                    db.openHelper.readableDatabase
-                        .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_%'")
-                        .use {
-                            buildSet { while (it.moveToNext()) add(it.getString(0)) }
-                        }
-                for (gone in listOf("index_received_notes_accountId", "index_journal_type_status_renewedAtMillis")) {
-                    assertFalse(gone in indexes, "$gone is replaced")
-                }
-                for (added in
-                    listOf(
-                        "index_received_notes_accountId_state",
-                        "index_journal_type_status_renewedAtMillis_createdAtMillis",
-                        "index_notes_accountId_kind_purpose_host_share_noteIndex",
-                    )) {
-                    assertTrue(added in indexes, added)
-                }
-            } finally {
-                db.close()
-            }
-        }
 
-    @Test
-    fun `a wallet of version 14 keeps its history, its open rows found by their status`() =
-        runBlocking<Unit> {
-            oldDatabase("v14.db", 14) {
-                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
-                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
-                execSQL(
-                    "INSERT INTO activity VALUES ('n1', 'a0', 'SentNote', 1000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Pending', NULL, 5)"
-                )
-                execSQL(
-                    "INSERT INTO activity VALUES ('r1', 'a0', 'Received', 2000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Done', NULL, 5)"
-                )
-            }
-            val db =
-                Room.databaseBuilder(context, WalletDatabase::class.java, "v14.db")
-                    .addMigrations(*WalletDatabase.MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-            try {
-                val store = RoomWalletStore(db)
-                assertEquals(listOf("n1"), store.recentAndOpenActivities("a0", 6).first().map { it.id })
-                assertEquals(2, store.activities("a0").first().size)
-            } finally {
-                db.close()
-            }
-        }
-
-    @Test
-    fun `a wallet of version 13 keeps its failed melts, each read for renewals until marked done`() =
-        runBlocking<Unit> {
-            val q = "u".repeat(64)
-            oldDatabase("v13.db", 13) {
-                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
-                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
-                execSQL(
-                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$q', 'ck1x', '', " +
-                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO journal VALUES ('j2', 'a0', 'Rotate', 'one.example', 'https://one.example/w', '$q', 'ck1y', '', " +
-                        "'https://one.example/w/cb?k1=ck1y', 'Rejected', NULL, 7, 8, NULL)"
-                )
-            }
-            val db =
-                Room.databaseBuilder(context, WalletDatabase::class.java, "v13.db")
-                    .addMigrations(*WalletDatabase.MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-            try {
-                val store = RoomWalletStore(db)
+                // The journal by its status; every failed melt starts open, and is read for renewals until marked done.
+                assertEquals(setOf("j1", "j2"), store.journal(setOf(JournalStatus.Rejected)).map { it.id }.toSet())
                 val melt = store.failedMelts(setOf("a0")).single()
                 assertEquals("j1", melt.id)
                 assertNull(melt.renewedAtMillis)
@@ -718,50 +637,38 @@ class MigrationTest {
                 store.setRenewed("j1", 9)
                 assertEquals(emptyList(), store.failedMelts(setOf("a0")))
                 assertEquals(9L, store.journalEntry("j1")?.renewedAtMillis)
-                store.reopenFailedMelts("v".repeat(64))
+                store.reopenFailedMelts("z".repeat(64))
                 assertEquals(9L, store.journalEntry("j1")?.renewedAtMillis, "another note")
-                store.reopenFailedMelts(q)
+                store.reopenFailedMelts(o)
                 assertEquals(listOf("j1"), store.failedMelts(setOf("a0")).map { it.id }, "its note is back")
-            } finally {
-                db.close()
-            }
-        }
 
-    @Test
-    fun `a wallet of version 12 keeps its notes, journal and received notes, each read by its state`() =
-        runBlocking<Unit> {
-            val q = "u".repeat(64)
-            val r = "v".repeat(64)
-            val s = "w".repeat(64)
-            oldDatabase("v12.db", 12) {
-                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
-                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
-                execSQL(
-                    "INSERT INTO notes VALUES ('$q', 'a0', 'one.example', 'KeyPath', 0, 3, 2000, NULL, 'Outstanding', 5, NULL, NULL, NULL, NULL)"
+                // History: the open rows by their status.
+                assertEquals(listOf("n1"), store.recentAndOpenActivities("a0", 6).first().map { it.id })
+                assertEquals(2, store.activities("a0").first().size)
+
+                val indexes =
+                    db.openHelper.readableDatabase
+                        .query("SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'index_%'")
+                        .use {
+                            buildSet { while (it.moveToNext()) add(it.getString(0)) }
+                        }
+                assertEquals(
+                    setOf(
+                        "index_accounts_walletId_accountIndex",
+                        "index_notes_accountId_state",
+                        "index_notes_accountId_kind_purpose_host_share_noteIndex",
+                        "index_journal_accountId",
+                        "index_journal_status_createdAtMillis",
+                        "index_journal_type_status_renewedAtMillis_createdAtMillis",
+                        "index_addresses_accountId_isPrimary",
+                        "index_activity_accountId_createdAtMillis",
+                        "index_activity_journalId",
+                        "index_activity_accountId_status",
+                        "index_received_notes_accountId_state",
+                        "index_received_notes_state",
+                    ),
+                    indexes,
                 )
-                execSQL(
-                    "INSERT INTO notes VALUES ('$r', 'a0', 'one.example', 'KeyPath', 0, 4, 1000, NULL, 'Spent', 5, NULL, NULL, NULL, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO journal VALUES ('j1', 'a0', 'Melt', 'one.example', 'https://one.example/w', '$r', 'ck1x', '', " +
-                        "'https://one.example/w/cb?k1=ck1x&pr=lnbc1', 'Rejected', NULL, 5, 6, NULL)"
-                )
-                execSQL(
-                    "INSERT INTO received_notes VALUES ('$s', 'a0', 'one.example', 'https://one.example/w', NULL, NULL, NULL, 3000, " +
-                        "NULL, NULL, 'Claimed', 'j1', 5, 6, NULL, NULL)"
-                )
-            }
-            val db =
-                Room.databaseBuilder(context, WalletDatabase::class.java, "v12.db")
-                    .addMigrations(*WalletDatabase.MIGRATIONS)
-                    .allowMainThreadQueries()
-                    .build()
-            try {
-                val store = RoomWalletStore(db)
-                assertEquals(listOf(q), store.notes("a0", setOf(NoteState.Outstanding)).first().map { it.id })
-                assertEquals(listOf(r), store.notes("a0", setOf(NoteState.Spent)).first().map { it.id })
-                assertEquals(listOf("j1"), store.journal(setOf(JournalStatus.Rejected)).map { it.id })
-                assertEquals(listOf(s), store.receivedNotes(setOf(ReceivedState.Claimed)).map { it.id })
             } finally {
                 db.close()
             }

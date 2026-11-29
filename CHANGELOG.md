@@ -147,13 +147,14 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 ### Changed
 
 - The wallet reads less as it is used: notes, journal entries and received notes are read by their state or id, with
-  indexes for it (database version 13), instead of reading every row ever kept and picking in the app. A Receive
-  invoice on screen, paying, making a note, a refresh and a scan no longer slow down with every payment made.
+  indexes for it, instead of reading every row ever kept and picking in the app. A Receive invoice on screen, paying,
+  making a note, a refresh and a scan no longer slow down with every payment made. Every database change of this
+  release is in one step, database version 12.
 - History is read only while its tab is shown, and no longer with every change of the balance; its filters are worked
-  out once per change. A failed payment is looked at for renewing its notes only until they are all renewed or spent
-  (database version 14), no longer on every refresh for good.
-- Brand events read only history that may still be news, rows since the app started and rows still open (database
-  version 15), not every row on each change. A wallet's accounts are read without working out each account's balance,
+  out once per change. A failed payment is looked at for renewing its notes only until they are all renewed or spent,
+  no longer on every refresh for good.
+- Brand events read only history that may still be news, rows since the app started and rows still open, not
+  every row on each change. A wallet's accounts are read without working out each account's balance,
   and screens redraw only when what they show changed, not on every write to the store or the settings.
 - Wallet and change keys are worked out about twice as fast (each is one step below a key kept per account, no longer
   two below the account's own), which every scan and every new note uses. A recovery phrase is turned into keys off
@@ -164,7 +165,7 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A progress bar or spinner repaints only itself, no longer the whole page around it on every frame. Times in lists
   (History, notes) no longer look up the locale's date pattern for every row, and a scan's mint rows stay as they are
   while another mint is scanned.
-- More reads find their rows by an index instead of passing every row ever kept (database version 16): received links
+- More reads find their rows by an index instead of passing every row ever kept: received links
   not claimed yet (Home and the notes view; claimed ones are kept for good), failed payments to renew (on every
   refresh), and the mints paid to an address and the highest key used at a mint, spent notes included (every refresh,
   every scan). Removing an account no longer reads every link it ever received, and the developer key page reads the

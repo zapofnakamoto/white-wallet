@@ -216,7 +216,7 @@ internal interface WalletDao {
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 16,
+    version = 12,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -236,10 +236,6 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration9To10,
                 Migration10To11,
                 Migration11To12,
-                Migration12To13,
-                Migration13To14,
-                Migration14To15,
-                Migration15To16,
             )
     }
 }
@@ -746,61 +742,34 @@ internal object Migration10To11 : Migration(10, 11) {
     }
 }
 
-/** A note handed out as a link that its mint doesn't know remembers so, and whether the user asked to take it back (see Note.handedOut). */
+/**
+ * Everything since v0.10.0 (version 11):
+ * - a note handed out as a link that its mint doesn't know remembers so, and whether the user asked to take it back (Note.handedOut);
+ * - a failed melt remembers when its notes were all renewed or spent (JournalEntry.renewedAtMillis): from then on it isn't read for
+ *   renewals. Every failed melt starts open; the next refresh closes those that are done;
+ * - reads that passed every row find their rows by an index: notes by state, and a key set's notes, spent ones too, from the index alone
+ *   (the mints paid to an address on every refresh, the highest index on every scan); journal entries by status, and failed melts to renew
+ *   in their order; received notes by account and state (claimed ones are kept for good) and by state; history rows whose status can still
+ *   change (see WalletEvents). The account-only indexes of notes and received notes go: the new ones start with the account.
+ */
 internal object Migration11To12 : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE notes ADD COLUMN `handedOut` TEXT")
-    }
-}
-
-/** Notes are found by their state, journal entries and received notes by theirs: indexes, so a read doesn't pass every row. */
-internal object Migration12To13 : Migration(12, 13) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("DROP INDEX IF EXISTS `index_notes_accountId`")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_accountId_state` ON `notes` (`accountId`, `state`)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_status_createdAtMillis` ON `journal` (`status`, `createdAtMillis`)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_state` ON `received_notes` (`state`)")
-    }
-}
-
-/**
- * A failed melt remembers when its notes were all renewed or spent (JournalEntry.renewedAtMillis): from then on it isn't read for renewals.
- * Every failed melt starts open; the next refresh closes those that are done.
- */
-internal object Migration13To14 : Migration(13, 14) {
-    override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE journal ADD COLUMN `renewedAtMillis` INTEGER")
-        db.execSQL(
-            "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis` ON `journal` (`type`, `status`, `renewedAtMillis`)"
-        )
-    }
-}
-
-/** History rows whose status can still change are found by it (see WalletEvents): an index, so reading them doesn't pass every row. */
-internal object Migration14To15 : Migration(14, 15) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_accountId_status` ON `activity` (`accountId`, `status`)")
-    }
-}
-
-/**
- * Reads that passed every row of an account find their rows by an index: received notes by account and state (claimed ones are kept for
- * good), failed melts to renew in their order (SQLite read every rejected entry to keep it), and a key set's notes, spent ones too, from
- * the index alone (the mints paid to an address on every refresh, the highest index on every scan). Each new index starts with the one it
- * replaces.
- */
-internal object Migration15To16 : Migration(15, 16) {
-    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_notes_accountId`")
         db.execSQL("DROP INDEX IF EXISTS `index_received_notes_accountId`")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_accountId_state` ON `received_notes` (`accountId`, `state`)")
-        db.execSQL("DROP INDEX IF EXISTS `index_journal_type_status_renewedAtMillis`")
-        db.execSQL(
-            "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis_createdAtMillis` ON `journal` " +
-                "(`type`, `status`, `renewedAtMillis`, `createdAtMillis`)"
-        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_accountId_state` ON `notes` (`accountId`, `state`)")
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_notes_accountId_kind_purpose_host_share_noteIndex` ON `notes` " +
                 "(`accountId`, `kind`, `purpose`, `host`, `share`, `noteIndex`)"
         )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_journal_status_createdAtMillis` ON `journal` (`status`, `createdAtMillis`)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_journal_type_status_renewedAtMillis_createdAtMillis` ON `journal` " +
+                "(`type`, `status`, `renewedAtMillis`, `createdAtMillis`)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_accountId_state` ON `received_notes` (`accountId`, `state`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_state` ON `received_notes` (`state`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_accountId_status` ON `activity` (`accountId`, `status`)")
     }
 }
