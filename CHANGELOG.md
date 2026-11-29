@@ -161,6 +161,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   query instead of one per key.
 - What the wallet does for a screen (refresh, scan, pay, claim, previews and checks that ask a mint) no longer runs on
   the main thread. On an emulator a scan of 30 notes took about half as long, with half the work on the main thread.
+- A progress bar or spinner repaints only itself, no longer the whole page around it on every frame. Times in lists
+  (History, notes) no longer look up the locale's date pattern for every row, and a scan's mint rows stay as they are
+  while another mint is scanned.
 - The app is about 3.7 MB smaller: it no longer carries its native libraries for 32-bit x86, which nothing with
   Android 13 or later runs. Phones (ARM, 32- and 64-bit) and emulators (x86_64, arm64) are as before.
 - From a walk through the app: choosing a home mint when the account has none is titled "Choose home mint", no

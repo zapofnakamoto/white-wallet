@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -514,13 +515,15 @@ fun WalletSuggestionChip(onClick: () -> Unit, label: @Composable () -> Unit, mod
 /** Progress along a line: indeterminate without [progress]. */
 @Composable
 fun WalletLinearProgress(modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
-    LocalBrandDesign.current.components.Progress(ProgressParams(ProgressKind.Linear, progress), modifier)
+    // An indeterminate one redraws every frame: in a layer of its own, that repaints it alone, not the whole page around it.
+    LocalBrandDesign.current.components.Progress(ProgressParams(ProgressKind.Linear, progress), modifier.graphicsLayer())
 }
 
 /** A spinner: indeterminate without [progress]. */
 @Composable
 fun WalletCircularProgress(modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
-    LocalBrandDesign.current.components.Progress(ProgressParams(ProgressKind.Circular, progress), modifier)
+    // In a layer of its own, as WalletLinearProgress.
+    LocalBrandDesign.current.components.Progress(ProgressParams(ProgressKind.Circular, progress), modifier.graphicsLayer())
 }
 
 @Composable
