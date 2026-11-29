@@ -456,14 +456,11 @@ class HomeViewModel(
                     keyChanged = e.host
                     false
                 }
+            // Offline, Home says that instead; a refresh follows once the phone is back.
+            val refreshFailed = failed && !wallet.offline.value
+            val unresolved = wallet.unresolvedOperations()
             status.update {
-                it.copy(
-                    refreshing = false,
-                    // Offline, Home says that instead; a refresh follows once the phone is back.
-                    refreshFailed = failed && !wallet.offline.value,
-                    keyChangedHost = keyChanged,
-                    unresolved = wallet.unresolvedOperations(),
-                )
+                it.copy(refreshing = false, refreshFailed = refreshFailed, keyChangedHost = keyChanged, unresolved = unresolved)
             }
         }
     }

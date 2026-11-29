@@ -132,7 +132,10 @@ class CreateNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
     init {
         viewModelScope.launch {
             val mints = wallet.sendMints()
-            _state.update { it.copy(availableMsat = wallet.sendableNoteMsat(it.from), mints = mints) }
+            val from = _state.value.from
+            val available = wallet.sendableNoteMsat(from)
+            // A mint picked meanwhile set what's available from it.
+            _state.update { if (it.from == from) it.copy(availableMsat = available, mints = mints) else it.copy(mints = mints) }
         }
         viewModelScope.launch {
             // Back online, a failure to connect from while offline is no news.
@@ -344,7 +347,8 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
             }
         }
         viewModelScope.launch {
-            _state.update { it.copy(note = wallet.sharedNote(id), loading = false) }
+            val note = wallet.sharedNote(id)
+            _state.update { it.copy(note = note, loading = false) }
             // While the screen is open, notice when the recipient claims it.
             while (_state.value.note?.state == SharedNoteState.Waiting) {
                 delay(pollMillis)

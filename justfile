@@ -149,6 +149,11 @@ check-flash:
 check-lookups:
     dev/check-lookups.sh
 
+# State updates that call the wallet (a move or payment made there runs again when the state changes meanwhile)
+[group('checks')]
+check-state-updates:
+    dev/check-state-updates.sh
+
 # Resource names (strings, plurals, colours) defined in more than one module
 [group('checks')]
 check-resources:
@@ -183,6 +188,7 @@ check: test
     dev/check-design.sh
     dev/check-flash.sh
     dev/check-lookups.sh
+    dev/check-state-updates.sh
     dev/check-resources.sh
     python3 -m unittest discover -s dev -p 'test_*.py'
 

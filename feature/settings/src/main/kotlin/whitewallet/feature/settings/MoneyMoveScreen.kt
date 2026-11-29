@@ -280,8 +280,10 @@ class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private
     private suspend fun run(s: MoneyMoveState, move: Boolean) {
         val target = s.target ?: return
         val lines = if (move) s.chosen else emptyList()
-        if (!s.changingHome)
-            return _state.update { it.copy(busy = false, outcome = MoneyMoveOutcome(false, wallet.moveMoney(target, lines))) }
+        if (!s.changingHome) {
+            val moved = wallet.moveMoney(target, lines)
+            return _state.update { it.copy(busy = false, outcome = MoneyMoveOutcome(false, moved)) }
+        }
         // The change and the move in one step: a refresh in between would collect the money itself.
         val changed = wallet.setHomeMint(target, lines)
         when (val r = changed.result) {

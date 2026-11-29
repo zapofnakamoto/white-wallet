@@ -45,7 +45,9 @@ class BackupViewModel @Inject constructor(private val wallet: Wallet, private va
 
     init {
         viewModelScope.launch {
-            _state.update { it.copy(alreadyVerified = wallet.backupVerified.first(), addressesToWriteDown = wallet.addressesToWriteDown()) }
+            val verified = wallet.backupVerified.first()
+            val addresses = wallet.addressesToWriteDown()
+            _state.update { it.copy(alreadyVerified = verified, addressesToWriteDown = addresses) }
         }
     }
 
@@ -53,7 +55,10 @@ class BackupViewModel @Inject constructor(private val wallet: Wallet, private va
     fun onNoScreenLock() = _state.update { it.copy(step = BackupStep.NoScreenLock) }
 
     fun onAuthenticated() {
-        viewModelScope.launch { _state.update { it.copy(step = BackupStep.Display(wallet.recoveryPhrase())) } }
+        viewModelScope.launch {
+            val phrase = wallet.recoveryPhrase()
+            _state.update { it.copy(step = BackupStep.Display(phrase)) }
+        }
     }
 
     fun onAuthCancelled() = _state.update { it.copy(step = BackupStep.Intro) }

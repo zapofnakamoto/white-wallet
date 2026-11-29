@@ -239,7 +239,10 @@ class DerivedKeysViewModel @Inject constructor(private val wallet: Wallet) : Vie
         val s = _state.value
         val host = s.host ?: return
         val key = s.keys.firstOrNull { it.id.index == index && it.noteState == NoteState.Outstanding } ?: return
-        viewModelScope.launch { _state.update { it.copy(rotateRequest = RotateRequest.One(key, wallet.nextWalletIndex(host))) } }
+        viewModelScope.launch {
+            val next = wallet.nextWalletIndex(host)
+            _state.update { it.copy(rotateRequest = RotateRequest.One(key, next)) }
+        }
     }
 
     fun askRotateAll() {
@@ -247,11 +250,8 @@ class DerivedKeysViewModel @Inject constructor(private val wallet: Wallet) : Vie
         val host = s.host ?: return
         val notes = s.rotatable.takeIf { it.isNotEmpty() } ?: return
         viewModelScope.launch {
-            _state.update {
-                it.copy(
-                    rotateRequest = RotateRequest.All(notes.size, notes.sumOf { k -> k.noteAmountMsat ?: 0 }, wallet.nextWalletIndex(host))
-                )
-            }
+            val next = wallet.nextWalletIndex(host)
+            _state.update { it.copy(rotateRequest = RotateRequest.All(notes.size, notes.sumOf { k -> k.noteAmountMsat ?: 0 }, next)) }
         }
     }
 

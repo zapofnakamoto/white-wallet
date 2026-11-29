@@ -331,6 +331,10 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ### Fixed
 
+- Move money could say "Not moved … (already moved). It's still there." after moving the money: the move was made
+  once more when the balance changed while it ran, found nothing left and reported that instead. Nothing was moved
+  twice. For developers: `dev/check-state-updates.sh` (in `just check`) fails on a view model's state update that
+  calls the wallet.
 - A mint that refused to renew the notes of a failed payment was asked again on every refresh, without end. It is now
   left alone for an hour (`note.renewal.wait.after.refusal.millis`), kept across restarts; the notes stay in the
   balance meanwhile.

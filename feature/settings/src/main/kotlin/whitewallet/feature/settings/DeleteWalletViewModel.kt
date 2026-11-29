@@ -80,7 +80,10 @@ class DeleteWalletViewModel @Inject constructor(private val wallet: Wallet) : Vi
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeleteWalletState(loaded = false))
 
     init {
-        viewModelScope.launch { local.update { it.copy(unresolved = wallet.unresolvedOperations()) } }
+        viewModelScope.launch {
+            val unresolved = wallet.unresolvedOperations()
+            local.update { it.copy(unresolved = unresolved) }
+        }
     }
 
     fun onAcknowledge(value: Boolean) = local.update { it.copy(acknowledged = value) }
