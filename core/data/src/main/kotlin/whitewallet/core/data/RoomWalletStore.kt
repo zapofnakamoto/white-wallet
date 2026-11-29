@@ -190,6 +190,8 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
     override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> =
         dao.receivedNotes(accountId, states.map { it.name }).map { rows -> rows.map { it.toModel() } }
 
+    override suspend fun hasReceivedNotes(accountId: String) = dao.hasReceivedNotes(accountId)
+
     override suspend fun receivedNote(id: String) = dao.receivedNote(id)?.toModel()
 
     override suspend fun receivedNotes(states: Set<ReceivedState>) = dao.receivedNotes(states.map { it.name }).map { it.toModel() }

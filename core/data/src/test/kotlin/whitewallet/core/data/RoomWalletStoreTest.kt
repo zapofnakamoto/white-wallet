@@ -398,6 +398,8 @@ class RoomWalletStoreTest {
     fun `a received note comes back as written, with its spend, lock and refusals, and is found by its state`() =
         runBlocking<Unit> {
             account("acc")
+            account("other", walletId = "acc", index = 1)
+            assertFalse(store.hasReceivedNotes("acc"))
             val locked =
                 received(q1, "acc", ReceivedState.Locked)
                     .copy(lockedUntilMillis = 1_800_000_000_000, lockedForSeconds = 86_528, receivedAtMillis = 2)
@@ -411,12 +413,15 @@ class RoomWalletStoreTest {
             val claimed = waiting.copy(state = ReceivedState.Claimed, k1 = null, amountMsat = 5_000, journalId = "j1")
             store.putReceivedNote(claimed)
             assertEquals(claimed, store.receivedNote(q2))
+            assertEquals(listOf(locked), store.receivedNotes("acc", ReceivedState.UNCLAIMED).first(), "a claimed one isn't read")
             assertEquals(listOf(locked), store.receivedNotes(setOf(ReceivedState.Waiting, ReceivedState.Locked)))
             val archived = locked.copy(state = ReceivedState.Archived, unclaimedReason = UnclaimedReason.ByUser)
             store.putReceivedNote(archived)
             assertEquals(archived, store.receivedNote(q1), "archived with why")
             store.deleteReceivedNote(q1)
             assertNull(store.receivedNote(q1))
+            assertTrue(store.hasReceivedNotes("acc"), "a claimed one still counts")
+            assertFalse(store.hasReceivedNotes("other"))
         }
 
     @Test

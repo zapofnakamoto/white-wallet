@@ -313,6 +313,8 @@ class InMemoryWalletStore : WalletStore {
     override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> =
         receivedNotes(accountId).map { list -> list.filter { it.state in states } }
 
+    override suspend fun hasReceivedNotes(accountId: String) = receivedMap.value.values.any { it.accountId == accountId }
+
     override suspend fun receivedNote(id: String) = receivedMap.value[id]
 
     override suspend fun receivedNotes(states: Set<ReceivedState>) =

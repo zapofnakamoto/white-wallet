@@ -118,8 +118,9 @@ class SetupTest {
             assertEquals(blocked, wallet.removeAccount())
             assertEquals(archived, store.receivedNote(archived.id), "the spend is kept")
 
-            // Removed from the archive for good: nothing stands against it any more.
+            // Removed from the archive for good: nothing stands against it any more, nor does one claimed long ago.
             wallet.removeReceivedNote(archived.id)
+            store.putReceivedNote(archived.copy(id = "c".repeat(64), k1 = null, state = ReceivedState.Claimed, amountMsat = 1_000))
             assertEquals(
                 RemoveAccountResult.Removed(store.accounts.first().first { it.account.id != second }.account.id),
                 wallet.removeAccount(),
@@ -154,6 +155,27 @@ class SetupTest {
                         )
                     },
                     { store.saveAddress(it, RegisteredAddress("alice", "mint.example", 1, share = 0, feeInvoice = "lnbc1held")) },
+                    // A received note in any state, a claimed one too.
+                    {
+                        store.putReceivedNote(
+                            ReceivedNote(
+                                "k".repeat(64),
+                                it,
+                                "mint.example",
+                                "https://mint.example/withdraw",
+                                null,
+                                null,
+                                1_000,
+                                1_000,
+                                null,
+                                null,
+                                ReceivedState.Claimed,
+                                null,
+                                0,
+                                0,
+                            )
+                        )
+                    },
                 )
             for (hold in holdings) {
                 val id = assertIs<CreateAccountResult.Created>(wallet.createWallet("Main")).accountId

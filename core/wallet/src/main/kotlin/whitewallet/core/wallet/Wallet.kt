@@ -587,7 +587,8 @@ class Wallet(
 
     private suspend fun removal(id: String): AccountRemoval {
         val notes = store.notes(id, NoteState.UNSPENT).first()
-        val received = store.receivedNotes(id).first()
+        // Claimed ones are kept for good and stand against nothing: only those still coming in, and archived ones.
+        val received = store.receivedNotes(id, ReceivedState.PENDING + ReceivedState.Archived).first()
         val incoming = received.filter { it.isPending }
         val blocked =
             when {
@@ -640,7 +641,7 @@ class Wallet(
     private suspend fun holdsAnything(ids: Set<String>): Boolean =
         store.journal(UNSETTLED).any { it.accountId in ids } ||
             ids.any { id ->
-                store.hasNotes(id) || store.receivedNotes(id).first().isNotEmpty() || store.addresses(id).first().isNotEmpty()
+                store.hasNotes(id) || store.hasReceivedNotes(id) || store.addresses(id).first().isNotEmpty()
             }
 
     /**

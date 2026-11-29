@@ -186,6 +186,9 @@ interface WalletStore {
     /** The account's received notes in one of [states], newest first. */
     fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>>
 
+    /** Whether the account keeps or kept a received note, in any state. */
+    suspend fun hasReceivedNotes(accountId: String): Boolean
+
     /** A received note by `Q`, whichever account kept it. */
     suspend fun receivedNote(id: String): ReceivedNote?
 
