@@ -45,11 +45,15 @@ public class ServiceRoot private constructor(private val node: ExtendedPrivateKe
 
 /** Account `S/a'` (LUD-26): wallet notes `S/a'/0/i`, change `S/a'/1/i` and shares `S/a'/2/n'`. */
 public class NoteAccount internal constructor(public val index: Long, private val node: ExtendedPrivateKey) {
+    // `S/a'/0` and `S/a'/1`, derived once: every wallet or change key is one step below them.
+    private val walletNode by lazy { node.derivePrivateKey(WALLET) }
+    private val changeNode by lazy { node.derivePrivateKey(CHANGE) }
+
     /** The secret key of wallet note [i]: every note the wallet mints, rotates or merges into, and a split's `p1`. */
-    public fun walletKey(i: Long): PrivateKey = node.derivePrivateKey(listOf(WALLET, index(i))).privateKey
+    public fun walletKey(i: Long): PrivateKey = walletNode.derivePrivateKey(index(i)).privateKey
 
     /** The secret key of change note [i]: a split's `p2`. */
-    public fun changeKey(i: Long): PrivateKey = node.derivePrivateKey(listOf(CHANGE, index(i))).privateKey
+    public fun changeKey(i: Long): PrivateKey = changeNode.derivePrivateKey(index(i)).privateKey
 
     /** Share [n], one per party a `cx1` is handed to (a Lightning address). */
     public fun share(n: Long): Share {
