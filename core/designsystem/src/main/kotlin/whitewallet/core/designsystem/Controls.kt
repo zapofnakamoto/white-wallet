@@ -119,6 +119,7 @@ fun WalletTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     focusSelected: Boolean = false,
+    maxLength: Int? = null,
 ) {
     LocalBrandDesign.current.components.TextField(
         TextFieldParams(
@@ -142,6 +143,7 @@ fun WalletTextField(
             keyboardActions,
             visualTransformation,
             focusSelected,
+            maxLength,
         ),
         modifier,
     )

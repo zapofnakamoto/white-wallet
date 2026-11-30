@@ -5,6 +5,16 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ## [Unreleased]
 
+### Added
+
+- For brands: `TextFieldParams.maxLength`, the most characters a field takes. The default field cuts what is typed or
+  pasted to the room left, never inside a character as drawn, and keeps the cursor right after it; a brand that draws
+  its own field gets the same with `TextFieldValue.fitTo`.
+
+### Changed
+
+- A text field the app opens for you now starts with the cursor at the end of its text, so typing goes on from there.
+
 ## [0.11.0]
 
 ### Added

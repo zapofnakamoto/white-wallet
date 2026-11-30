@@ -276,6 +276,8 @@ class TextFieldParams(
     val visualTransformation: VisualTransformation = VisualTransformation.None,
     /** The field takes the focus when it appears, its text selected: typing replaces it (a rename). */
     val focusSelected: Boolean = false,
+    /** At most this many characters, cut as [fitTo] says (a brand's own field calls it); null: any length. */
+    val maxLength: Int? = null,
 )
 
 class ListRowParams(
@@ -702,47 +704,29 @@ object DefaultComponents : BrandComponents {
         }
     }
 
+    /**
+     * A Material outlined field. It holds the text with its selection, as the platform's field does from a plain text value, so it can set
+     * where the cursor goes: at the end of the text, where typing goes on when the app opens the field (a tap puts it where tapped); all
+     * selected for [TextFieldParams.focusSelected]; after what went in for [TextFieldParams.maxLength].
+     */
     @Composable
     fun textField(params: TextFieldParams, modifier: Modifier) {
-        if (params.focusSelected) return focusSelectedTextField(params, modifier)
-        OutlinedTextField(
-            value = params.value,
-            onValueChange = params.onValueChange,
-            modifier = modifier,
-            enabled = params.enabled,
-            readOnly = params.readOnly,
-            textStyle = params.textStyle ?: LocalTextStyle.current,
-            label = params.label,
-            placeholder = params.placeholder,
-            leadingIcon = params.leadingIcon,
-            trailingIcon = params.trailingIcon,
-            prefix = params.prefix,
-            suffix = params.suffix,
-            supportingText = params.supportingText,
-            isError = params.isError,
-            visualTransformation = params.visualTransformation,
-            keyboardOptions = params.keyboardOptions,
-            keyboardActions = params.keyboardActions,
-            singleLine = params.singleLine,
-            maxLines = params.maxLines,
-            minLines = params.minLines,
-        )
-    }
-
-    /** [textField] with [TextFieldParams.focusSelected]: it keeps the selection itself, which a plain text value can't carry. */
-    @Composable
-    private fun focusSelectedTextField(params: TextFieldParams, modifier: Modifier) {
-        var field by remember { mutableStateOf(TextFieldValue(params.value, TextRange(0, params.value.length))) }
+        var field by remember {
+            mutableStateOf(
+                TextFieldValue(params.value, TextRange(if (params.focusSelected) 0 else params.value.length, params.value.length))
+            )
+        }
         if (field.text != params.value) field = field.copy(text = params.value)
         val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        if (params.focusSelected) LaunchedEffect(Unit) { focus.requestFocus() }
         OutlinedTextField(
             value = field,
             onValueChange = {
-                field = it
-                if (it.text != params.value) params.onValueChange(it.text)
+                val next = params.maxLength?.let { max -> it.fitTo(max, field) } ?: it
+                field = next
+                if (next.text != params.value) params.onValueChange(next.text)
             },
-            modifier = modifier.focusRequester(focus),
+            modifier = if (params.focusSelected) modifier.focusRequester(focus) else modifier,
             enabled = params.enabled,
             readOnly = params.readOnly,
             textStyle = params.textStyle ?: LocalTextStyle.current,
