@@ -121,4 +121,10 @@ class QueryPlanTest {
         assertContains(history, "USING INDEX index_activity_accountId_createdAtMillis (accountId=?)")
         assertNoSort(history)
     }
+
+    @Test
+    fun `an account's comments are found through the history index, not by passing every row`() {
+        val plan = plan("activity") { store.activityComments("a").first() }
+        assertFalse(Regex("""SCAN \w+$""", RegexOption.MULTILINE).containsMatchIn(plan), plan)
+    }
 }

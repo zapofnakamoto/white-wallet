@@ -252,6 +252,8 @@ fun WalletNoteFace(
     colors: NoteColors? = null,
     certified: Boolean,
     host: String,
+    /** The user's comment on a handed-out note, drawn in its row ([NoteFaceParams.comment]). */
+    comment: String? = null,
 ) {
     val spoken = if (size == NoteFaceSize.Large) spokenAmount(amountMsat) else null
     val pattern = remember(host) { MintPattern.of(host) }
@@ -274,6 +276,7 @@ fun WalletNoteFace(
             colors,
             certified,
             pattern,
+            comment,
         ),
         if (spoken != null) modifier.semantics { contentDescription = spoken } else modifier,
     )

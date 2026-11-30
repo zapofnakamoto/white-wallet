@@ -186,6 +186,14 @@ internal class RoomWalletStore(private val db: WalletDatabase) : WalletStore {
 
     override suspend fun settleActivities(journalId: String, status: ActivityStatus) = dao.settleActivities(journalId, status.name)
 
+    override fun activityComments(accountId: String): Flow<Map<String, String>> =
+        dao.activityComments(accountId).map { rows -> rows.associate { it.activityId to it.text } }
+
+    override suspend fun activityComment(id: String): String? = dao.activityComment(id)
+
+    override suspend fun setActivityComment(id: String, text: String?, atMillis: Long) =
+        if (text.isNullOrBlank()) dao.deleteActivityComment(id) else dao.putActivityComment(id, text, atMillis)
+
     override fun receivedNotes(accountId: String, states: Set<ReceivedState>): Flow<List<ReceivedNote>> =
         dao.receivedNotes(accountId, states.map { it.name }).map { rows -> rows.map { it.toModel() } }
 

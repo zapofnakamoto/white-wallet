@@ -73,6 +73,7 @@ internal val notesState =
                 MintNotes(OTHER, isHome = false, listOf(note("n3", OTHER, 4_000_000)), trusted = true),
             ),
         shared = listOf(note("s1", HOME, 2_100_000, NoteState.Shared, NoteKind.Bearer)),
+        handedOutComments = mapOf("s1" to "For Anna, for her birthday"),
         received = listOf(received("r1", OTHER, 1_000_000, ReceivedState.Waiting)),
         archivedNotes = 1,
         knownHosts = listOf(HOME, OTHER),

@@ -507,6 +507,12 @@ class NoteFaceParams(
     val certified: Boolean,
     /** How its mint's bills are drawn: the default's border, waves and seal. */
     val pattern: MintPattern,
+    /**
+     * The user's own comment on a handed-out note (who it's for), in the user's words; null when there is none or it isn't shown. Only on
+     * [NoteFaceSize.Row] in the list of handed-out notes: draw it inside the row (the default: a line below the mint, at most two lines),
+     * so the row stays one thing to tap and one stop for a screen reader.
+     */
+    val comment: String? = null,
 )
 
 /** Whether a note of this status counts in the balance: else a bill is drawn greyed out. */
@@ -996,7 +1002,7 @@ object DefaultComponents : BrandComponents {
                             params.mint
                                 ?.takeIf { params.place == NoteFacePlace.Shared }
                                 .let { mint ->
-                                    if (params.statusText == null && mint == null) null
+                                    if (params.statusText == null && mint == null && params.comment == null) null
                                     else {
                                         {
                                             Column {
@@ -1016,6 +1022,14 @@ object DefaultComponents : BrandComponents {
                                                     }
                                                 }
                                                 mint?.let { Text(it) }
+                                                params.comment?.let {
+                                                    Text(
+                                                        it,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
                                             }
                                         }
                                     }

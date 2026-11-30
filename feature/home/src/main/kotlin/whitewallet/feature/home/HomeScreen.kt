@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -795,7 +796,7 @@ private fun unknownCheckMessage(check: UnknownCheck): String =
     }
 
 /** The kinds of History entries a user can narrow the list to. */
-private enum class HistoryFilter(val label: Int, val icon: Int) {
+internal enum class HistoryFilter(val label: Int, val icon: Int) {
     Received(R.string.history_filter_received, DesignR.drawable.ic_activity_received),
     Sent(R.string.history_filter_sent, DesignR.drawable.ic_activity_sent),
     Moved(R.string.history_filter_moved, DesignR.drawable.ic_activity_moved),
@@ -857,7 +858,7 @@ private data class HistoryView(
  * Details shows maintenance until the user turns it off).
  */
 @Composable
-private fun HistoryTab(
+internal fun HistoryTab(
     activity: List<Activity>,
     option: HistoryFilterOption,
     selected: Set<HistoryFilter>,
@@ -1011,7 +1012,15 @@ private fun ActivityRow(activity: Activity, onClick: (() -> Unit)?) {
         headlineContent = { Text(title, color = if (maintenance) quiet else Color.Unspecified) },
         overlineContent = by?.let { { Text(it) } },
         supportingContent = {
-            Text(details, color = if (activity.status == ActivityStatus.Failed) MaterialTheme.colorScheme.error else Color.Unspecified)
+            val color = if (activity.status == ActivityStatus.Failed) MaterialTheme.colorScheme.error else Color.Unspecified
+            // The user's own words first (who a handed-out note is for), then what happened.
+            val comment = activity.comment
+            if (comment == null) Text(details, color = color)
+            else
+                Column {
+                    Text(comment, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(details, color = color)
+                }
         },
         leadingContent = { WalletActivityIcon(type, direction, activity.automatic, settled) },
         trailingContent = { Text(amount, style = MaterialTheme.typography.titleMedium, color = amountColor) },

@@ -161,9 +161,13 @@ internal interface WalletDao {
     )
     suspend fun reopenFailedMelts(noteId: String)
 
-    // Newest first; rowid orders rows written in the same millisecond (@Upsert keeps a row's rowid).
-    @Query("SELECT * FROM activity WHERE accountId = :accountId ORDER BY createdAtMillis DESC, rowid DESC")
-    fun activities(accountId: String): Flow<List<ActivityEntity>>
+    // Newest first; rowid orders rows written in the same millisecond (@Upsert keeps a row's rowid). Each row with its comment, in one
+    // read.
+    @Query(
+        "SELECT a.*, c.text AS comment FROM activity a LEFT JOIN activity_comments c ON c.activityId = a.id " +
+            "WHERE a.accountId = :accountId ORDER BY a.createdAtMillis DESC, a.rowid DESC"
+    )
+    fun activities(accountId: String): Flow<List<ActivityWithComment>>
 
     // Two indexed reads, joined: an OR across the two columns would pass every row of the account.
     @Query(
@@ -181,6 +185,20 @@ internal interface WalletDao {
 
     @Query("UPDATE activity SET status = :status WHERE journalId = :journalId AND status = 'Pending'")
     suspend fun settleActivities(journalId: String, status: String)
+
+    @Query("SELECT c.activityId, c.text FROM activity a JOIN activity_comments c ON c.activityId = a.id WHERE a.accountId = :accountId")
+    fun activityComments(accountId: String): Flow<List<ActivityCommentRow>>
+
+    @Query("SELECT text FROM activity_comments WHERE activityId = :id") suspend fun activityComment(id: String): String?
+
+    // Only for a row that exists: the foreign key would refuse one that doesn't.
+    @Query(
+        "INSERT OR REPLACE INTO activity_comments (activityId, text, updatedAtMillis) " +
+            "SELECT :id, :text, :atMillis WHERE EXISTS (SELECT 1 FROM activity WHERE id = :id)"
+    )
+    suspend fun putActivityComment(id: String, text: String, atMillis: Long)
+
+    @Query("DELETE FROM activity_comments WHERE activityId = :id") suspend fun deleteActivityComment(id: String)
 
     @Query("SELECT * FROM received_notes WHERE accountId = :accountId AND state IN (:states) ORDER BY receivedAtMillis DESC")
     fun receivedNotes(accountId: String, states: List<String>): Flow<List<ReceivedNoteEntity>>
@@ -212,11 +230,12 @@ internal interface WalletDao {
             KeyCheckEntity::class,
             AddressEntity::class,
             ActivityEntity::class,
+            ActivityCommentEntity::class,
             ReceivedNoteEntity::class,
             KeyCounterEntity::class,
             ShareScanEntity::class,
         ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 internal abstract class WalletDatabase : RoomDatabase() {
@@ -236,6 +255,7 @@ internal abstract class WalletDatabase : RoomDatabase() {
                 Migration9To10,
                 Migration10To11,
                 Migration11To12,
+                Migration12To13,
             )
     }
 }
@@ -771,5 +791,16 @@ internal object Migration11To12 : Migration(11, 12) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_accountId_state` ON `received_notes` (`accountId`, `state`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_received_notes_state` ON `received_notes` (`state`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_accountId_status` ON `activity` (`accountId`, `status`)")
+    }
+}
+
+/** Everything since v0.11.0 (version 12): the user's own comments on history rows, kept apart from the rows (ActivityCommentEntity). */
+internal object Migration12To13 : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `activity_comments` (`activityId` TEXT NOT NULL, `text` TEXT NOT NULL, " +
+                "`updatedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`activityId`), FOREIGN KEY(`activityId`) REFERENCES `activity`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
     }
 }

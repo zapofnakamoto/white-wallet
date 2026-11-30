@@ -633,6 +633,14 @@ class HomeScreenTest {
     }
 
     @Test
+    fun aHandedOutNotesCommentShowsOnItsHistoryRow() {
+        show(HomeState(), history = listOf(row("n", ActivityKind.SentNote).copy(comment = "for Anna"), row("r", ActivityKind.Received)))
+        compose.onNodeWithText(text(R.string.home_tab_history)).performClick()
+        compose.onNodeWithText("for Anna").assertExists()
+        compose.onNodeWithText(text(R.string.activity_sent_note)).assertExists()
+    }
+
+    @Test
     fun aPaymentFromAWithdrawLinkNamesItsService() {
         show(
             HomeState(),

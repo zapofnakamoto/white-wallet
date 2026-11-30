@@ -190,6 +190,11 @@ private fun CreateNotePendingPreview() =
 private fun CreateNoteOfflinePreview() =
     CreateNoteScreen(createNoteState.copy(offline = true), onBack = {}, onAmountChange = {}, onCreate = {})
 
+/** A note with the user's comment on it (who it's for). */
+@WalletPreviews
+@Composable
+private fun SharedNoteCommentedPreview() = SharedNoteOf(sharedNoteState.copy(comment = "For Anna, for her birthday"))
+
 /** A note someone claimed. */
 @WalletPreviews
 @Composable

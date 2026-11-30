@@ -14,9 +14,12 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -442,8 +445,39 @@ class NotesScreenTest {
     }
 
     @Test
+    fun aHandedOutNotesCommentShowsOnItsRow() {
+        var opened: String? = null
+        val shared = note("s", "home.example", 3_333, NoteState.Shared)
+        val unknown = note("u", "home.example", 1_111, NoteState.Unknown).copy(handedOut = HandedOut.Waiting)
+        compose.setContent {
+            NotesContent(
+                state({
+                    it.copy(
+                        shared = listOf(shared),
+                        handedOutUnknown = listOf(unknown),
+                        handedOutComments = mapOf("s" to "for Anna", "u" to "for Ben"),
+                    )
+                }),
+                NotesActions(openShared = { opened = it }),
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.handed_out_title)).performScrollTo().performClick()
+        // In the row, one stop for a screen reader: the note with its comment and its action.
+        compose.onAllNodes(hasText("for Ben", substring = true)).assertCountEquals(1)
+        compose
+            .onNode(hasText("for Ben", substring = true))
+            .performScrollTo()
+            .assertHasClickAction()
+            .assertTextContains("₿1,111", substring = true)
+        compose.onAllNodes(hasText("for Anna", substring = true)).assertCountEquals(1)
+        compose.onNode(hasText("for Anna", substring = true)).assertTextContains("₿3,333", substring = true).performClick()
+        assertEquals("s", opened)
+    }
+
+    @Test
     fun aBrandDrawsHandedOutNotesLikeTheOthers() {
         val faces = mutableListOf<Triple<NoteFaceSize, NoteStatus, NoteFacePlace>>()
+        val comments = mutableListOf<String>()
         val design =
             object : BrandDesign {
                 override val components =
@@ -451,6 +485,7 @@ class NotesScreenTest {
                         @Composable
                         override fun NoteFace(params: NoteFaceParams, modifier: Modifier) {
                             faces += Triple(params.size, params.status, params.place)
+                            params.comment?.let { comments += it }
                             Text("zap ${params.amount} ${params.mint}", modifier)
                         }
                     }
@@ -459,11 +494,16 @@ class NotesScreenTest {
         val shared = note("s", "home.example", 3_333, NoteState.Shared)
         compose.setContent {
             CompositionLocalProvider(LocalBrandDesign provides design) {
-                NotesContent(state({ it.copy(shared = listOf(shared)) }), NotesActions(openShared = { opened = it }))
+                NotesContent(
+                    state({ it.copy(shared = listOf(shared), handedOutComments = mapOf("s" to "for Anna")) }),
+                    NotesActions(openShared = { opened = it }),
+                )
             }
         }
         compose.onNodeWithText(text(DesignR.string.handed_out_title)).performScrollTo().performClick()
         compose.onNodeWithText("zap ₿3,333 home.example").performScrollTo()
+        // The comment is the brand's to draw, in its row.
+        assertEquals(listOf("for Anna"), comments.distinct())
         assertTrue(Triple(NoteFaceSize.Row, NoteStatus.Waiting, NoteFacePlace.Shared) in faces)
         // The tap stays the app's.
         compose.onNodeWithText("zap ₿3,333 home.example").performClick()

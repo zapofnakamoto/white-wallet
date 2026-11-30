@@ -20,6 +20,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
+import whitewallet.core.model.Activity
+import whitewallet.core.model.ActivityKind
+import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.HandedOut
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
@@ -209,5 +212,16 @@ class NotesViewModelTest {
         // And the page lists that mint while it does, so it is never open with nothing on it.
         assertEquals(listOf(other), silent.copy(offline = true).silentWhileOffline)
         assertFalse(silent.copy(notAnsweringHosts = emptySet()).keepsAttentionOpen)
+    }
+
+    @Test
+    fun `a handed-out note's comment comes with the notes`() = runTest {
+        val screen = screen()
+        store.upsertNotes(listOf(note("s1", home, 4_000, NoteState.Shared)))
+        store.putActivity(
+            Activity("note:s1", "a", ActivityKind.SentNote, 4_000, null, home, null, true, null, false, ActivityStatus.Pending, null, 1)
+        )
+        store.setActivityComment("note:s1", "for Anna", 1)
+        assertEquals(mapOf("s1" to "for Anna"), screen.await { it.handedOutComments.isNotEmpty() }.handedOutComments)
     }
 }

@@ -147,7 +147,7 @@ interface WalletStore {
 
     suspend fun putJournal(entry: JournalEntry)
 
-    /** The account's history, newest first. */
+    /** The account's history, newest first, each row with the user's comment on it ([Activity.comment]). */
     fun activities(accountId: String): Flow<List<Activity>>
 
     /**
@@ -167,6 +167,18 @@ interface WalletStore {
 
     /** Settles every pending row waiting for [journalId]. */
     suspend fun settleActivities(journalId: String, status: ActivityStatus)
+
+    /**
+     * The user's own comments on the account's history rows, by row id ([Activity.comment]). Kept apart from the rows: writing a row again
+     * ([putActivity], [settleActivities]) never changes its comment, and a comment goes with its row.
+     */
+    fun activityComments(accountId: String): Flow<Map<String, String>>
+
+    /** The user's comment on history row [id], if any. */
+    suspend fun activityComment(id: String): String?
+
+    /** Sets the comment on history row [id] as given; null or blank removes it. Nothing is kept for a row that doesn't exist. */
+    suspend fun setActivityComment(id: String, text: String?, atMillis: Long)
 
     /** Journal entries of every account with one of [statuses]. */
     suspend fun journal(statuses: Set<JournalStatus>): List<JournalEntry>

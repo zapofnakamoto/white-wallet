@@ -383,8 +383,8 @@ private fun OutsideBalance(
         )
         if (sharedOpen) {
             if (state.shared.isNotEmpty()) Hint(stringResource(R.string.notes_shared_hint))
-            state.shared.forEach { note -> SharedRow(note, actions.openShared) }
-            state.handedOutUnknown.forEach { note -> HandedOutUnknownRow(note, actions.tap) }
+            state.shared.forEach { note -> SharedRow(note, state.handedOutComments[note.id], actions.openShared) }
+            state.handedOutUnknown.forEach { note -> HandedOutUnknownRow(note, state.handedOutComments[note.id], actions.tap) }
         }
     }
     if (state.archivedCount > 0) ArchivedRow(state, actions.openArchive)
@@ -434,7 +434,7 @@ private fun Hint(text: String) {
 
 /** A handed-out note, drawn by the brand like the others (a greyed-out bill: it isn't in the balance); it waits for its recipient. */
 @Composable
-private fun SharedRow(note: Note, onOpen: (String) -> Unit) {
+private fun SharedRow(note: Note, comment: String?, onOpen: (String) -> Unit) {
     WalletNoteFace(
         size = NoteFaceSize.Row,
         note.amountMsat,
@@ -445,6 +445,7 @@ private fun SharedRow(note: Note, onOpen: (String) -> Unit) {
         mint = note.host,
         host = note.host,
         place = NoteFacePlace.Shared,
+        comment = comment,
     )
 }
 
@@ -453,7 +454,7 @@ private fun SharedRow(note: Note, onOpen: (String) -> Unit) {
  * not its QR code.
  */
 @Composable
-private fun HandedOutUnknownRow(note: Note, onOpen: (Note) -> Unit) {
+private fun HandedOutUnknownRow(note: Note, comment: String?, onOpen: (Note) -> Unit) {
     WalletNoteFace(
         size = NoteFaceSize.Row,
         note.amountMsat,
@@ -466,6 +467,7 @@ private fun HandedOutUnknownRow(note: Note, onOpen: (Note) -> Unit) {
         mint = note.host,
         host = note.host,
         place = NoteFacePlace.Shared,
+        comment = comment,
     )
 }
 

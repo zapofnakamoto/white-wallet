@@ -7,13 +7,21 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ### Added
 
-- For brands: `TextFieldParams.maxLength`, the most characters a field takes. The default field cuts what is typed or
-  pasted to the room left, never inside a character as drawn, and keeps the cursor right after it; a brand that draws
-  its own field gets the same with `TextFieldValue.fitTo`.
+- A comment on a handed-out note, such as who it's for: type it on the note's page, right under the note, when you hand it
+  out or any time later. It saves by itself and shows on the note's History entry and in the notes view's handed-out
+  list, and it stays after the note is claimed, by its recipient or by you. Only you see it: it is never part of the
+  link, and the recovery phrase doesn't bring it back.
+- For brands: `NoteFaceParams.comment`, the user's comment on a handed-out note, for a `NoteFace` row in the list of
+  handed-out notes; the default draws it as a line below the mint. A brand that draws its own rows shows no comment
+  there until it draws this field. A new optional icon, `drawable/ic_edit.xml` (the pencil beside the comment).
+- For brands: `TextFieldParams.maxLength`, the most characters a field takes (the comment's). The default field cuts
+  what is typed or pasted to the room left and keeps the cursor right after it; a brand that draws its own field gets
+  the same with `TextFieldValue.fitTo`.
 
 ### Changed
 
-- A text field the app opens for you now starts with the cursor at the end of its text, so typing goes on from there.
+- A text field the app opens for you, such as the comment's, now starts with the cursor at the end of its text, so
+  typing goes on from there.
 
 ## [0.11.0]
 

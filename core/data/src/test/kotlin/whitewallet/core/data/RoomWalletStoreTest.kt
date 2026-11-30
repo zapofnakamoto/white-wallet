@@ -324,6 +324,54 @@ class RoomWalletStoreTest {
             assertEquals(emptyList(), store.activities("other", ActivityStatus.Done), "only the account's own rows")
         }
 
+    private fun sentNote(id: String, accountId: String = "acc", status: ActivityStatus = ActivityStatus.Pending) =
+        Activity(id, accountId, ActivityKind.SentNote, 1_000, null, "mint.example", null, true, null, false, status, null, 1)
+
+    @Test
+    fun `a comment is kept when its history row is written again`() =
+        runBlocking<Unit> {
+            account("acc")
+            store.putActivity(sentNote("note:q"))
+            store.setActivityComment("note:q", "for Anna", 5)
+            store.putActivity(sentNote("note:q", status = ActivityStatus.Cancelled))
+            store.settleActivities("j1", ActivityStatus.Done)
+            assertEquals("for Anna", store.activityComment("note:q"))
+            assertEquals(mapOf("note:q" to "for Anna"), store.activityComments("acc").first())
+            // History comes with each row's comment, in the same read.
+            assertEquals(listOf("for Anna"), store.activities("acc").first().map { it.comment })
+        }
+
+    @Test
+    fun `a blank comment removes it, and a comment on a row that doesn't exist isn't kept`() =
+        runBlocking<Unit> {
+            account("acc")
+            store.putActivity(sentNote("note:q"))
+            store.setActivityComment("note:q", "for Anna", 5)
+            store.setActivityComment("note:q", "  ", 6)
+            assertNull(store.activityComment("note:q"))
+            store.setActivityComment("note:q", "for Ben", 7)
+            store.setActivityComment("note:q", null, 8)
+            assertNull(store.activityComment("note:q"))
+            store.setActivityComment("note:none", "for Carl", 9)
+            assertNull(store.activityComment("note:none"))
+        }
+
+    @Test
+    fun `comments are read by account, and go with their account`() =
+        runBlocking<Unit> {
+            account("acc")
+            account("other", walletId = "acc", index = 1)
+            store.putActivity(sentNote("note:q"))
+            store.putActivity(sentNote("note:r", accountId = "other"))
+            store.setActivityComment("note:q", "for Anna", 5)
+            store.setActivityComment("note:r", "for Ben", 5)
+            assertEquals(mapOf("note:q" to "for Anna"), store.activityComments("acc").first())
+            store.deleteAccount("acc")
+            assertEquals(emptyMap(), store.activityComments("acc").first())
+            assertNull(store.activityComment("note:q"))
+            assertEquals("for Ben", store.activityComment("note:r"))
+        }
+
     @Test
     fun `the account list says which wallet each account is in, and at which index`() =
         runBlocking<Unit> {

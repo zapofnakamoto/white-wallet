@@ -94,6 +94,13 @@
     <string name="note_copy">Copy</string>
     <string name="note_reclaim">Claim it yourself</string>
     <string name="note_reclaim_offline">You\'re offline. You can claim it yourself once you\'re connected.</string>
+    <string name="note_comment_label">Comment</string>
+    <string name="note_comment_hint">Only you see this. It isn\'t part of the link.</string>
+    <string name="note_comment_placeholder">Who is it for?</string>
+    <string name="note_comment_add">Add a comment</string>
+    <string name="note_comment_edit">Edit comment</string>
+    <!-- Characters used of the most a comment can have, e.g. 47/60. -->
+    <string name="note_comment_count">%1$d/%2$d</string>
     <string name="note_reclaim_body">Its QR code and link stop working. If someone already claimed it, nothing changes.</string>
     <string name="note_spent">Spent, usually by the recipient. It could also have been another device with your recovery phrase.</string>
     <string name="note_reclaimed">You claimed it yourself. You can spend it again.</string>

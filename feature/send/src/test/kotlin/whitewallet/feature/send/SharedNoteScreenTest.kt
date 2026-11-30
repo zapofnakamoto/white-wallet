@@ -10,16 +10,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -45,6 +52,7 @@ import whitewallet.brand.ui.NoteFacePlace
 import whitewallet.brand.ui.NoteStatus
 import whitewallet.brand.ui.QrCodeCoverParams
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.ACTIVITY_COMMENT_MAX
 import whitewallet.core.wallet.PayProblem
 import whitewallet.core.wallet.ReclaimResult
 import whitewallet.core.wallet.SharedNote
@@ -75,6 +83,105 @@ class SharedNoteScreenTest {
             onDismissReclaim = {},
             onReclaim = {},
         )
+    }
+
+    /** The page of [shown] with its comment held as the view model would: what is typed shows; [saved] counts saves asked for. */
+    private class Commented(note: SharedNote, comment: String = "") {
+        var shown by mutableStateOf(note)
+        var comment by mutableStateOf(comment)
+        var saved = 0
+    }
+
+    private fun showCommented(page: Commented) = compose.setContent {
+        SharedNoteScreen(
+            SharedNoteUiState(note = page.shown, loading = false, comment = page.comment),
+            onBack = {},
+            onShare = {},
+            onCopy = {},
+            onAskReclaim = {},
+            onDismissReclaim = {},
+            onReclaim = {},
+            onCommentChange = { page.comment = it },
+            onCommentDone = { page.saved++ },
+        )
+    }
+
+    @Test
+    fun withoutACommentThePageOffersToAddOneAndShowsNoField() {
+        showCommented(Commented(note(SharedNoteState.Waiting)))
+        compose.onNodeWithText(text(R.string.note_comment_add)).performScrollTo().assertHasClickAction()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.note_comment_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun addingACommentOpensTheFieldAskingWhoItIsForThenDoneSavesAndClosesIt() {
+        val page = Commented(note(SharedNoteState.Waiting))
+        showCommented(page)
+        compose.onNodeWithText(text(R.string.note_comment_add)).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).assertIsFocused()
+        compose.onNodeWithText(text(R.string.note_comment_placeholder), useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(text(R.string.note_comment_hint)).assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("for Anna")
+        assertEquals("for Anna", page.comment)
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertTrue(page.saved >= 1)
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("for Anna").assertExists()
+        compose.onNodeWithText(text(R.string.note_comment_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theCommentFieldTakesNoMoreThanTheLimit() {
+        val max = ACTIVITY_COMMENT_MAX
+        val page = Commented(note(SharedNoteState.Waiting), "a".repeat(max - 2))
+        showCommented(page)
+        compose.onNode(hasText("a".repeat(max - 2)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("bcd")
+        assertEquals("a".repeat(max - 2) + "bc", page.comment)
+    }
+
+    @Test
+    fun theCounterShowsOnlyNearTheLimit() {
+        val max = ACTIVITY_COMMENT_MAX
+        val page = Commented(note(SharedNoteState.Waiting), "a".repeat(max - 21))
+        showCommented(page)
+        compose.onNode(hasText("a".repeat(max - 21)) and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("/$max", substring = true).assertDoesNotExist()
+        page.comment = "a".repeat(max - 20)
+        compose.onNodeWithText(text(R.string.note_comment_count, max - 20, max)).assertExists()
+        compose.onNodeWithText(text(R.string.note_comment_hint)).assertExists()
+    }
+
+    @Test
+    fun aCommentIsShownAndOpensForEditingInEveryState() {
+        val page = Commented(note(SharedNoteState.Waiting), "for Anna")
+        showCommented(page)
+        for (state in SharedNoteState.entries) {
+            page.shown = note(state)
+            compose.onNode(hasSetTextAction()).assertDoesNotExist()
+            compose.onNodeWithText(text(R.string.note_comment_add)).assertDoesNotExist()
+            compose.onNode(hasText("for Anna") and hasClickAction()).performScrollTo().performClick()
+            compose.onNode(hasSetTextAction()).assertIsFocused().assert(hasText("for Anna"))
+            compose.onNode(hasSetTextAction()).performImeAction()
+        }
+    }
+
+    @Test
+    fun aNoteNotReadYetShowsNothingOfItsComment() {
+        compose.setContent {
+            SharedNoteScreen(
+                SharedNoteUiState(note = null, loading = true),
+                onBack = {},
+                onShare = {},
+                onCopy = {},
+                onAskReclaim = {},
+                onDismissReclaim = {},
+                onReclaim = {},
+            )
+        }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.note_comment_add)).assertDoesNotExist()
     }
 
     @Test

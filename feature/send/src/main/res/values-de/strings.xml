@@ -83,6 +83,13 @@
     <string name="note_copy">Kopieren</string>
     <string name="note_reclaim">Selbst einlösen</string>
     <string name="note_reclaim_offline">Du bist offline. Selbst einlösen geht, sobald du verbunden bist.</string>
+    <string name="note_comment_label">Kommentar</string>
+    <string name="note_comment_hint">Nur du siehst ihn. Er ist nicht Teil des Links.</string>
+    <string name="note_comment_placeholder">Für wen?</string>
+    <string name="note_comment_add">Kommentar hinzufügen</string>
+    <string name="note_comment_edit">Kommentar bearbeiten</string>
+    <!-- Characters used of the most a comment can have, e.g. 47/60. -->
+    <string name="note_comment_count">%1$d/%2$d</string>
     <string name="note_reclaim_body">Sein QR-Code und Link funktionieren dann nicht mehr. Hat ihn schon jemand eingelöst, ändert sich nichts.</string>
     <string name="note_spent">Ausgegeben, meist vom Empfänger. Es kann auch ein anderes Gerät mit deiner Wiederherstellungsphrase gewesen sein.</string>
     <string name="note_reclaimed">Du hast ihn selbst eingelöst. Du kannst ihn wieder ausgeben.</string>

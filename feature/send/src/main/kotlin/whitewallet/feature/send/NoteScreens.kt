@@ -1,15 +1,22 @@
 package whitewallet.feature.send
 
 import android.content.Intent
+import android.database.SQLException
 import android.graphics.Bitmap
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -20,9 +27,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -35,12 +50,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import whitewallet.brand.ProblemKind
 import whitewallet.brand.WalletStatus
 import whitewallet.brand.ui.Anchor
@@ -76,6 +96,8 @@ import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.printBitmap
 import whitewallet.core.designsystem.recentTime
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.model.ACTIVITY_COMMENT_MAX
+import whitewallet.core.model.isCommentSpace
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.CreateNoteResult
 import whitewallet.core.wallet.NoteAction
@@ -323,6 +345,8 @@ data class SharedNoteUiState(
     val canPrint: Boolean = false,
     /** The phone is offline: the note can't be taken back now. */
     val offline: Boolean = false,
+    /** The user's comment as in the field: read once with the note, then what the user types (saved as they pause, see the view model). */
+    val comment: String = "",
 )
 
 @HiltViewModel
@@ -336,6 +360,13 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
     private val _state = MutableStateFlow(SharedNoteUiState(canPrint = NoteAction.Print in defaults.noteActions))
     val state: StateFlow<SharedNoteUiState> = _state
 
+    /** The comment last saved (or read), so the same text isn't saved twice. */
+    private var savedComment: String? = null
+    private var commentSave: Job? = null
+
+    /** Saves come one after another, in the order typed; one started as the page closes still finishes. */
+    private val saving = Mutex()
+
     init {
         viewModelScope.launch {
             // Back online, a failure to connect from while offline is no news.
@@ -348,12 +379,51 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
         }
         viewModelScope.launch {
             val note = wallet.sharedNote(id)
-            _state.update { it.copy(note = note, loading = false) }
+            savedComment = note?.comment.orEmpty()
+            // The comment only from this first read: a note read again later never replaces what the user is typing.
+            _state.update { it.copy(note = note, loading = false, comment = note?.comment.orEmpty()) }
             // While the screen is open, notice when the recipient claims it.
             while (_state.value.note?.state == SharedNoteState.Waiting) {
                 delay(pollMillis)
                 if (_state.value.reclaiming) continue
                 wallet.checkSharedNote(id)?.let { note -> _state.update { it.copy(note = note) } }
+            }
+        }
+    }
+
+    /** The field changed (at most [ACTIVITY_COMMENT_MAX] characters, the field's own cut): shown at once, saved once the user pauses. */
+    fun onCommentChange(text: String) {
+        // One line: a line break typed or pasted shows as the space it will be kept as, at once and in its place (the cursor stays).
+        val line = text.map { if (it.isCommentSpace()) ' ' else it }.joinToString("")
+        _state.update { it.copy(comment = line) }
+        commentSave?.cancel()
+        commentSave = viewModelScope.launch {
+            delay(COMMENT_SAVE_DELAY_MILLIS)
+            save()
+        }
+    }
+
+    /** Saves the comment now, if it changed: on Done, and when the screen stops (left, or the app put away). */
+    fun saveComment() {
+        commentSave?.cancel()
+        save()
+    }
+
+    private fun save() {
+        val text = _state.value.comment
+        if (_state.value.note == null || text == savedComment) return
+        savedComment = text
+        // Undispatched, so saves queue at the lock in the order made; not cancellable, so the page closing doesn't drop one.
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                saving.withLock {
+                    try {
+                        wallet.setSharedNoteComment(id, text)
+                    } catch (e: SQLException) {
+                        // The phone refused the write (its storage full): the next save (a pause, Done, the screen stopping) tries again.
+                        if (savedComment == text) savedComment = null
+                    }
+                }
             }
         }
     }
@@ -370,6 +440,11 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
             val note = wallet.sharedNote(id)
             _state.update { it.copy(reclaiming = false, note = note ?: it.note, takenBack = result) }
         }
+    }
+
+    private companion object {
+        /** How long the user pauses typing before the comment is saved. */
+        const val COMMENT_SAVE_DELAY_MILLIS = 500L
     }
 }
 
@@ -393,6 +468,8 @@ fun SharedNoteRoute(onBack: () -> Unit, viewModel: SharedNoteViewModel = hiltVie
             onAskReclaim = viewModel::askReclaim,
             onDismissReclaim = viewModel::dismissReclaim,
             onReclaim = viewModel::reclaim,
+            onCommentChange = viewModel::onCommentChange,
+            onCommentDone = viewModel::saveComment,
         )
     }
 }
@@ -409,11 +486,18 @@ fun SharedNoteScreen(
     onDismissReclaim: () -> Unit,
     onReclaim: () -> Unit,
     onPrint: (Bitmap) -> Unit = {},
+    /** The comment field changed. */
+    onCommentChange: (String) -> Unit = {},
+    /** Save the comment now: Done on the keyboard, or the screen stops. */
+    onCommentDone: () -> Unit = {},
 ) {
     var printing by remember { mutableStateOf(false) }
     // The QR code is money: covered until the user taps, and covered again whenever the app leaves the screen.
     var qrShown by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { qrShown = false }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        qrShown = false
+        onCommentDone()
+    }
     // Some wallets read only bech32 LNURL1: the user picks the form when theirs doesn't scan; Share, Copy and Print follow it.
     var format by rememberSaveable { mutableStateOf(NoteLinkFormat.Lnurlw) }
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.note_title), onBack) }) { padding ->
@@ -422,7 +506,7 @@ fun SharedNoteScreen(
             TakeBackEnded(it, state.offline, onBack, onReclaim, Modifier.padding(padding))
             return@Scaffold
         }
-        ScreenColumn(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+        ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
             val note = state.note
             if (note == null) {
                 // Read from the phone (a moment): nothing meanwhile, not a spinner that is gone at once.
@@ -463,6 +547,8 @@ fun SharedNoteScreen(
                     }
                 }
             }
+            // Who it's for, right where the note is handed out: written in place, saved by itself.
+            CommentArea(state.comment, onCommentChange, onCommentDone)
             when (note.state) {
                 SharedNoteState.Waiting ->
                     if (link != null) {
@@ -557,6 +643,82 @@ fun SharedNoteScreen(
             },
         )
     }
+}
+
+/** The comment's counter shows for its last this many characters. */
+private const val COMMENT_COUNTER_FROM_END = 20
+
+/**
+ * The user's own comment on the note (who it's for), only on this phone. Closed, it is one quiet line: "Add a comment", or the comment with
+ * a pencil; a tap opens the field, focused. Done, or a tap elsewhere, saves it and closes the field.
+ */
+@Composable
+private fun CommentArea(comment: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (!editing) {
+        val open = { editing = true }
+        if (comment.isEmpty()) {
+            WalletButton(kind = ButtonKind.Text, onClick = open) {
+                Icon(painterResource(DesignR.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.note_comment_add))
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(onClickLabel = stringResource(R.string.note_comment_edit), onClick = open)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(comment, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Icon(
+                    painterResource(DesignR.drawable.ic_edit),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        return
+    }
+    val focusManager = LocalFocusManager.current
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    WalletTextField(
+        value = comment,
+        onValueChange = onChange,
+        label = { Text(stringResource(R.string.note_comment_label)) },
+        placeholder = { Text(stringResource(R.string.note_comment_placeholder)) },
+        supportingText = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.note_comment_hint), modifier = Modifier.weight(1f))
+                // How much is left, only near the limit: below it, nothing to count.
+                if (comment.length >= ACTIVITY_COMMENT_MAX - COMMENT_COUNTER_FROM_END)
+                    Text(stringResource(R.string.note_comment_count, comment.length, ACTIVITY_COMMENT_MAX))
+            }
+        },
+        singleLine = true,
+        maxLength = ACTIVITY_COMMENT_MAX,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions =
+            KeyboardActions(
+                onDone = {
+                    onDone()
+                    focusManager.clearFocus()
+                }
+            ),
+        modifier =
+            Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged {
+                // Leaving the field (Done, or a tap elsewhere) saves the comment and closes the field.
+                if (focused && !it.isFocused) {
+                    onDone()
+                    editing = false
+                }
+                focused = it.isFocused
+            },
+    )
 }
 
 /** Waiting for its recipient, spent like a payment that went out, or back in the wallet once taken back. */

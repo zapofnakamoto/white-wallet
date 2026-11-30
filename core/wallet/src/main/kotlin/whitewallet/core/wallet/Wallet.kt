@@ -387,10 +387,14 @@ class Wallet(
     val autoRotate: Flow<Boolean> = ofActive(false, policies::autoRotate)
 
     /** The active account's history, newest first (see [Activity]). */
-    val activity: Flow<List<Activity>> = ofActive(emptyList(), store::activities)
+    val activity: Flow<List<Activity>> = ofActive(emptyList(), ::activityOf)
+
+    /** The user's comments on the active account's sent notes, by note id ([SharedNote.comment]): for lists of handed-out notes. */
+    val sharedNoteComments: Flow<Map<String, String>> =
+        ofActive(emptyMap()) { id -> store.activityComments(id).map(::sentNoteComments).distinctUntilChanged() }
 
     /** Account [accountId]'s history, newest first: for a screen that has to know whose history it shows. */
-    fun activityOf(accountId: String): Flow<List<Activity>> = store.activities(accountId)
+    fun activityOf(accountId: String): Flow<List<Activity>> = store.activities(accountId).distinctUntilChanged()
 
     /** The accounts of the active wallet (one recovery phrase), the active one included. */
     val activeWalletAccounts: Flow<List<AccountSummary>> =
@@ -917,6 +921,14 @@ class Wallet(
 
     /** A sent note of the active account, with its link while nobody has claimed it. */
     suspend fun sharedNote(id: String): SharedNote? = sender.sharedNote(id)
+
+    /**
+     * Sets the user's own comment on the active account's sent note [id] (who it's for): one line, at most
+     * [whitewallet.core.model.ACTIVITY_COMMENT_MAX] characters, blank removes it. Kept on the phone only, never in the link, and not
+     * restored from the recovery phrase. Not [locked]: it touches no money, so typing never waits for a refresh. False if there is no such
+     * note in the active account.
+     */
+    suspend fun setSharedNoteComment(id: String, text: String): Boolean = sender.setComment(id, text)
 
     /** Takes back a sent note nobody has claimed yet. */
     suspend fun reclaimNote(id: String): ReclaimResult = locked {

@@ -675,6 +675,32 @@ class MigrationTest {
         }
 
     @Test
+    fun `a wallet of version 12 keeps its history and can comment on a row`() =
+        runBlocking<Unit> {
+            oldDatabase("v12.db", 12) {
+                execSQL("INSERT INTO wallets VALUES ('w1', NULL, 1, NULL, NULL)")
+                execSQL("INSERT INTO accounts VALUES ('a0', 'Main', 1, 'w1', 0, 'one.example')")
+                execSQL(
+                    "INSERT INTO activity VALUES ('note:q', 'a0', 'SentNote', 1000, NULL, 'one.example', NULL, NULL, NULL, 0, 'Pending', NULL, 5)"
+                )
+            }
+            val db =
+                Room.databaseBuilder(context, WalletDatabase::class.java, "v12.db")
+                    .addMigrations(*WalletDatabase.MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+            try {
+                val store = RoomWalletStore(db)
+                assertEquals(listOf("note:q"), store.activities("a0").first().map { it.id })
+                assertNull(store.activityComment("note:q"))
+                store.setActivityComment("note:q", "for Anna", 6)
+                assertEquals(mapOf("note:q" to "for Anna"), store.activityComments("a0").first())
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
     fun `collecting, its fee cap and its waits stay each account's`() =
         runBlocking<Unit> {
             val file = File(context.filesDir, "collect.preferences_pb").apply { delete() }

@@ -1,6 +1,7 @@
 package whitewallet.core.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -399,6 +400,23 @@ internal data class JournalEntity(
         }
     }
 }
+
+/**
+ * The user's own comment on a history row ([Activity.comment]): kept apart, so writing the row again never changes it; goes with its row.
+ */
+@Entity(
+    tableName = "activity_comments",
+    foreignKeys = [ForeignKey(ActivityEntity::class, ["id"], ["activityId"], onDelete = CASCADE)],
+)
+internal data class ActivityCommentEntity(@PrimaryKey val activityId: String, val text: String, val updatedAtMillis: Long)
+
+/** A history row with the user's comment on it, as History is read. */
+internal data class ActivityWithComment(@Embedded val activity: ActivityEntity, val comment: String?) {
+    fun toModel() = activity.toModel().copy(comment = comment)
+}
+
+/** A comment and its history row's id, as an account's comments are read. */
+internal data class ActivityCommentRow(val activityId: String, val text: String)
 
 /** One row of an account's history (see [Activity]). */
 @Entity(

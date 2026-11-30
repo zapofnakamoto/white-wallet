@@ -80,6 +80,8 @@ data class NotesState(
      * balance, so not a warning; their details still offer checking again and the archive.
      */
     val handedOutUnknown: List<Note> = emptyList(),
+    /** The user's comments on handed-out notes ([shared], [handedOutUnknown]), by note id. */
+    val handedOutComments: Map<String, String> = emptyMap(),
     /** Notes received as links, not claimed yet or no longer claimable: not in the balance. */
     val received: List<ReceivedNote> = emptyList(),
     /** How many received notes are archived: no longer tried, only listed in the archive. */
@@ -337,10 +339,10 @@ constructor(
 
     /** In developer mode, the local regtest mints are offered as move targets too. */
     private val devHosts = preferences.developerMode.map { on -> on to if (on) defaults.localDevMints else emptyList() }
-    private val hosts = combine(wallet.homeHost, wallet.trustedHosts, ::Pair)
+    private val hosts = combine(wallet.homeHost, wallet.trustedHosts, wallet.sharedNoteComments, ::Triple)
     private val context =
         combine(hosts, wallet.lastPolicyRun, wallet.noteStrategy, devHosts, preferences.notesSort) {
-            (home, trusted),
+            (home, trusted, comments),
             run,
             strategy,
             dev,
@@ -348,6 +350,7 @@ constructor(
             Context(
                 home,
                 trusted,
+                comments,
                 notCollected = run?.notCollected.orEmpty(),
                 strategy,
                 developer = dev.first,
@@ -359,6 +362,7 @@ constructor(
     private data class Context(
         val home: String?,
         val trusted: Set<String>,
+        val handedOutComments: Map<String, String>,
         val notCollected: List<NotCollected>,
         val strategy: NoteStrategy,
         val developer: Boolean,
@@ -395,6 +399,7 @@ constructor(
                         mints = mints,
                         shared = sharedNotes(notes, c.sort),
                         handedOutUnknown = handedOutUnknown,
+                        handedOutComments = c.handedOutComments,
                         received = ReceivedNote.shown(received),
                         offline = offline,
                         notAnsweringHosts = notAnswering,

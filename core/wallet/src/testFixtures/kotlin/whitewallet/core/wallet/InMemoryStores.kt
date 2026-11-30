@@ -106,6 +106,7 @@ class InMemoryWalletStore : WalletStore {
         journal.values.removeAll { it.accountId == id }
         checks.value = checks.value.filterKeys { it.accountId != id }
         activityMap.value = activityMap.value.filterValues { it.second.accountId != id }
+        commentMap.value = commentMap.value.filterKeys { it in activityMap.value }
         receivedMap.value = receivedMap.value.filterValues { it.accountId != id }
         accountMap.value = accountMap.value - id
         if (walletId != null && accountMap.value.values.none { it.walletId == walletId }) {
@@ -280,15 +281,20 @@ class InMemoryWalletStore : WalletStore {
         }
     }
 
-    override fun activities(accountId: String): Flow<List<Activity>> = activityMap.map { rows ->
+    private fun rows(accountId: String): Flow<List<Activity>> = activityMap.map { rows ->
         rows.values
             .filter { it.second.accountId == accountId }
             .sortedWith(compareByDescending<Pair<Long, Activity>> { it.second.createdAtMillis }.thenByDescending { it.first })
             .map { it.second }
     }
 
+    override fun activities(accountId: String): Flow<List<Activity>> =
+        combine(rows(accountId), commentMap) { rows, comments ->
+            rows.map { row -> comments[row.id]?.let { row.copy(comment = it) } ?: row }
+        }
+
     override fun recentAndOpenActivities(accountId: String, sinceMillis: Long): Flow<List<Activity>> =
-        activities(accountId).map { rows -> rows.filter { it.createdAtMillis >= sinceMillis || it.status in ActivityStatus.OPEN } }
+        rows(accountId).map { rows -> rows.filter { it.createdAtMillis >= sinceMillis || it.status in ActivityStatus.OPEN } }
 
     override suspend fun activities(accountId: String, status: ActivityStatus) =
         activityMap.value.values.map { it.second }.filter { it.accountId == accountId && it.status == status }
@@ -305,6 +311,22 @@ class InMemoryWalletStore : WalletStore {
                 if (row.second.journalId == journalId && row.second.status == ActivityStatus.Pending)
                     row.first to row.second.copy(status = status)
                 else row
+            }
+    }
+
+    private val commentMap = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    override fun activityComments(accountId: String): Flow<Map<String, String>> =
+        combine(commentMap, activityMap) { comments, rows -> comments.filterKeys { rows[it]?.second?.accountId == accountId } }
+
+    override suspend fun activityComment(id: String): String? = commentMap.value[id]
+
+    override suspend fun setActivityComment(id: String, text: String?, atMillis: Long) {
+        commentMap.value =
+            when {
+                text.isNullOrBlank() -> commentMap.value - id
+                id in activityMap.value -> commentMap.value + (id to text)
+                else -> commentMap.value
             }
     }
 

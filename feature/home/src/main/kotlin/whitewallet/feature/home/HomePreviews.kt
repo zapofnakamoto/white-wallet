@@ -50,10 +50,12 @@ private fun activity(id: String, kind: ActivityKind, msat: Long, host: String, c
         createdAtMillis = PREVIEW_MILLIS - minutesBefore * 60_000L,
     )
 
-/** A few payments, newest first. */
+/** A few payments, newest first; a note handed out with a comment longer than its row (cut at two lines). */
 internal val homeHistory =
     listOf(
         activity("p3", ActivityKind.Sent, 2_100_000, HOME, "coffee@shop.example", 5),
+        activity("note:s1", ActivityKind.SentNote, 1_000_000, HOME, null, 30)
+            .copy(comment = "For Anna, for her birthday on Saturday, from all of us at the office, with love and best wishes"),
         activity("p2", ActivityKind.Claimed, 4_000_000, OTHER, null, 90),
         activity("p1", ActivityKind.Received, 21_000_000, HOME, null, 600),
     )
@@ -97,6 +99,12 @@ private fun HomePreview() =
     )
 
 /** A note the wallet looked after by itself: the short message at the bottom, with its Details button. */
+/** The History tab: [homeHistory], with its filters. */
+@WalletPreviews
+@Composable
+private fun HistoryPreview() =
+    HistoryTab(homeHistory, homeState.historyFilter, selected = emptySet(), onSelect = {}, onOpenNote = {}, onReceive = {})
+
 @WalletPreviews
 @Composable
 private fun HomeNoticePreview() =

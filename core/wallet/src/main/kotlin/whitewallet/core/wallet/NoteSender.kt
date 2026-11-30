@@ -2,8 +2,10 @@ package whitewallet.core.wallet
 
 import fr.acinq.bitcoin.ByteVector32
 import java.io.IOException
+import java.text.BreakIterator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import whitewallet.core.model.ACTIVITY_COMMENT_MAX
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
@@ -11,6 +13,8 @@ import whitewallet.core.model.HandedOut
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
+import whitewallet.core.model.canComment
+import whitewallet.core.model.isCommentSpace
 import whitewallet.core.model.isShared
 import whitewallet.lnurlcash.Redaction
 import whitewallet.lnurlcash.RevealsNoteSecret
@@ -55,13 +59,15 @@ data class SharedNote(
     val unknownToMint: Boolean = false,
     val checkedAtMillis: Long? = null,
     val takeBackAsked: Boolean = false,
+    /** The user's own comment on it (who it's for), never part of the link. */
+    val comment: String? = null,
 ) {
     /** Debug text without the link, which is the money. */
     @OptIn(RevealsNoteSecret::class)
     override fun toString(): String =
         "SharedNote(id=$id, host=$host, amountMsat=$amountMsat, certified=$certified, state=$state, createdAtMillis=$createdAtMillis, " +
             "link=${link?.let(Redaction::url)}, confirmed=$confirmed, unknownToMint=$unknownToMint, checkedAtMillis=$checkedAtMillis, " +
-            "takeBackAsked=$takeBackAsked)"
+            "takeBackAsked=$takeBackAsked, comment=$comment)"
 }
 
 sealed interface CreateNoteResult {
@@ -261,7 +267,15 @@ internal class NoteSender(private val wallet: Wallet) {
             unknownToMint = waiting?.state == NoteState.Unknown,
             checkedAtMillis = waiting?.checkedAtMillis,
             takeBackAsked = takeBackAsked,
+            comment = wallet.store.activityComment(activity.id),
         )
+    }
+
+    /** Sets the user's comment on the active account's sent note [id] ([commentText]); false if there is no such note. */
+    suspend fun setComment(id: String, text: String): Boolean {
+        val activity = activity(wallet.activeId(), id)?.takeIf { it.canComment } ?: return false
+        wallet.store.setActivityComment(activity.id, commentText(text), wallet.now())
+        return true
     }
 
     /**
@@ -587,6 +601,32 @@ internal suspend fun Wallet.sentNoteEnds(note: Note, status: ActivityStatus) {
         ?.let { store.putActivity(it.copy(status = status)) }
 }
 
+/** Comments on sent notes' History rows ([WalletStore.activityComments]), by note id: the rest left out. */
+internal fun sentNoteComments(comments: Map<String, String>): Map<String, String> =
+    comments.filterKeys { it.startsWith(SENT_NOTE_PREFIX) }.mapKeys { it.key.removePrefix(SENT_NOTE_PREFIX) }
+
 /** The note behind a [ActivityKind.SentNote] History row (for [Wallet.sharedNote]), or null for any other row. */
 val Activity.sentNoteId: String?
     get() = id.takeIf { kind == ActivityKind.SentNote }?.removePrefix(SENT_NOTE_PREFIX)
+
+/**
+ * A comment as kept: one line (any run of [isCommentSpace] characters one space), trimmed, at most [ACTIVITY_COMMENT_MAX] characters, cut
+ * only between characters as drawn (an emoji with its skin tone, a flag, a letter with its accent); null when nothing is left.
+ */
+internal fun commentText(text: String): String? {
+    val line = buildString {
+        var space = false
+        for (c in text) {
+            if (c.isCommentSpace()) space = true
+            else {
+                if (space && isNotEmpty()) append(' ')
+                space = false
+                append(c)
+            }
+        }
+    }
+    if (line.length <= ACTIVITY_COMMENT_MAX) return line.ifEmpty { null }
+    val characters = BreakIterator.getCharacterInstance().apply { setText(line) }
+    val end = if (characters.isBoundary(ACTIVITY_COMMENT_MAX)) ACTIVITY_COMMENT_MAX else characters.preceding(ACTIVITY_COMMENT_MAX)
+    return line.take(end.coerceAtLeast(0)).trimEnd().ifEmpty { null }
+}

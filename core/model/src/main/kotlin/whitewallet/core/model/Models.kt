@@ -527,7 +527,22 @@ data class Activity(
     /** The journal entry whose outcome settles a [ActivityStatus.Pending] row. */
     val journalId: String?,
     val createdAtMillis: Long,
+    /**
+     * The user's own comment, where the row can have one ([canComment]). Read with the history list (the store's `activities`); kept apart
+     * from the row, so writing the row again never changes it, and the store ignores it there.
+     */
+    val comment: String? = null,
 )
+
+/** Whether the user can comment on this row: for now a note handed out as a link (who it's for). One rule, so more kinds can follow. */
+val Activity.canComment: Boolean
+    get() = kind == ActivityKind.SentNote
+
+/** The longest comment on a history row, in characters ([Activity.comment]). */
+const val ACTIVITY_COMMENT_MAX = 100
+
+/** A character that stands for a space in a comment, which is one line: a line break, tab or other control character, or any space. */
+fun Char.isCommentSpace(): Boolean = isWhitespace() || isISOControl()
 
 /** How amounts are shown. Either way the number is the same whole count of the smallest unit (1 sat). */
 enum class AmountUnit {

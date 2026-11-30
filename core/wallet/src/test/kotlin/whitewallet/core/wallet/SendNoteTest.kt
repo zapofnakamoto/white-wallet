@@ -4,9 +4,11 @@ package whitewallet.core.wallet
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -162,6 +164,68 @@ class SendNoteTest {
         wallet.refresh()
         assertEquals(ActivityStatus.Done, sentRow().status)
         assertEquals(SharedNoteState.Spent, wallet.sharedNote(note.id)?.state)
+    }
+
+    @Test
+    fun `a comment on a handed-out note shows on the note and on its history row`() = withMint {
+        fund(40)
+        val note = assertIs<CreateNoteResult.Created>(wallet.createNote(15_000)).note
+        assertNull(note.comment)
+        assertTrue(wallet.setSharedNoteComment(note.id, "for Anna"))
+        assertEquals("for Anna", wallet.sharedNote(note.id)?.comment)
+        assertEquals("for Anna", wallet.activityOf("a").first().single { it.kind == ActivityKind.SentNote }.comment)
+        assertEquals(listOf(null), wallet.activityOf("a").first().filter { it.kind != ActivityKind.SentNote }.map { it.comment }.distinct())
+    }
+
+    @Test
+    fun `the comment stays when the note is claimed yourself`() = withMint {
+        fund(40)
+        val note = assertIs<CreateNoteResult.Created>(wallet.createNote(15_000)).note
+        wallet.setSharedNoteComment(note.id, "for Anna")
+        assertIs<ReclaimResult.Reclaimed>(wallet.reclaimNote(note.id))
+        assertEquals(SharedNoteState.Reclaimed, wallet.sharedNote(note.id)?.state)
+        assertEquals("for Anna", wallet.sharedNote(note.id)?.comment)
+        assertEquals(ActivityStatus.Cancelled, sentRow().status)
+        assertEquals("for Anna", wallet.activityOf("a").first().single { it.kind == ActivityKind.SentNote }.comment)
+    }
+
+    @Test
+    fun `the comment stays when the recipient claims the note`() = withMint {
+        fund(40)
+        val note = assertIs<CreateNoteResult.Created>(wallet.createNote(15_000)).note
+        wallet.setSharedNoteComment(note.id, "for Anna")
+        val (_, bobWallet) = recipient(bob)
+        assertIs<ClaimResult.Claimed>(bobWallet.claim(assertIs<ClaimPreview.Ready>(bobWallet.previewClaim(note.link!!))))
+        wallet.refresh()
+        assertEquals(ActivityStatus.Done, sentRow().status)
+        assertEquals("for Anna", wallet.sharedNote(note.id)?.comment)
+    }
+
+    @Test
+    fun `a comment is kept as one line of at most 100 characters, and a blank one removes it`() = withMint {
+        fund(40)
+        val note = assertIs<CreateNoteResult.Created>(wallet.createNote(15_000)).note
+        wallet.setSharedNoteComment(note.id, "  for Anna\nand\r\n\tBen  ")
+        assertEquals("for Anna and Ben", wallet.sharedNote(note.id)?.comment)
+        wallet.setSharedNoteComment(note.id, "x".repeat(99) + "\uD83D\uDE00" + "y")
+        assertEquals("x".repeat(99), wallet.sharedNote(note.id)?.comment, "never half an emoji")
+        wallet.setSharedNoteComment(note.id, "z".repeat(150))
+        assertEquals("z".repeat(100), wallet.sharedNote(note.id)?.comment)
+        wallet.setSharedNoteComment(note.id, " \n ")
+        assertNull(wallet.sharedNote(note.id)?.comment)
+    }
+
+    @Test
+    fun `another account's note gets no comment`() = withMint {
+        fund(40)
+        val note = assertIs<CreateNoteResult.Created>(wallet.createNote(15_000)).note
+        wallet.setSharedNoteComment(note.id, "for Anna")
+        store.addAccount("s", "Savings", PrimaryAddress("bob", mint.host))
+        wallet.switchAccount("s")
+        assertFalse(wallet.setSharedNoteComment(note.id, "mine now"))
+        assertFalse(wallet.setSharedNoteComment("nothing", "for Ben"))
+        wallet.switchAccount("a")
+        assertEquals("for Anna", wallet.sharedNote(note.id)?.comment)
     }
 
     @Test

@@ -8,4 +8,7 @@ android {
 
 dependencies {
     implementation(project(":core:scanner"))
+    testImplementation(testFixtures(project(":core:wallet")))
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp)
 }
