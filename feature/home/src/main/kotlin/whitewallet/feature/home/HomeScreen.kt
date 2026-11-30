@@ -566,7 +566,6 @@ private fun workingText(task: WalletTask, state: HomeState): String {
                 when (maintaining.step) {
                     MaintenanceStep.Combining -> R.string.home_working_combining
                     MaintenanceStep.Splitting -> R.string.home_working_splitting
-                    MaintenanceStep.Renewing -> R.string.home_working_renewing
                     MaintenanceStep.MovingHome -> R.string.home_working_moving_home
                 }
         }
@@ -769,7 +768,6 @@ private fun noticeMessage(notice: MaintenanceNotice): String {
                 }
             is MaintenanceNotice.Split -> pluralStringResource(R.plurals.notice_split, notice.notes, notice.notes, notice.into)
             is MaintenanceNotice.Rearranged -> pluralStringResource(R.plurals.notice_rearranged, notice.notes, notice.notes, notice.into)
-            is MaintenanceNotice.Renewed -> pluralStringResource(R.plurals.notice_renewed, notice.notes, notice.notes)
             is MaintenanceNotice.BalanceChanged -> null
         }
     val balance =

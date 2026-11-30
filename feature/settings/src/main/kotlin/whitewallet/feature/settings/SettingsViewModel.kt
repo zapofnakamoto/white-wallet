@@ -39,7 +39,6 @@ data class SettingsState(
     val developerMode: Boolean = false,
     /** The account's note strategy; null until loaded. */
     val noteStrategy: NoteStrategy? = null,
-    val autoRotate: Boolean = false,
     val lastPolicyRun: PolicyRun? = null,
     val appLock: Boolean = false,
     /** The account's home mint. */
@@ -57,30 +56,24 @@ data class SettingsState(
 /**
  * The pages a brand's configuration leaves out: the note list unless it lives in settings (`notes.view`), Amounts when the unit is fixed
  * (`amounts.unit.changeable`), Developer options unless the brand shows them (`developer.options`), and Note settings when there is nothing
- * to choose (one strategy that also renews the address's notes, and no switch for collecting or for being told what the wallet did by
- * itself).
+ * to choose (one strategy, and no switch for collecting or for being told what the wallet did by itself).
  */
 internal fun hiddenPages(
     defaults: AppDefaults,
     wallet: Wallet,
-    strategy: NoteStrategy?,
     developer: Boolean,
     unlocked: Boolean,
 ): Set<SettingsTarget> = buildSet {
     if (!defaults.developerOptionsVisible(developer, unlocked)) add(SettingsTarget.Developer)
     if (defaults.notesView != NotesView.Settings) add(SettingsTarget.NoteList)
     if (!defaults.allowUnitChange) add(SettingsTarget.Display)
-    val nothingToChoose =
-        wallet.noteStrategies.size <= 1 &&
-            strategy?.rotatesAddressNotes == true &&
-            !wallet.collectDefaults.offered &&
-            !defaults.maintenanceNotices.offered
+    val nothingToChoose = wallet.noteStrategies.size <= 1 && !wallet.collectDefaults.offered && !defaults.maintenanceNotices.offered
     if (nothingToChoose) add(SettingsTarget.Notes)
 }
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(private val wallet: Wallet, preferences: AppPreferences, defaults: AppDefaults) : ViewModel() {
-    private val notes = combine(wallet.noteStrategy, wallet.autoRotate, wallet.lastPolicyRun, ::Triple)
+    private val notes = combine(wallet.noteStrategy, wallet.lastPolicyRun, ::Pair)
     private val address = combine(wallet.primaryAddress, wallet.addressStatus, wallet.addresses, ::Triple)
     private val home = combine(wallet.homeHost, wallet.mints, ::Pair)
     private val account =
@@ -100,7 +93,7 @@ class SettingsViewModel @Inject constructor(private val wallet: Wallet, preferen
         combine(account, address, notes, app, home) {
                 account,
                 (primary, status, addresses),
-                (strategy, rotate, run),
+                (strategy, run),
                 (developerState, appLock, collect),
                 (homeHost, mints) ->
                 val (developer, unlocked) = developerState
@@ -116,12 +109,11 @@ class SettingsViewModel @Inject constructor(private val wallet: Wallet, preferen
                     otherAddresses = (addresses.size - 1).coerceAtLeast(0),
                     developerMode = developer,
                     noteStrategy = strategy,
-                    autoRotate = rotate,
                     lastPolicyRun = run,
                     appLock,
                     homeHost = homeHost,
                     collectAtHome = collect,
-                    hidden = hiddenPages(defaults, wallet, strategy, developer, unlocked),
+                    hidden = hiddenPages(defaults, wallet, developer, unlocked),
                     unscannedCount = mints.count { it.scan != null && it.scan != MintScan.Finished },
                 )
             }

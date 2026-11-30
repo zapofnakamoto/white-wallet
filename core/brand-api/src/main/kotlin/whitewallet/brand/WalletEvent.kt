@@ -29,15 +29,13 @@ sealed interface WalletEvent {
     data class NoteTakenBack(val amountMsat: Long) : WalletEvent
 
     /**
-     * The wallet looked after the notes by itself, in one run: its note strategy combined [combined] notes and made [split] splits,
-     * auto-renew renewed [renewed] notes, and collecting moved [movedHomeMsat] to the home mint. In all, [notesReplaced] notes were spent
-     * for [notesMade] new ones. [balanceChangeMsat] is positive when the mint paid fees back, negative for fees paid, and null while an
-     * outcome is still open.
+     * The wallet looked after the notes by itself, in one run: its note strategy combined [combined] notes and made [split] splits, and
+     * collecting moved [movedHomeMsat] to the home mint. In all, [notesReplaced] notes were spent for [notesMade] new ones.
+     * [balanceChangeMsat] is positive when the mint paid fees back, negative for fees paid, and null while an outcome is still open.
      */
     data class NoteMaintenance(
         val combined: Int,
         val split: Int,
-        val renewed: Int,
         val movedHomeMsat: Long,
         val notesReplaced: Int,
         val notesMade: Int,

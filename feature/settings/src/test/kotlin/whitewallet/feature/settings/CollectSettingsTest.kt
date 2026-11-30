@@ -25,7 +25,7 @@ class CollectSettingsTest {
     private val manual = ManualStrategy(title = R.string.settings_strategy_manual, description = R.string.settings_strategy_manual_hint)
 
     private fun show(state: NotesSettingsState, collect: CollectActions = CollectActions()) = compose.setContent {
-        NotesSettingsScreen(state, onBack = {}, onNoteStrategy = {}, onAutoRotate = {}, collect = collect)
+        NotesSettingsScreen(state, onBack = {}, onNoteStrategy = {}, collect = collect)
     }
 
     private fun state(collect: Boolean, run: PolicyRun? = null, offered: Boolean = true, defaults: CollectDefaults = CollectDefaults()) =
@@ -71,7 +71,6 @@ class CollectSettingsTest {
                 state(collect = false),
                 onBack = {},
                 onNoteStrategy = {},
-                onAutoRotate = {},
                 onPayFromOtherMintsFirst = { first = it },
             )
         }
@@ -105,7 +104,6 @@ class CollectSettingsTest {
             PolicyRun(
                 0,
                 0,
-                0,
                 null,
                 0,
                 notCollected = listOf(NotCollected("other.example", 50_000, NotCollected.Reason.FeeTooHigh(2_000, 2))),
@@ -118,7 +116,7 @@ class CollectSettingsTest {
     @Test
     @Config(qualifiers = "de")
     fun germanReport() {
-        val run = PolicyRun(0, 0, 0, null, 0, collected = listOf(Collected("other.example", 49_000, 1_000)))
+        val run = PolicyRun(0, 0, null, 0, collected = listOf(Collected("other.example", 49_000, 1_000)))
         show(state(collect = true, run))
         compose.onNodeWithText("49 ₿ von other.example verschoben, nach einer Gebühr von 1 ₿").performScrollTo().assertExists()
         compose.onNodeWithText("2 %").performScrollTo().assertExists()

@@ -149,7 +149,6 @@ internal val notesSettingsState =
     NotesSettingsState(
         noteStrategy = single,
         strategies = listOf(single, manual),
-        autoRotate = true,
         collectOffered = true,
         collectAtHome = true,
         collectFeeCap = 1,
@@ -247,9 +246,7 @@ private fun BackupPreview() =
         onSkipVerify = {},
     )
 
-@WalletPreviews
-@Composable
-private fun NotesSettingsPreview() = NotesSettingsScreen(notesSettingsState, onBack = {}, onNoteStrategy = {}, onAutoRotate = {})
+@WalletPreviews @Composable private fun NotesSettingsPreview() = NotesSettingsScreen(notesSettingsState, onBack = {}, onNoteStrategy = {})
 
 @WalletPreviews
 @Composable
@@ -545,7 +542,6 @@ private fun NotesSettingsCollectProblemPreview() =
         notesSettingsState.copy(
             lastPolicyRun =
                 PolicyRun(
-                    rotated = 0,
                     merged = 0,
                     failed = 0,
                     stoppedEarly = null,
@@ -556,7 +552,6 @@ private fun NotesSettingsCollectProblemPreview() =
         ),
         onBack = {},
         onNoteStrategy = {},
-        onAutoRotate = {},
     )
 
 /** Notes the wallet can't tell are settled: the page says how many, in red, above the button. */

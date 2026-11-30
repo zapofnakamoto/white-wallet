@@ -50,12 +50,12 @@ class NoteStrategiesTest {
     }
 
     @Test
-    fun `keep only one note combines, then rotates a lone incoming note`() {
+    fun `keep only one note combines, and leaves a lone note where it is`() {
         val single = SingleNoteStrategy()
         val a = StrategyNote("a", 1_000, onAddressKey = true, updatedAtMillis = 2)
         val b = StrategyNote("b", 2_000, onAddressKey = false, updatedAtMillis = 1)
         assertEquals(listOf(NoteStep.Combine(listOf("b", "a"))), single.plan(MintNotes("h", listOf(a, b), 0)))
-        assertEquals(listOf(NoteStep.Rotate("a")), single.plan(MintNotes("h", listOf(a), 0)))
+        assertEquals(emptyList(), single.plan(MintNotes("h", listOf(a), 0)), "also one paid to the address")
         assertEquals(emptyList(), single.plan(MintNotes("h", listOf(b), 0)))
         assertEquals(emptyList(), ManualStrategy().plan(MintNotes("h", listOf(a, b), 0)))
     }

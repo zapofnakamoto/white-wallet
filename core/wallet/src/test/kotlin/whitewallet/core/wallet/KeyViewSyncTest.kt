@@ -20,7 +20,7 @@ class KeyViewSyncTest {
     private val words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about".split(" ")
 
     @Test
-    fun `an auto-rotate during a refresh reaches observers of the key view`() =
+    fun `a combine during a refresh reaches observers of the key view`() =
         runBlocking<Unit> {
             assumeTrue(MockMint.available, "no conformance suite; run dev/conformance.sh")
             MockMint.start().use { mint ->
@@ -28,7 +28,6 @@ class KeyViewSyncTest {
                 val wallet = Wallet(store, InMemorySeedStore(mapOf("a" to words)), LnurlcashClient())
                 store.addAccount("a", "Main", PrimaryAddress("alice", mint.host))
                 assertIs<ConnectResult.Connected>(wallet.connectMint(mint.host))
-                wallet.setAutoRotate(true)
 
                 val changes = CopyOnWriteArrayList<Unit>()
                 val indexes = CopyOnWriteArrayList<Map<KeySet, Long>>()
@@ -41,12 +40,14 @@ class KeyViewSyncTest {
                 val before = changes.size
 
                 val keys = testKeys(words, mint.host)
+                // Two address payments: keep only one note (the default) combines them onto a wallet key.
                 mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 0)), 2_000)
+                mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 1)), 3_000)
                 wallet.refresh() // not one of the page's actions
                 delay(200)
 
                 assertTrue(changes.size > before, "the key view was told something changed")
-                assertEquals(mapOf(KeySet.Wallet to 1L, KeySet.Share(0) to 1L), indexes.last(), "the index flow shows the rotate")
+                assertEquals(mapOf(KeySet.Wallet to 1L, KeySet.Share(0) to 2L), indexes.last(), "the index flow shows the combine")
                 val address = wallet.derivedKeys(mint.host, KeySet.Share(0)).first()
                 val walletKey = wallet.derivedKeys(mint.host, KeySet.Wallet).first()
                 assertEquals(NoteState.Spent, address.noteState)

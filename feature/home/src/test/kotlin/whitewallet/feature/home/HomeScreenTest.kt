@@ -714,8 +714,8 @@ class HomeScreenTest {
     @Test
     @Config(qualifiers = "de")
     fun theMessagesInGerman() {
-        show(HomeState(notice = MaintenanceNotice.Renewed(notes = 3, balanceChangeMsat = null)))
-        compose.onNodeWithText("3 Scheine erneuert").assertExists()
+        show(HomeState(notice = MaintenanceNotice.Split(notes = 3, into = 6, balanceChangeMsat = null)))
+        compose.onNodeWithText("3 Scheine in 6 aufgeteilt").assertExists()
     }
 
     private fun unknown(askedAtMillis: Long = 0, graceEndsAtMillis: Long = System.currentTimeMillis() + 60 * 60_000) =

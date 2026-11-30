@@ -10,7 +10,6 @@ class MaintenanceNoticeTest {
     private fun run(
         merged: Int = 0,
         split: Int = 0,
-        rotated: Int = 0,
         collected: List<Collected> = emptyList(),
         replaced: Int = 0,
         made: Int = 0,
@@ -18,7 +17,6 @@ class MaintenanceNoticeTest {
         change: Long? = 0,
     ) =
         PolicyRun(
-            rotated,
             merged,
             failed = 0,
             stoppedEarly = null,
@@ -45,7 +43,6 @@ class MaintenanceNoticeTest {
             MaintenanceNotice.Rearranged(3, 2, null),
             MaintenanceNotice.of(run(merged = 2, split = 1, replaced = 3, made = 2), true),
         )
-        assertEquals(MaintenanceNotice.Renewed(2, null), MaintenanceNotice.of(run(rotated = 2, replaced = 2, made = 2), true))
         // A move home says so, merged or not; one still under way is not told yet.
         val home = listOf(Collected("other", 5_000, 100), Collected("third", 7_000, 0, pending = true))
         assertEquals(
@@ -60,12 +57,12 @@ class MaintenanceNoticeTest {
             MaintenanceNotice.BalanceChanged(1_000),
             MaintenanceNotice.of(run(merged = 2, replaced = 2, made = 1, change = 1_000), false),
         )
-        assertNull(MaintenanceNotice.of(run(rotated = 1, replaced = 1, made = 1), false), "the balance stayed the same")
+        assertNull(MaintenanceNotice.of(run(merged = 2, replaced = 2, made = 1), false), "the balance stayed the same")
     }
 
     @Test
     fun `a run that only tried tells nothing`() {
-        assertNull(MaintenanceNotice.of(PolicyRun(0, 0, failed = 1, stoppedEarly = "no answer", atMillis = 0), true))
+        assertNull(MaintenanceNotice.of(PolicyRun(0, failed = 1, stoppedEarly = "no answer", atMillis = 0), true))
     }
 
     @Test

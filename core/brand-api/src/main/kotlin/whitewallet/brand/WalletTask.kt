@@ -15,7 +15,7 @@ sealed interface WalletTask {
 
     /**
      * Looking after the notes by itself, at [step]. [strategyId] is the account's note strategy ([NoteStrategy.id]) when the step is one it
-     * asked for, null for auto-renew and collecting at the home mint.
+     * asked for, null for collecting at the home mint.
      */
     data class Maintaining(val step: MaintenanceStep, val strategyId: String? = null) : WalletTask
 }
@@ -24,6 +24,5 @@ sealed interface WalletTask {
 enum class MaintenanceStep {
     Combining,
     Splitting,
-    Renewing,
     MovingHome,
 }

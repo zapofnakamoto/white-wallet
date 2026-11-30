@@ -3,8 +3,6 @@ package whitewallet.core.wallet
 import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -50,19 +48,5 @@ class RegtestWalletTaskTest {
             // Checking every note counts them off, after the refresh before it, with no pause in between.
             val checking = tasks(wallet) { wallet.recheckNotes() }
             assertEquals(listOf(null, WalletTask.Updating, WalletTask.CheckingNotes(0, 1), WalletTask.Updating, null), checking)
-        }
-
-    @Test
-    @Suppress("CoroutineLaunchedInTestWithoutRunTest") // Real time against a running mint: runTest's virtual clock would skip its waits.
-    fun `auto-renew is maintenance of no strategy`() =
-        runBlocking<Unit> {
-            val bob = Regtest.phone(strategy = ManualStrategy.ID)
-            val wallet = bob.wallet
-            wallet.setAutoRotate(true)
-            Regtest.pay(bob.address, 1500)
-
-            val seen = tasks(wallet) { wallet.refresh() }
-            assertTrue(WalletTask.Maintaining(MaintenanceStep.Renewing) in seen, "renewing: $seen")
-            assertNull(wallet.task.value)
         }
 }

@@ -383,9 +383,6 @@ class Wallet(
             latest.filterKeys { it.first == accountId }.mapKeys { it.key.second } + saved.mapValues { it.value.status }
         }
 
-    /** The active account's auto-rotate setting: whether notes on Lightning address keys (purpose 2) move to wallet keys. */
-    val autoRotate: Flow<Boolean> = ofActive(false, policies::autoRotate)
-
     /** The active account's history, newest first (see [Activity]). */
     val activity: Flow<List<Activity>> = ofActive(emptyList(), ::activityOf)
 
@@ -518,13 +515,6 @@ class Wallet(
 
     /** The last time the active account's note policies changed something, if they have this session. */
     val lastPolicyRun: Flow<PolicyRun?> = combine(store.activeAccountId, _lastPolicyRun) { id, runs -> runs[id] }
-
-    /** Saves the active account's auto-rotate setting (address-key notes only) and applies it right away. */
-    suspend fun setAutoRotate(enabled: Boolean) = locked {
-        val id = activeId()
-        policies.setAutoRotate(id, enabled)
-        applyPolicies(id)
-    }
 
     /** Saves the active account's note strategy (one of [noteStrategies], by id) and applies it right away. */
     suspend fun setNoteStrategy(strategyId: String) = locked {
@@ -1937,13 +1927,7 @@ class Wallet(
             collectDefaults
                 .takeIf { it.active(policies.collect(accountId).first()) }
                 ?.let { homeOf(accountId)?.let { home -> CollectPolicy(home, collectFeeCap(accountId).first()) } }
-        val run =
-            policyEngine.apply(
-                accountId,
-                strategies.resolve(policies.strategy(accountId).first()),
-                policies.autoRotate(accountId).first(),
-                collect,
-            )
+        val run = policyEngine.apply(accountId, strategies.resolve(policies.strategy(accountId).first()), collect)
         if (run.didSomething) _lastPolicyRun.update { it + (accountId to run) }
     }
 

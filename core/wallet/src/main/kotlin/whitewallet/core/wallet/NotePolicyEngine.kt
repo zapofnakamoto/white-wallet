@@ -17,7 +17,6 @@ import whitewallet.core.model.OperationType
 
 /** What one application of an account's note policies did. */
 data class PolicyRun(
-    val rotated: Int,
     val merged: Int,
     val failed: Int,
     val stoppedEarly: String?,
@@ -38,18 +37,11 @@ data class PolicyRun(
     val balanceChangeMsat: Long? = null,
 ) {
     val didSomething: Boolean
-        get() =
-            rotated > 0 ||
-                merged > 0 ||
-                split > 0 ||
-                failed > 0 ||
-                stoppedEarly != null ||
-                collected.isNotEmpty() ||
-                notCollected.isNotEmpty()
+        get() = merged > 0 || split > 0 || failed > 0 || stoppedEarly != null || collected.isNotEmpty() || notCollected.isNotEmpty()
 
-    /** The run changed the account's notes (combined, split, renewed or moved them), not only tried. */
+    /** The run changed the account's notes (combined, split or moved them), not only tried. */
     val maintained: Boolean
-        get() = rotated > 0 || merged > 0 || split > 0 || collected.isNotEmpty()
+        get() = merged > 0 || split > 0 || collected.isNotEmpty()
 }
 
 /** A move to the home mint: [arrivedMsat] (expected, if still [pending]) for [feeMsat]. */
@@ -132,25 +124,24 @@ internal data class CollectPolicy(val homeHost: String, val feeCapPercent: Int)
  * - the note strategy (see [NoteStrategy]) proposes steps, which run here with the usual safeguards, round after round until it proposes
  *   none. Steps that don't apply are skipped; notes the mint refused are left out of later rounds; a mint that doesn't answer (or an
  *   outcome still pending) ends the run;
- * - auto-rotate: no outstanding note on an address key (purpose 2); each is rotated onto the next wallet key. Notes on wallet and change
- *   keys are never rotated, neither here nor by a strategy's rotate step. Part of strategies that rotate themselves. Before that, with
- *   "collect at home mint", every other mint's notes are moved to the home mint (see [collect]), so the strategy then shapes them there.
- *   Idempotent: anything that failed is simply retried the next time it runs.
+ * - before that, with "collect at home mint", every other mint's notes are moved to the home mint (see [collect]), so the strategy then
+ *   shapes them there.
+ *
+ * Notes paid to a Lightning address are notes like any other here: the seed backs up their keys, so they are never moved to wallet keys
+ * just for being on one. Idempotent: anything that failed is simply retried the next time it runs.
  */
 internal class NotePolicyEngine(private val wallet: Wallet) {
     private val mutator = NoteMutator(wallet)
-    private val rotator = NoteRotator(wallet)
     private val log = ActivityLog(wallet)
     private val manager = NoteManager(wallet)
 
-    suspend fun apply(accountId: String, strategy: NoteStrategy, autoRotate: Boolean, collect: CollectPolicy? = null): PolicyRun {
+    suspend fun apply(accountId: String, strategy: NoteStrategy, collect: CollectPolicy? = null): PolicyRun {
         val start = balance(accountId)
         val unsettled = ambiguous(accountId)
-        var run = PolicyRun(rotated = 0, merged = 0, failed = 0, stoppedEarly = null, atMillis = wallet.now())
+        var run = PolicyRun(merged = 0, failed = 0, stoppedEarly = null, atMillis = wallet.now())
         if (collect != null) run = collect(accountId, collect, run)
         for (host in outstanding(accountId).map { it.host }.distinct()) {
             run = follow(accountId, host, strategy, run)
-            if (run.stoppedEarly == null && autoRotate && !strategy.rotatesAddressNotes) run = rotateAddressNotes(accountId, host, run)
             if (run.stoppedEarly != null) break
         }
         val after = balance(accountId)
@@ -204,12 +195,6 @@ internal class NotePolicyEngine(private val wallet: Wallet) {
                                         split(accountId, it, step.firstMsat, fee)
                                     }
                                 }
-                        is NoteStep.Rotate ->
-                            notes[step.noteId]
-                                ?.takeIf { it.isAddressNote }
-                                ?.let {
-                                    wallet.working(WalletTask.Maintaining(MaintenanceStep.Renewing, strategy.id)) { rotate(accountId, it) }
-                                }
                     }
                 } ?: return run
             run = outcome.addTo(run)
@@ -225,9 +210,8 @@ internal class NotePolicyEngine(private val wallet: Wallet) {
     private sealed interface Outcome {
         fun addTo(run: PolicyRun): PolicyRun
 
-        data class Done(val merged: Int = 0, val split: Int = 0, val rotated: Int = 0) : Outcome {
-            override fun addTo(run: PolicyRun) =
-                run.copy(merged = run.merged + merged, split = run.split + split, rotated = run.rotated + rotated)
+        data class Done(val merged: Int = 0, val split: Int = 0) : Outcome {
+            override fun addTo(run: PolicyRun) = run.copy(merged = run.merged + merged, split = run.split + split)
         }
 
         data class Refused(val noteIds: List<String>) : Outcome {
@@ -321,24 +305,6 @@ internal class NotePolicyEngine(private val wallet: Wallet) {
                 Outcome.Stop("waiting for confirmation", failed = false)
             }
         }
-    }
-
-    private suspend fun rotate(accountId: String, note: Note): Outcome =
-        when (val r = rotator.rotate(accountId, note.host, KeySet.of(note), note.indexInSet, automatic = true)) {
-            is RotateResult.Rotated -> Outcome.Done(rotated = 1)
-            is RotateResult.Failed ->
-                if (r.noAnswer) Outcome.Stop(r.reason ?: "no answer", failed = true) else Outcome.Refused(listOf(note.id))
-            RotateResult.Pending -> Outcome.Stop("waiting for confirmation", failed = false)
-            is RotateResult.NotRotatable -> Outcome.Refused(listOf(note.id))
-        }
-
-    private suspend fun rotateAddressNotes(accountId: String, host: String, run: PolicyRun): PolicyRun {
-        if (outstanding(accountId).none { it.host == host && it.isAddressNote }) return run
-        val r =
-            wallet.working(WalletTask.Maintaining(MaintenanceStep.Renewing)) {
-                rotator.rotateAll(accountId, host, { it is KeySet.Share }, automatic = true)
-            }
-        return run.copy(rotated = run.rotated + r.rotated, failed = run.failed + r.failed, stoppedEarly = r.stoppedEarly)
     }
 
     /**

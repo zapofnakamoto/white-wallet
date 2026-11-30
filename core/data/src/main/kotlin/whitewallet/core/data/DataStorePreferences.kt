@@ -158,12 +158,6 @@ internal class DataStorePreferences(
         prefs.edit { it[APP_LOCK] = enabled }
     }
 
-    override fun autoRotate(accountId: String): Flow<Boolean> = read { it[autoRotateKey(accountId)] ?: false }
-
-    override suspend fun setAutoRotate(accountId: String, enabled: Boolean) {
-        prefs.edit { it[autoRotateKey(accountId)] = enabled }
-    }
-
     override fun strategy(accountId: String): Flow<String?> = read { it[strategyKey(accountId)] }
 
     override suspend fun setStrategy(accountId: String, strategyId: String) {
@@ -218,7 +212,6 @@ internal class DataStorePreferences(
 
     override suspend fun clear(accountId: String) {
         prefs.edit {
-            it.remove(autoRotateKey(accountId))
             it.remove(strategyKey(accountId))
             it.remove(noticesKey(accountId))
             it.remove(collectKey(accountId))
@@ -239,8 +232,6 @@ internal class DataStorePreferences(
         private val APP_LOCK = booleanPreferencesKey("app_lock")
         private val NOTES_SORT = stringPreferencesKey("notes_sort")
         private val SEEN_RELEASE_NOTES = stringSetPreferencesKey("seen_release_notes")
-
-        private fun autoRotateKey(accountId: String) = booleanPreferencesKey("auto_rotate_$accountId")
 
         private fun strategyKey(accountId: String) = stringPreferencesKey("note_strategy_$accountId")
 
@@ -268,13 +259,15 @@ internal class DataStorePreferences(
 
         /**
          * Keys changed since v0.3.0: an installed app keeps the value under the new name. Trust choices were the device's until each wallet
-         * ([walletIds], every one on the phone) had its own; each wallet starts with them.
+         * ([walletIds], every one on the phone) had its own; each wallet starts with them. Settings that are gone are dropped: each
+         * account's auto-renew switch (`auto_rotate_<accountId>`).
          */
         fun migrations(walletIds: suspend () -> List<String>): List<DataMigration<Preferences>> =
             listOf(
                 RenamedKey(intPreferencesKey("max_addresses_per_service"), MAX_ADDRESSES),
                 PerWallet(stringSetPreferencesKey("trusted_mints"), walletIds, ::trustedKey),
                 PerWallet(stringSetPreferencesKey("untrusted_mints"), walletIds, ::untrustedKey),
+                RemovedKeys(prefix = "auto_rotate_"),
             )
     }
 }
@@ -297,6 +290,19 @@ private class PerWallet(
             }
             .toPreferences()
     }
+
+    override suspend fun cleanUp() = Unit
+}
+
+/** Drops every key whose name starts with [prefix] (a setting that is gone, one key per account). */
+private class RemovedKeys(private val prefix: String) : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences) = currentData.asMap().keys.any { it.name.startsWith(prefix) }
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData
+            .toMutablePreferences()
+            .apply { currentData.asMap().keys.filter { it.name.startsWith(prefix) }.forEach { remove(it) } }
+            .toPreferences()
 
     override suspend fun cleanUp() = Unit
 }

@@ -41,12 +41,7 @@ internal class NoteRotator(private val wallet: Wallet) {
     }
 
     /** Every outstanding note on [host] in one of [sets], one at a time. Stops if the mint stops answering. */
-    suspend fun rotateAll(
-        accountId: String,
-        host: String,
-        sets: (KeySet) -> Boolean,
-        automatic: Boolean = false,
-    ): RotateAllResult {
+    suspend fun rotateAll(accountId: String, host: String, sets: (KeySet) -> Boolean): RotateAllResult {
         val notes =
             wallet.store
                 .notes(accountId, setOf(NoteState.Outstanding))
@@ -58,7 +53,7 @@ internal class NoteRotator(private val wallet: Wallet) {
         var pending = 0
         var total = 0L
         for (note in notes) {
-            when (val r = rotate(accountId, note, automatic)) {
+            when (val r = rotate(accountId, note, automatic = false)) {
                 is RotateResult.Rotated -> {
                     rotated++
                     total += r.amountMsat

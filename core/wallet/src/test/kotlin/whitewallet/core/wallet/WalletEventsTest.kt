@@ -88,7 +88,6 @@ class WalletEventsTest {
 
         val run =
             PolicyRun(
-                rotated = 1,
                 merged = 11,
                 failed = 0,
                 stoppedEarly = null,
@@ -106,7 +105,6 @@ class WalletEventsTest {
                 WalletEvent.NoteMaintenance(
                     combined = 11,
                     split = 0,
-                    renewed = 1,
                     movedHomeMsat = 5_000,
                     notesReplaced = 12,
                     notesMade = 1,
@@ -116,7 +114,7 @@ class WalletEventsTest {
             WalletEvents.changes(snapshot(), ran),
         )
         assertEquals(emptyList(), WalletEvents.changes(ran, ran), "the same run again")
-        val tried = PolicyRun(rotated = 0, merged = 0, failed = 1, stoppedEarly = "no answer", atMillis = 300)
+        val tried = PolicyRun(merged = 0, failed = 1, stoppedEarly = "no answer", atMillis = 300)
         assertEquals(emptyList(), WalletEvents.changes(ran, snapshot(run = tried)), "a run that changed nothing")
     }
 

@@ -49,10 +49,6 @@
         <item quantity="one">%1$d Schein zu %2$d neu aufgeteilt</item>
         <item quantity="other">%1$d Scheine zu %2$d neu aufgeteilt</item>
     </plurals>
-    <plurals name="notice_renewed">
-        <item quantity="one">%1$d Schein erneuert</item>
-        <item quantity="other">%1$d Scheine erneuert</item>
-    </plurals>
     <string name="notice_moved_home">%1$s zu deiner Haupt-Mint verschoben</string>
     <!-- Home's loading screen, while the wallet works on the notes. -->
     <!-- %1$d: the note being checked now, %2$d: how many notes there are. -->
@@ -62,7 +58,6 @@
     </plurals>
     <string name="home_working_combining">Deine Scheine werden zusammengelegt …</string>
     <string name="home_working_splitting">Deine Scheine werden aufgeteilt …</string>
-    <string name="home_working_renewing">Deine Scheine werden erneuert …</string>
     <string name="home_working_moving_home">Dein Geld wird zu deiner Haupt-Mint verschoben …</string>
     <plurals name="home_unknown_title">
         <item quantity="one">%2$s kennt %1$d deiner Scheine nicht</item>

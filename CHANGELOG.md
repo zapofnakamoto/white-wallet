@@ -23,6 +23,21 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A text field the app opens for you, such as the comment's, now starts with the cursor at the end of its text, so
   typing goes on from there.
 
+### Removed
+
+- Auto-renew of notes paid to your Lightning address, the switch under Note settings and its "· auto-renew on" on the
+  Settings row. The recovery phrase backs those notes up like any other, and moving them to the wallet's own keys hid
+  nothing from the mint, while each one used up a key that a restore has to look through. They are now ordinary notes
+  for the note strategy: "Keep only one note" combines them with the rest and leaves a lone one where it is, "Manual"
+  leaves them all as they are. The setting is dropped from installed apps. Renewing a note by hand, and the renewal of a
+  failed payment's notes, stay.
+- For brands: `NoteStrategy.rotatesAddressNotes` and `NoteStep.Rotate` are gone; a strategy combines and splits.
+  `MaintenanceStep.Renewing` and `WalletEvent.NoteMaintenance.renewed` are gone with them, as note maintenance no longer
+  renews. Strings `settings_auto_renew`, `settings_auto_renew_hint`, `settings_auto_renew_included`,
+  `settings_notes_with_renew`, `notice_renewed` and `home_working_renewing` are removed (a brand's overrides of them can
+  go), and `settings_policy_run` takes three counts (combined, split, failed), no longer a renewed one;
+  `settings_notices_hint` no longer says "renewed".
+
 ## [0.11.0]
 
 ### Added

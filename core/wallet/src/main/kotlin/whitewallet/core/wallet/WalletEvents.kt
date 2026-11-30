@@ -93,7 +93,6 @@ class WalletEvents(private val wallet: Wallet, private val clock: () -> Long = S
                         WalletEvent.NoteMaintenance(
                             run.merged,
                             run.split,
-                            run.rotated,
                             run.collected.filterNot { it.pending }.sumOf { it.arrivedMsat },
                             run.notesReplaced,
                             run.notesMade,

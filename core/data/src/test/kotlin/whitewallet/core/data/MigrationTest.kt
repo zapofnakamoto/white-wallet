@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.room.Room
 import java.io.File
@@ -755,6 +756,30 @@ class MigrationTest {
                     PreferenceDataStoreFactory.create(migrations = DataStorePreferences.migrations { emptyList() }, scope = scope) { file }
                 assertEquals(3, DataStorePreferences(store).maxAddressesPerMint.first())
                 assertNull(store.data.first()[old])
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `the auto-renew switch of every account is dropped`() =
+        runBlocking<Unit> {
+            val file = File(context.filesDir, "auto-renew.preferences_pb").apply { delete() }
+            val before = SupervisorJob()
+            PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + before)) { file }
+                .edit {
+                    it[booleanPreferencesKey("auto_rotate_a0")] = true
+                    it[booleanPreferencesKey("auto_rotate_a1")] = false
+                    it[stringPreferencesKey("note_strategy_a0")] = "single"
+                }
+            before.cancelAndJoin()
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            try {
+                val store =
+                    PreferenceDataStoreFactory.create(migrations = DataStorePreferences.migrations { emptyList() }, scope = scope) { file }
+                val keys = store.data.first().asMap().keys.map { it.name }
+                assertEquals(listOf("note_strategy_a0"), keys, "only the switch is gone")
+                assertEquals("single", DataStorePreferences(store).strategy("a0").first())
             } finally {
                 scope.cancel()
             }

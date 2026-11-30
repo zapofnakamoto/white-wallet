@@ -2,10 +2,9 @@ package whitewallet.core.wallet
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import kotlin.test.assertNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -69,44 +68,6 @@ class NotePolicyTest {
     }
 
     @Test
-    fun `auto-rotate moves every address note onto a wallet key`() = withMint {
-        wallet.setNoteStrategy(ManualStrategy.ID)
-        wallet.setAutoRotate(true)
-        pay(1_000, 2_000)
-        wallet.refresh()
-        val notes = outstanding()
-        assertEquals(listOf(0, 0), notes.map { it.purpose })
-        assertEquals(3_000, wallet.balanceMsat.first(), "rotating is free")
-        assertEquals(2, assertNotNull(wallet.lastPolicyRun.first()).rotated)
-
-        // A later payment is rotated by the next refresh too.
-        mint.credit(Cp1.encode(keysA.pubkey(KeySet.Share(0), 2)), 4_000)
-        wallet.refresh()
-        assertTrue(outstanding().none { it.purpose == 2 })
-        assertEquals(7_000, wallet.balanceMsat.first())
-    }
-
-    @Test
-    fun `auto-rotate leaves wallet and change notes where they are`() = withMint {
-        wallet.setNoteStrategy(ManualStrategy.ID)
-        pay(3_000)
-        wallet.refresh()
-        // A split puts the address note onto a wallet key and a change key.
-        assertIs<NoteActionResult.Done>(wallet.splitNote(outstanding().single().id, 1_000))
-        val kept = outstanding()
-        assertEquals(listOf(0, 1), kept.mapNotNull { it.purpose }.sorted())
-        mint.credit(Cp1.encode(keysA.pubkey(KeySet.Share(0), 1)), 4_000)
-        wallet.refresh()
-
-        wallet.setAutoRotate(true)
-        val after = outstanding()
-        assertTrue(after.none { it.purpose == 2 }, "the address note is rotated")
-        assertTrue(after.map { it.id }.containsAll(kept.map { it.id }), "the wallet and change notes are untouched")
-        assertEquals(3, after.size)
-        assertEquals(1, assertNotNull(wallet.lastPolicyRun.first()).rotated, "only the address note")
-    }
-
-    @Test
     fun `keep only one note merges everything on the mint into one wallet note`() = withMint {
         // An existing wallet note plus three incoming payments.
         val index = store.reserveKeyIndex("a", spendDomain(mint.host), KeyCounter.Wallet)
@@ -150,11 +111,14 @@ class NotePolicyTest {
     }
 
     @Test
-    fun `a single incoming note is rotated under keep only one note`() = withMint {
+    fun `a single note paid to the address stays on its key under keep only one note`() = withMint {
         wallet.setNoteStrategy(SingleNoteStrategy.ID)
         pay(3_000)
         wallet.refresh()
-        assertEquals(0, outstanding().single().purpose)
+        val note = outstanding().single()
+        assertEquals(2, note.purpose, "the seed backs up its key: nothing to renew")
+        assertEquals(keysA.pubkey(KeySet.Share(0), 0).toHex(), note.id)
+        assertNull(wallet.lastPolicyRun.first(), "the policies did nothing")
     }
 
     @Test
@@ -179,13 +143,12 @@ class NotePolicyTest {
         wallet.refresh()
         assertEquals(1, outstanding("b").size, "account b keeps the default, keep only one note")
         assertEquals(SingleNoteStrategy.ID, wallet.noteStrategy.first().id)
-        assertFalse(wallet.autoRotate.first())
     }
 
     @Test
     fun `deleting an account clears its policies`() = withMint {
-        wallet.setAutoRotate(true)
+        wallet.setNoteStrategy(ManualStrategy.ID)
         wallet.deleteActiveAccount()
-        assertFalse(policies.autoRotate("a").first())
+        assertNull(policies.strategy("a").first())
     }
 }

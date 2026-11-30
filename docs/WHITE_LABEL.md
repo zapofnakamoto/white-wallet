@@ -46,11 +46,11 @@ Keys are grouped by what they concern, the group first: `app.*`, `mints.*`, `acc
 | `amounts.unit.changeable` | Whether users may switch the unit under Settings → Amounts (default `true`). With `false` the page is gone and every amount shows in `amounts.unit.default` |
 | `notes.view` | Where users see and manage their notes (share one as a QR code, split, combine, move, recheck, renew): `tab` (default) = a **Notes** tab next to Wallet and History, `settings` = a page under Settings → Account, `hidden` = nowhere; the note strategy keeps the notes by itself and users only see their balance and history |
 | `notes.actions` | What users can do with their notes in the notes view, and with a handed-out one, comma-separated: `share` (the whole note as a QR code), `split`, `combine`, `move` (to another mint, and "Move anyway" when collecting skipped one), `recheck`, `renew`, `print` (a handed-out note on its page: its face, QR code and bearer warning on white paper, in the brand's light theme). Without `combine`, `move` and `recheck`, which work on several notes, there is no selecting. Unset (the default) = all of them; empty = the notes are only shown. An unknown action stops the app at its first start |
-| `notes.strategies` | The note strategies users can choose from under Settings → Wallets → the account → Note settings, in this order: `single` (keep only one note per mint), `manual` (keep notes as they arrive), and any your code module adds (see "Custom code"). One entry hides the choice. Default `single,manual`. Note settings disappear by themselves when there is nothing to choose: one strategy that renews the address's notes itself (`single`), `notes.collect.atHomeMint` `hidden` or `always`, and `notes.maintenance.notices` `hidden` or `always` |
+| `notes.strategies` | The note strategies users can choose from under Settings → Wallets → the account → Note settings, in this order: `single` (keep only one note per mint), `manual` (keep notes as they arrive), and any your code module adds (see "Custom code"). One entry hides the choice. Default `single,manual`. Note settings disappear by themselves when there is nothing to choose: one strategy, `notes.collect.atHomeMint` `hidden` or `always`, and `notes.maintenance.notices` `hidden` or `always` |
 | `notes.strategy.default` | The strategy a new account starts with; one of `notes.strategies`. Default `manual` |
 | `notes.collect.atHomeMint` | "Move everything to the home mint" in Settings → Wallets → the account → Note settings: notes on other mints (claimed notes, or an old home mint) are moved to the account's home mint automatically, for the active account, over Lightning, when the move costs at most the fee cap. `hidden` = not offered, `off` = offered and starts off (default), `on` = offered and starts on (users can switch it per wallet), `always` = every wallet collects and users have no switch. When users change their home mint, a summary shows what moves and its fee first; with `on` or `always` the cap decides, otherwise they choose per mint |
 | `notes.collect.feeCap` | The default fee cap for those moves, in percent of what is moved (default `2`). Users pick 1, 2, 5 or 10 % |
-| `notes.maintenance.notices` | A short message on the home screen when the wallet changed the notes by itself: combined, split or renewed them, or moved them to the home mint ("Combined 2 notes into one of ₿63. You got ₿1 in fees back."), with Details opening History's note maintenance. It shows while the home screen is up; after a claim or a payment, whose own screen says what happened, only if the balance changed. `hidden` = never, `off` = a switch under Note settings that starts off, `on` (default) = a switch that starts on, `always` = always, no switch |
+| `notes.maintenance.notices` | A short message on the home screen when the wallet changed the notes by itself: combined or split them, or moved them to the home mint ("Combined 2 notes into one of ₿63. You got ₿1 in fees back."), with Details opening History's note maintenance. It shows while the home screen is up; after a claim or a payment, whose own screen says what happened, only if the balance changed. `hidden` = never, `off` = a switch under Note settings that starts off, `on` (default) = a switch that starts on, `always` = always, no switch |
 | `notes.maintenance.notices.whenNotesHidden` | With `notes.view=hidden`, users don't know about notes: `true` (default) tells them what the balance did ("You got ₿1 in fees back."), and about moves to the home mint while mints are visible; `false` tells them nothing |
 | `notes.collect.feeCaps` | The fee caps users pick from for collecting, in percent, comma-separated (default `1,2,5,10`). An account's own cap, or `notes.collect.feeCap`, stays selectable even if not listed |
 | `notes.collect.retryAfter` | How long collecting leaves a mint alone after a move from it failed (default `1h`, from `1m` to `7d`). See "Timings" |
@@ -232,7 +232,7 @@ Keys say `mint` where the text does (`<screen>_<what it says>`):
 
 #### The note
 
-German calls it "Schein". `brand-examples/acme/` says "banknote" and "Geldschein" (masculine like "Schein", so every German sentence keeps its grammar) and draws notes as banknotes (`NoteFace`, see "Design"). Some screens only exist with some settings: with `notes.view=hidden` the notes view's strings (every `notes_*` string of `feature/notes`), `home_tab_notes`, `settings_note_list`, `settings_note_list_hint` and the messages about notes (`notice_combined_into_one`, `notice_combined`, `notice_split`, `notice_rearranged`, `notice_renewed`) never show; with `notes.maintenance.notices=hidden` none of the `notice_*` strings do, nor `settings_notices_hint`. With `history.filter=none`, `history_filter_maintenance` shows only after a message's Details, and `history_show_maintenance` never. The rest can.
+German calls it "Schein". `brand-examples/acme/` says "banknote" and "Geldschein" (masculine like "Schein", so every German sentence keeps its grammar) and draws notes as banknotes (`NoteFace`, see "Design"). Some screens only exist with some settings: with `notes.view=hidden` the notes view's strings (every `notes_*` string of `feature/notes`), `home_tab_notes`, `settings_note_list`, `settings_note_list_hint` and the messages about notes (`notice_combined_into_one`, `notice_combined`, `notice_split`, `notice_rearranged`) never show; with `notes.maintenance.notices=hidden` none of the `notice_*` strings do, nor `settings_notices_hint`. With `history.filter=none`, `history_filter_maintenance` shows only after a message's Details, and `history_show_maintenance` never. The rest can.
 
 | String | Default (en) |
 |---|---|
@@ -263,7 +263,6 @@ German calls it "Schein". `brand-examples/acme/` says "banknote" and "Geldschein
 | `notice_combined` | Combined %1$d note into %2$d / Combined %1$d notes into %2$d (plural) |
 | `notice_split` | Split %1$d note into %2$d / Split %1$d notes into %2$d (plural) |
 | `notice_rearranged` | Rearranged %1$d note into %2$d / Rearranged %1$d notes into %2$d (plural) |
-| `notice_renewed` | Renewed %1$d note / Renewed %1$d notes (plural) |
 | `notes_title` | Notes |
 | `notes_settings` | Note settings |
 | `notes_count` | %1$d note / %1$d notes (plural) |
@@ -320,14 +319,12 @@ German calls it "Schein". `brand-examples/acme/` says "banknote" and "Geldschein
 | `settings_note_strategy` | Note strategy |
 | `settings_strategy_manual_hint` | Keep notes as they arrive. |
 | `settings_strategy_single` | Keep only one note |
-| `settings_auto_renew` | Auto-renew notes from your Lightning address |
-| `settings_auto_renew_hint` | Moves each note paid to your Lightning address to a fresh key of this wallet. Other notes stay where they are. |
 | `mint_invalid` | Answers, but can't hold notes |
 | `mint_key_accept_body` | Only do this if you know why %1$s changed its key, for example because its operator announced it. If someone else is answering in its place, your notes there and anything you send can be lost. |
 | `mint_balance` | %1$s in %2$d note / %1$s in %2$d notes (plural) |
 | `addresses_watch_only_hint` | Lets another app see the notes paid to this address, but never spend them. |
 | `notes_collect_hint` | Notes you get elsewhere are moved here automatically, when the fees stay within your limit. Then the note strategy above applies to them too. |
-| `settings_notices_hint` | A short message when the wallet combined, split, renewed or moved your notes by itself. |
+| `settings_notices_hint` | A short message when the wallet combined, split or moved your notes by itself. |
 | `notes_collect_pending` | Moving the notes from %1$s; they arrive shortly. |
 | `mints_remove_body` | This wallet forgets it, its signing key and whether you trust it. Notes and history stay. If you add it again later, it's like the first time: the key it shows then is the one the wallet remembers. |
 | `mints_remove_in_use` | Can't be removed while an account uses it: with money, an address or an unfinished payment there. |
@@ -346,7 +343,6 @@ German calls it "Schein". `brand-examples/acme/` says "banknote" and "Geldschein
 | `home_working_checking_notes` | Checking your note… / Checking note %1$d of %2$d… (plural) |
 | `home_working_combining` | Combining your notes… |
 | `home_working_splitting` | Splitting your notes… |
-| `home_working_renewing` | Renewing your notes… |
 | `note_unconfirmed` | Its mint hasn't been asked about this note yet. Your wallet asks once it's online. |
 | `note_unknown_to_mint` | Its mint doesn't know this note right now, so nobody can claim it yet. Your wallet asks the mint again by itself. |
 | `note_unverified` | You removed this note while its mint didn't know it, so it isn't known whether it was claimed. |
@@ -580,10 +576,10 @@ and the CHANGELOG says so for each.
   claimed yet), `PaymentReceived` (with the amount and how many payments it adds up, 1 unless several arrived at the address on screen), `Sending`, `Sent`, `Done` (something the user did just worked: a mint, an
   address or an account added, a scan finished; with what it found, 0 if nothing), `Working` (with a `WalletTask`: `Updating`, asking the mints
   what changed; `CheckingNotes`, with how many are checked of how many; `Maintaining`, with its `MaintenanceStep`,
-  `Combining`, `Splitting`, `Renewing` or `MovingHome`, and the note strategy's id when the step is the strategy's),
+  `Combining`, `Splitting` or `MovingHome`, and the note strategy's id when the step is the strategy's),
   `Problem` (`NotEnoughFunds`, `Offline`, `MintNotAnswering`, `Other`; give a `when` over the kind an `else`).
   `WalletEvent`s (`PaymentReceived`, `PaymentSent`, `Problem`, `BackupDone`, `AccountCreated`, `NoteSpent` and `NoteTakenBack` for a handed-out note, whose `PaymentSent` came
-  when it was handed out, and `NoteMaintenance` when a note strategy, auto-renew or collecting at the home mint looked
+  when it was handed out, and `NoteMaintenance` when a note strategy or collecting at the home mint looked
   after the notes by itself, once per run however many notes, with what it did and what that did to the balance) say what just happened anywhere in the app: collect `LocalWalletEvents` in a
   composable, or register a `WalletEventListener` (called on the main thread). Both carry amounts and kinds only.
   Both may gain cases: give every `when` an `else`.
@@ -599,7 +595,7 @@ own, a status light above the balance and an "About Acme" page in Settings.
 
 A brand can ship its own code without forking: a `code/` Gradle module in its brand directory is built into the app (settings.gradle.kts includes it as `:brand-code`). It sees only `core/brand-api`, the small set of interfaces a brand may implement, never the wallet itself, so the wallet's safety rules (spend secrets never stored in logs, no melt retried, every step journaled) hold for every brand, and updating to a new White Wallet release doesn't break brand code that sticks to the API.
 
-One extension point is the **note strategy** (`whitewallet.brand.NoteStrategy`): how an account keeps its notes on a mint. A strategy sees one mint's notes and its fee, and proposes steps (combine, split, rotate); the wallet checks and runs them and asks again, until the strategy is satisfied. Money never leaves the account through a strategy. `brand-examples/acme/code/` is a complete example ("Combine small notes"):
+One extension point is the **note strategy** (`whitewallet.brand.NoteStrategy`): how an account keeps its notes on a mint. A strategy sees one mint's notes and its fee, and proposes steps (combine, split); the wallet checks and runs them and asks again, until the strategy is satisfied. Money never leaves the account through a strategy. `brand-examples/acme/code/` is a complete example ("Combine small notes"):
 
 ```
 brand-examples/acme/code/

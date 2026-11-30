@@ -58,10 +58,6 @@
         <item quantity="one">Rearranged %1$d note into %2$d</item>
         <item quantity="other">Rearranged %1$d notes into %2$d</item>
     </plurals>
-    <plurals name="notice_renewed">
-        <item quantity="one">Renewed %1$d note</item>
-        <item quantity="other">Renewed %1$d notes</item>
-    </plurals>
     <string name="notice_moved_home">Moved %1$s to your home mint</string>
     <!-- Home's loading screen, while the wallet works on the notes. -->
     <!-- %1$d: the note being checked now, %2$d: how many notes there are. -->
@@ -71,7 +67,6 @@
     </plurals>
     <string name="home_working_combining">Combining your notes…</string>
     <string name="home_working_splitting">Splitting your notes…</string>
-    <string name="home_working_renewing">Renewing your notes…</string>
     <string name="home_working_moving_home">Moving your money to your home mint…</string>
     <!-- A mint says it doesn't know some of the account's notes (it lost its records, or misbehaves). %1$d: how many, %2$s: the mint. -->
     <plurals name="home_unknown_title">

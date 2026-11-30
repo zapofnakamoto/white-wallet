@@ -347,15 +347,11 @@ interface AppPreferences {
 }
 
 /**
- * Note policies, each account's own: auto-rotate of notes on Lightning address keys (off by default), the id of the chosen note strategy
- * (null until the user picks one; the brand's default applies, see [NoteStrategies]), maintenance notices, collecting at its home mint, the
- * fee cap for that with how long a mint whose move failed is left alone, and which mint its payments come from first.
+ * Note policies, each account's own: the id of the chosen note strategy (null until the user picks one; the brand's default applies, see
+ * [NoteStrategies]), maintenance notices, collecting at its home mint, the fee cap for that with how long a mint whose move failed is left
+ * alone, and which mint its payments come from first.
  */
 interface NotePolicies {
-    fun autoRotate(accountId: String): Flow<Boolean>
-
-    suspend fun setAutoRotate(accountId: String, enabled: Boolean)
-
     fun strategy(accountId: String): Flow<String?>
 
     suspend fun setStrategy(accountId: String, strategyId: String)
@@ -398,7 +394,6 @@ interface NotePolicies {
 
     /** Keeps policies in memory only; the default when no persistent store is given. */
     class InMemory(private val defaultStrategy: String? = null) : NotePolicies {
-        private val autoRotate = MutableStateFlow<Map<String, Boolean>>(emptyMap())
         private val strategies = MutableStateFlow<Map<String, String>>(emptyMap())
         private val collect = MutableStateFlow<Map<String, Boolean>>(emptyMap())
         private val feeCaps = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -406,10 +401,6 @@ interface NotePolicies {
         private val renewalWaits = MutableStateFlow<Map<String, Map<String, Long>>>(emptyMap())
         private val otherMintsFirst = MutableStateFlow<Map<String, Boolean>>(emptyMap())
         private val notices = MutableStateFlow<Map<String, Boolean>>(emptyMap())
-
-        override fun autoRotate(accountId: String): Flow<Boolean> = autoRotate.map { it[accountId] ?: false }
-
-        override suspend fun setAutoRotate(accountId: String, enabled: Boolean) = autoRotate.update { it + (accountId to enabled) }
 
         override fun strategy(accountId: String): Flow<String?> = strategies.map { it[accountId] ?: defaultStrategy }
 
@@ -446,7 +437,6 @@ interface NotePolicies {
         override suspend fun setMaintenanceNotices(accountId: String, enabled: Boolean) = notices.update { it + (accountId to enabled) }
 
         override suspend fun clear(accountId: String) {
-            autoRotate.update { it - accountId }
             strategies.update { it - accountId }
             notices.update { it - accountId }
             collect.update { it - accountId }

@@ -24,7 +24,6 @@ class NoticeSettingsTest {
             NotesSettingsState(noteStrategy = manual, strategies = listOf(manual), noticesOffered = offered, notices = on),
             onBack = {},
             onNoteStrategy = {},
-            onAutoRotate = {},
             onNotices = onNotices,
         )
     }

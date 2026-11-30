@@ -29,7 +29,7 @@ class CustomStrategyTest {
             mint.notes.filter { it.amountMsat > maxMsat + mint.feeBaseMsat }.map { NoteStep.Split(it.id, maxMsat) }
     }
 
-    /** Proposes only what can't be done: unknown notes, impossible amounts, rotating a wallet note. */
+    /** Proposes only what can't be done: unknown notes, impossible amounts, a combine of one note. */
     private object Nonsense : NoteStrategy {
         override val id = "nonsense"
         override val title = 0
@@ -37,7 +37,7 @@ class CustomStrategyTest {
 
         override fun plan(mint: MintNotes): List<NoteStep> =
             listOf(NoteStep.Combine(listOf("nope", "nada"))) +
-                mint.notes.flatMap { listOf(NoteStep.Split(it.id, it.amountMsat), NoteStep.Combine(listOf(it.id)), NoteStep.Rotate(it.id)) }
+                mint.notes.flatMap { listOf(NoteStep.Split(it.id, it.amountMsat), NoteStep.Combine(listOf(it.id))) }
     }
 
     private class Fixture(val mint: MockMint, val store: InMemoryWalletStore, val wallet: Wallet, val keys: AccountKeys) {
@@ -76,8 +76,8 @@ class CustomStrategyTest {
             mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 1)), 7_000)
             wallet.refresh()
             assertEquals(listOf(5_000L, 7_000), outstanding().map { it.amountMsat }.sorted())
-            // Rotating an incoming note is allowed, so Nonsense rotates both; then nothing it proposes applies.
-            assertEquals(listOf(0, 0), outstanding().map { it.purpose })
+            // Nothing Nonsense proposes applies: the notes stay as they arrived.
+            assertEquals(listOf(2, 2), outstanding().map { it.purpose })
             assertEquals(12_000, wallet.balanceMsat.first())
         }
 

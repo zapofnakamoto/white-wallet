@@ -27,8 +27,6 @@
     <string name="settings_note_strategy">Umgang mit Scheinen</string>
     <string name="settings_strategy_manual_hint">Scheine so behalten, wie sie ankommen.</string>
     <string name="settings_strategy_single">Nur einen Schein behalten</string>
-    <string name="settings_auto_renew">Scheine von deiner Lightning-Adresse automatisch erneuern</string>
-    <string name="settings_auto_renew_hint">Verschiebt jeden Schein, der an deine Lightning-Adresse gezahlt wurde, auf einen neuen Schlüssel dieser Wallet. Andere Scheine bleiben, wo sie sind.</string>
     <string name="mint_invalid">Antwortet, kann aber keine Scheine verwahren</string>
     <plurals name="mint_balance">
         <item quantity="one">%1$s in %2$d Schein</item>
@@ -44,7 +42,7 @@
         <item quantity="one">Das Konto %1$s hat sie als Haupt-Mint und dann keine, bis du dort eine andere wählst.</item>
         <item quantity="other">Die Konten %1$s haben sie als Haupt-Mint und dann keine, bis du dort jeweils eine andere wählst.</item>
     </plurals>
-    <string name="settings_notices_hint">Eine kurze Nachricht, wenn die Wallet deine Scheine von selbst zusammengelegt, aufgeteilt, erneuert oder verschoben hat.</string>
+    <string name="settings_notices_hint">Eine kurze Nachricht, wenn die Wallet deine Scheine von selbst zusammengelegt, aufgeteilt oder verschoben hat.</string>
     <string name="notes_pay_from_others_first">Zuerst von anderen Mints zahlen</string>
     <string name="notes_pay_from_others_first_hint">Zahlungen nehmen zuerst Scheine deiner anderen Mints, dann die von %1$s; so sammelt sich dein Geld bei deiner Haupt-Mint.</string>
     <string name="notes_collect_confirm_body">Wenn du das einschaltest, werden deine Scheine anderer Mints jetzt dorthin verschoben:</string>
@@ -104,7 +102,6 @@
     <string name="settings_unit_bitcoin">Bitcoin (₿)</string>
     <string name="settings_unit_sats">Sats</string>
     <string name="settings_amounts_hide_hint">Tipp: Tippe auf dein Guthaben auf dem Startbildschirm, um es auszublenden.</string>
-    <string name="settings_notes_with_renew">%1$s · automatisch erneuern an</string>
 
     <string name="backup_title">Wiederherstellungsphrase</string>
     <string name="backup_intro_next">Auf dem nächsten Bildschirm siehst du deine Wiederherstellungsphrase.</string>
@@ -184,8 +181,7 @@
 
 
     <string name="settings_strategy_manual">Manuell</string>
-    <string name="settings_auto_renew_included">In „%1$s“ enthalten.</string>
-    <string name="settings_policy_run">Letzter automatischer Lauf: %1$d zusammengelegt, %2$d aufgeteilt, %3$d erneuert, %4$d fehlgeschlagen</string>
+    <string name="settings_policy_run">Letzter automatischer Lauf: %1$d zusammengelegt, %2$d aufgeteilt, %3$d fehlgeschlagen</string>
     <string name="settings_policy_stopped">Angehalten: %1$s</string>
     <string name="settings_address_unconfirmed">Registriert (die App kann es nicht bestätigen)</string>
     <string name="addresses_intro">Zahlungen an jede dieser Adressen kommen in diesem Konto an. „Empfangen“ zeigt zuerst die Hauptadresse.</string>

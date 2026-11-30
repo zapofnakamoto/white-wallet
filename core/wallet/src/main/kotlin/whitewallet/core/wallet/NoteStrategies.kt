@@ -4,7 +4,7 @@ import whitewallet.brand.MintNotes
 import whitewallet.brand.NoteStep
 import whitewallet.brand.NoteStrategy
 
-/** Leaves notes as they arrive (auto-rotate, if on, still moves address-key notes). */
+/** Leaves notes as they arrive. */
 class ManualStrategy(override val title: Int = 0, override val description: Int = 0) : NoteStrategy {
     override val id = ID
     override val reshapesNotes = false
@@ -16,18 +16,13 @@ class ManualStrategy(override val title: Int = 0, override val description: Int 
     }
 }
 
-/** One note per mint: everything is merged (free), and a single note left on an address key is rotated. */
+/** One note per mint: everything is merged (free). A single note stays where it is, also one paid to a Lightning address. */
 class SingleNoteStrategy(override val title: Int = 0, override val description: Int = 0) : NoteStrategy {
     override val id = ID
-    override val rotatesAddressNotes = true
 
     override fun plan(mint: MintNotes): List<NoteStep> {
         val notes = mint.notes.sortedBy { it.updatedAtMillis }
-        return when {
-            notes.size > 1 -> listOf(NoteStep.Combine(notes.map { it.id }))
-            notes.singleOrNull()?.onAddressKey == true -> listOf(NoteStep.Rotate(notes.single().id))
-            else -> emptyList()
-        }
+        return if (notes.size > 1) listOf(NoteStep.Combine(notes.map { it.id })) else emptyList()
     }
 
     companion object {

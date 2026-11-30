@@ -56,7 +56,6 @@ data class NotesSettingsState(
     val noteStrategy: NoteStrategy? = null,
     /** The strategies the brand offers, in its order. */
     val strategies: List<NoteStrategy> = emptyList(),
-    val autoRotate: Boolean = false,
     /** The brand offers "collect at home mint". */
     val collectOffered: Boolean = false,
     /** Notes on other mints move to [homeHost] automatically, when the fee is at most [collectFeeCap] percent. */
@@ -68,7 +67,7 @@ data class NotesSettingsState(
     /** Payments take notes on other mints before those at [homeHost]. */
     val payFromOtherMintsFirst: Boolean = false,
     val lastPolicyRun: PolicyRun? = null,
-    /** A policy change is being applied (it may merge or rotate notes right away). */
+    /** A policy change is being applied (it may combine or split notes right away). */
     val applyingPolicy: Boolean = false,
     /** Turning collecting on: what it would move right away, and at what fee, to confirm first. */
     val collectPreview: MovePreview? = null,
@@ -96,15 +95,13 @@ class NotesSettingsViewModel @Inject constructor(private val wallet: Wallet, pri
     val state: StateFlow<NotesSettingsState> =
         combine(
                 wallet.noteStrategy,
-                wallet.autoRotate,
                 wallet.lastPolicyRun,
                 combine(applying, collectPreview, ::Pair),
                 combine(collect, home, ::Pair),
-            ) { strategy, rotate, run, (busy, preview), (collect, home) ->
+            ) { strategy, run, (busy, preview), (collect, home) ->
                 NotesSettingsState(
                     noteStrategy = strategy,
                     strategies = wallet.noteStrategies,
-                    autoRotate = rotate,
                     lastPolicyRun = run,
                     applyingPolicy = busy,
                     collectPreview = preview,
@@ -121,8 +118,6 @@ class NotesSettingsViewModel @Inject constructor(private val wallet: Wallet, pri
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesSettingsState(loaded = false))
 
     fun setNoteStrategy(strategy: NoteStrategy) = applyPolicy { wallet.setNoteStrategy(strategy.id) }
-
-    fun setAutoRotate(enabled: Boolean) = applyPolicy { wallet.setAutoRotate(enabled) }
 
     /** Off right away; on after the user saw what it would move now ([confirmCollect]), unless it would move nothing. */
     fun setCollectAtHome(enabled: Boolean) {
@@ -183,7 +178,6 @@ fun NotesSettingsRoute(onBack: () -> Unit, viewModel: NotesSettingsViewModel = h
         state,
         onBack,
         onNoteStrategy = viewModel::setNoteStrategy,
-        onAutoRotate = viewModel::setAutoRotate,
         collect =
             CollectActions(viewModel::setCollectAtHome, viewModel::setCollectFeeCap, viewModel::confirmCollect, viewModel::dismissCollect),
         onNotices = viewModel::setNotices,
@@ -199,15 +193,14 @@ class CollectActions(
 )
 
 /**
- * Note settings: the note strategy, collecting at the home mint, which mint pays first, auto-rotate, whether to be told what the wallet did
- * by itself, and what the last automatic run did.
+ * Note settings: the note strategy, collecting at the home mint, which mint pays first, whether to be told what the wallet did by itself,
+ * and what the last automatic run did.
  */
 @Composable
 fun NotesSettingsScreen(
     state: NotesSettingsState,
     onBack: () -> Unit,
     onNoteStrategy: (NoteStrategy) -> Unit,
-    onAutoRotate: (Boolean) -> Unit,
     collect: CollectActions = CollectActions(),
     onNotices: (Boolean) -> Unit = {},
     onPayFromOtherMintsFirst: (Boolean) -> Unit = {},
@@ -215,7 +208,7 @@ fun NotesSettingsScreen(
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.settings_notes), onBack) }) { padding ->
         if (!pageLoaded(state.loaded, Modifier.padding(padding))) return@Scaffold
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
-            NotePolicySettings(state, onNoteStrategy, onAutoRotate)
+            NotePolicySettings(state, onNoteStrategy)
             CollectSettings(state, collect)
             state.homeHost?.let { home ->
                 WalletListItem(
@@ -241,7 +234,7 @@ fun NotesSettingsScreen(
 }
 
 @Composable
-private fun NotePolicySettings(state: NotesSettingsState, onNoteStrategy: (NoteStrategy) -> Unit, onAutoRotate: (Boolean) -> Unit) {
+private fun NotePolicySettings(state: NotesSettingsState, onNoteStrategy: (NoteStrategy) -> Unit) {
     val current = state.noteStrategy ?: return
     // A brand that offers a single strategy leaves nothing to choose.
     if (state.strategies.size > 1) {
@@ -265,23 +258,6 @@ private fun NotePolicySettings(state: NotesSettingsState, onNoteStrategy: (NoteS
             )
         }
     }
-    val included = current.rotatesAddressNotes
-    WalletListItem(
-        headlineContent = { Text(stringResource(R.string.settings_auto_renew)) },
-        supportingContent = {
-            Text(
-                if (included) stringResource(R.string.settings_auto_renew_included, stringResource(current.title))
-                else stringResource(R.string.settings_auto_renew_hint)
-            )
-        },
-        trailingContent = {
-            WalletSwitch(
-                checked = included || state.autoRotate,
-                onCheckedChange = onAutoRotate,
-                enabled = !included && !state.applyingPolicy,
-            )
-        },
-    )
 }
 
 /** "Collect at home mint": the switch, and the fee cap while it is on. Hidden if the brand doesn't offer it. */
@@ -368,8 +344,8 @@ private fun LastRun(state: NotesSettingsState) {
     val run = state.lastPolicyRun ?: return
     val small = MaterialTheme.typography.bodySmall
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (run.merged + run.split + run.rotated + run.failed > 0) {
-            Text(stringResource(R.string.settings_policy_run, run.merged, run.split, run.rotated, run.failed), style = small)
+        if (run.merged + run.split + run.failed > 0) {
+            Text(stringResource(R.string.settings_policy_run, run.merged, run.split, run.failed), style = small)
         }
         run.collected.forEach { c ->
             Text(

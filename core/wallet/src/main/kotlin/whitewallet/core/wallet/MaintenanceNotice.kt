@@ -48,9 +48,6 @@ sealed interface MaintenanceNotice {
     /** [notes] notes combined and split into [into]. */
     data class Rearranged(val notes: Int, val into: Int, override val balanceChangeMsat: Long?) : MaintenanceNotice
 
-    /** [notes] notes renewed: moved to fresh keys, same amounts. */
-    data class Renewed(val notes: Int, override val balanceChangeMsat: Long?) : MaintenanceNotice
-
     /** Only what the balance did, for users who don't see notes. */
     data class BalanceChanged(override val balanceChangeMsat: Long) : MaintenanceNotice
 
@@ -69,7 +66,6 @@ sealed interface MaintenanceNotice {
                 run.merged > 0 && run.split > 0 -> Rearranged(run.notesReplaced, run.notesMade, change)
                 run.merged > 0 -> Combined(run.notesReplaced, run.notesMade, run.notesMadeMsat, change)
                 run.split > 0 -> Split(run.notesReplaced, run.notesMade, change)
-                run.rotated > 0 -> Renewed(run.rotated, change)
                 else -> change?.let(::BalanceChanged)
             }
         }
