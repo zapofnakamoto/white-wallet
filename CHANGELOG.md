@@ -5,6 +5,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ## [Unreleased]
 
+## [0.12.0]
+
 ### Added
 
 - A comment on a handed-out note, such as who it's for: type it on the note's page, right under the note, when you hand it
