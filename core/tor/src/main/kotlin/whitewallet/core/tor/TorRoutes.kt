@@ -13,7 +13,8 @@ import whitewallet.lnurlcash.client.Routes
  */
 class TorRoutes(
     private val tor: TorLifecycle,
-    private val forEverything: StateFlow<Boolean>,
+    /** "Connect through Tor": every host through Tor. */
+    val forEverything: StateFlow<Boolean>,
     private val devProxy: StateFlow<SocksAddress?>,
     private val connectTimeoutMillis: Long,
     private val readTimeoutMillis: Long,

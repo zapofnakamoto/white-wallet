@@ -60,6 +60,7 @@ import whitewallet.core.model.SetupStep
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
 import whitewallet.core.model.isShared
+import whitewallet.core.tor.TorStatus
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.ServiceRoot
 import whitewallet.lnurlcash.Spend
@@ -108,6 +109,12 @@ class Wallet(
     private val onWaitingForNetwork: () -> Unit = {},
     /** The phone's network connection, kept up to date: offline, a mint that doesn't answer says nothing about the mint. */
     val connection: StateFlow<Connection> = MutableStateFlow(Connection.Online),
+    /** Where the app's Tor stands (see [offlineReason], [silenceCounts]); Off for a wallet without Tor. */
+    val torStatus: StateFlow<TorStatus> = MutableStateFlow(TorStatus.Off),
+    /** Whether every request goes through Tor ("Connect through Tor"). */
+    private val torForEverything: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Whether a request to a host goes through Tor now: an onion host always, every host while [torForEverything]. */
+    private val needsTor: (host: String) -> Boolean = { false },
     /** How long [pay] waits for a melt's payment to settle before reporting it as pending (brand `sync.paymentWait`). */
     payWaitMillis: Long = 30_000L,
     /** How long a received note its mint refuses is tried again before it counts as refused (brand `notes.received.giveUpAfter`). */
@@ -237,11 +244,10 @@ class Wallet(
      */
     val offline: StateFlow<Boolean> =
         // Read once: the state starts from it, and the wait applies if the network comes before the state is first followed.
-        (connection.value == Connection.Offline).let { atStart ->
+        reasonNow().blocks().let { atStart ->
             channelFlow {
                     var wasOffline = atStart
-                    connection
-                        .map { it == Connection.Offline }
+                    combine(connection, torStatus, torForEverything) { _, _, _ -> reasonNow().blocks() }
                         .distinctUntilChanged()
                         .collectLatest { nowOffline ->
                             val back = wasOffline && !nowOffline
@@ -267,15 +273,42 @@ class Wallet(
         }
     }
 
-    /** Whether a mint that doesn't answer now is told as such: only over a network known to reach the internet ([Connection.Online]). */
-    internal fun silenceCounts(): Boolean = connection.value == Connection.Online
+    /**
+     * Why the wallet can't reach its mints now, for the screens to say, or null when it can: the phone's connection first, then Tor while
+     * every request goes through it. Only [OfflineReason.Phone] and [OfflineReason.TorStarting] make the wallet [offline]: a failed Tor is
+     * tried again by the next request, and a Tor not started yet is started by it.
+     */
+    val offlineReason: StateFlow<OfflineReason?> =
+        combine(connection, torStatus, torForEverything) { _, _, _ -> reasonNow() }.stateIn(scope, SharingStarted.Eagerly, reasonNow())
+
+    private fun reasonNow(): OfflineReason? =
+        when {
+            connection.value == Connection.Offline -> OfflineReason.Phone
+            !torForEverything.value -> null
+            else ->
+                when (val tor = torStatus.value) {
+                    is TorStatus.Starting -> OfflineReason.TorStarting(tor.percent)
+                    TorStatus.Failed -> OfflineReason.TorFailed
+                    TorStatus.Off,
+                    TorStatus.Ready -> null
+                }
+        }
+
+    private fun OfflineReason?.blocks(): Boolean = this == OfflineReason.Phone || this is OfflineReason.TorStarting
+
+    /**
+     * Whether [host] not answering now is told as such: only over a network known to reach the internet ([Connection.Online]), and for a
+     * host reached through Tor only once Tor is ready.
+     */
+    internal fun silenceCounts(host: String): Boolean =
+        connection.value == Connection.Online && !(needsTor(host) && torStatus.value != TorStatus.Ready)
 
     /**
      * [host] answered, or ([answered] false) didn't: kept for [mintsNotAnswering]. No answer is only counted over a network known to reach
      * the internet: offline, or behind a hotel's login page, it says nothing about the mint.
      */
     internal fun heardFrom(host: String, answered: Boolean = true) {
-        if (!answered && !silenceCounts()) return
+        if (!answered && !silenceCounts(host)) return
         mintAnswers.update { it + (host to MintAnswer(answered, now())) }
     }
 
@@ -1613,9 +1646,9 @@ class Wallet(
         // Without a network known to reach the internet, no answer would say anything: asking would only wait. A mint whose key didn't
         // match is asked on each refresh, as it gets nothing else: once its key matches again, it is used again.
         val before = trust.changedKeys(walletId).first()
-        if (silenceCounts()) {
-            hosts.filter { (walletId to it) !in keysCompared.value || it in before }.forEach { askMint(walletId, it, compare = true) }
-        }
+        hosts
+            .filter { silenceCounts(it) && ((walletId to it) !in keysCompared.value || it in before) }
+            .forEach { askMint(walletId, it, compare = true) }
         var result = RefreshResult(0, 0)
         for (ask in asks) {
             // Read for each account: a note found with another key ends that mint's part of the refresh for the accounts after it too.
@@ -1625,11 +1658,9 @@ class Wallet(
                 result += if (ask.accountId == active) scanned else scanned.keyChangedOnly()
             }
         }
-        if (silenceCounts()) {
-            pinged
-                .filter { it in hosts && (mintAnswers.value[it]?.atMillis ?: -1) < since }
-                .forEach { askMint(walletId, it, compare = false) }
-        }
+        pinged
+            .filter { silenceCounts(it) && it in hosts && (mintAnswers.value[it]?.atMillis ?: -1) < since }
+            .forEach { askMint(walletId, it, compare = false) }
         return result
     }
 

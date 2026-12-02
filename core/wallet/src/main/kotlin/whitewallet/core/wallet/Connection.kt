@@ -14,3 +14,15 @@ enum class Connection {
     /** A network the system found to reach the internet: a mint that doesn't answer over it is told as such. */
     Online,
 }
+
+/** Why the screens say the wallet can't reach its mints now ([Wallet.offlineReason]): the phone's reason comes first. */
+sealed interface OfflineReason {
+    /** The phone has no connection. */
+    data object Phone : OfflineReason
+
+    /** Every request goes through Tor ("Connect through Tor"), and Tor is starting, [percent] of the way. */
+    data class TorStarting(val percent: Int) : OfflineReason
+
+    /** Every request goes through Tor, and it didn't start: the next request starts it again. */
+    data object TorFailed : OfflineReason
+}
