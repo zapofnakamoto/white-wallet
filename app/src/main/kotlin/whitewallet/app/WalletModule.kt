@@ -15,6 +15,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.StateFlow
 import whitewallet.brand.NoteStrategy
 import whitewallet.core.model.AmountUnit
+import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorRoutes
 import whitewallet.core.wallet.AddressChecks
 import whitewallet.core.wallet.AddressFeeChoice
@@ -84,6 +85,8 @@ object WalletModule {
         trust: MintTrustStore,
         addressChecks: AddressChecks,
         connection: ConnectionState,
+        tor: TorLifecycle,
+        routes: TorRoutes,
     ): Wallet =
         Wallet(
             store,
@@ -107,6 +110,9 @@ object WalletModule {
                 ),
             onWaitingForNetwork = { SyncWorker.scheduleOnce(context) },
             connection = context.connection(connection),
+            torStatus = tor.status,
+            torForEverything = routes.forEverything,
+            needsTor = routes::needsTor,
             payWaitMillis = BuildConfig.SYNC_PAYMENT_WAIT_MILLIS,
             receivedGiveUpMillis = BuildConfig.RECEIVED_GIVE_UP_MILLIS,
         )
