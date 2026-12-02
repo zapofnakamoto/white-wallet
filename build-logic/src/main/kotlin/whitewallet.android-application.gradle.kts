@@ -217,12 +217,15 @@ android {
             applicationIdSuffix = ".debug"
             // en-XA (long, accented) and ar-XB (right to left) to check layouts without a translator.
             isPseudoLocalesEnabled = true
-            // The local regtest mints (dev/regtest: mint, mint2, mint3, and mint4 at its onion name, dev/regtest/tor/hs/hostname,
-            // reached through the stack's SOCKS proxy), offered in developer mode; release builds can't reach plain http.
+            // The local regtest mints (dev/regtest: mint, mint2, mint3, and mint4 at its onion name, reached through the stack's
+            // SOCKS proxy), offered in developer mode; release builds can't reach plain http. The onion name is this machine's,
+            // made at the first `regtest.sh up` (dev/regtest/tor/hs/hostname, not committed); before that, no fourth mint.
+            val onionMint =
+                providers.fileContents(rootProject.layout.projectDirectory.file("dev/regtest/tor/hs/hostname")).asText.orNull?.trim()
             buildConfigField(
                 "String",
                 "LOCAL_DEV_MINTS",
-                "\"localhost:8111,localhost:8112,localhost:8113,hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion\"",
+                "\"" + listOfNotNull("localhost:8111", "localhost:8112", "localhost:8113", onionMint).joinToString(",") + "\"",
             )
             // dev/regtest's faucet, which pays the app's own address or invoice from Receive in developer mode.
             buildConfigField("String", "LOCAL_DEV_FAUCET", "\"localhost:8110\"")

@@ -23,6 +23,7 @@ Python standard library only; it runs in the mint image, with both LND volumes m
 """
 import hashlib
 import json
+import os
 import secrets
 import ssl
 import threading
@@ -34,8 +35,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8110
 # How the app names the mints (BASE_URL, over adb reverse) and where they are inside the stack.
-# The Tor-only mint (mint4) by its onion name, as the app knows it (tor/hs/hostname); reached here inside the stack.
-MINT4 = "hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion"
+# The Tor-only mint (mint4) by its onion name, as the app knows it (tor/hs/hostname, made by regtest.sh up); reached here inside the stack.
+MINT4 = os.environ["MINT4_ONION"]
 MINTS = {
     "localhost:8111": "http://mint:8111",
     "localhost:8112": "http://mint2:8112",

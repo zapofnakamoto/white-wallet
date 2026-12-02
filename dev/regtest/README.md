@@ -10,9 +10,9 @@ A local Bitcoin regtest network with a real LNURLcash mint, for developing the w
 | `mint` | The reference mint [`lnurlcash/lnurl-mint`](https://github.com/lnurlcash/lnurl-mint), at `http://localhost:8111`, on `0.13.1` (LUD-25/26 at luds `92e430f`), as are the other mints |
 | `mint2` | A second mint (same image, 2 sat base fee) funded by `user-lnd`, at `http://localhost:8112`: for moving notes between mints. It charges 21 sats for an address (`ADDRESS_FEE_MSAT`), so holding a name, paying for it and going on without one can be tried. |
 | `mint3` | A third mint (1 sat base fee) at `http://localhost:8113` whose signing key can change: it runs on `mint-lnd` or `user-lnd`, and signs with that node's identity key. `rotate-mint3` switches the node, keeping its notes |
-| `mint4` | A Tor-only mint (1 sat base fee, on `mint-lnd`) at `http://hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion`, reached only through `socks` |
+| `mint4` | A Tor-only mint (1 sat base fee, on `mint-lnd`) at its onion name (this machine's, in `tor/hs/hostname`), reached only through `socks` |
 | `socks` | A SOCKS5 proxy standing in for Tor (`socks.py`) on `127.0.0.1:8119`: it resolves names through the stack's DNS, where `mint4` answers to its onion name |
-| `tor` | Opt-in (`up --tor`): a real Tor publishing `mint4` under the same onion name, from the committed test key in `tor/hs`. Needs the internet |
+| `tor` | Opt-in (`up --tor`): a real Tor publishing `mint4` under the same onion name, from this machine's key in `tor/hs`. Needs the internet |
 | `faucet` | [`faucet.py`](faucet.py) at `http://localhost:8110`: when the app asks, pays an address or invoice from `user-lnd` (or `mint-lnd` for `mint2`'s), like `pay`, makes an invoice for the app to pay, like `invoice`, on the node that doesn't fund the app's mint, a note, like `note`, or a plain withdraw link of its own |
 
 `up` opens a 0.1 BTC channel from `user-lnd` to `mint-lnd` (half pushed to the mint), so minting and paying work immediately. Only the mints and the faucet are exposed, on `127.0.0.1:8110` to `127.0.0.1:8113` (mint N on port 811N, the faucet on 8110), and the SOCKS proxy to the Tor-only mint on `127.0.0.1:8119` (not 9050, which a Tor on this machine may hold); `connect` reverses all five ports.
@@ -84,9 +84,9 @@ The mint's public URL is `http://localhost:8111`. `adb reverse` forwards the dev
 
 ### The Tor-only mint
 
-`mint4` is reached only by its onion name, `hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion`, which nothing but the stack's DNS knows. Like a Tor-only mint, the app reaches it through SOCKS: in a debug build, set **Developer options → Tor proxy** to `127.0.0.1:8119` (the stack's `socks`, over `adb reverse`). Developer mode then offers it at setup and under Add a mint, and **Receive → Claim a note** has a faucet button for a note from it.
+`mint4` is reached only by its onion name, which nothing but the stack's DNS knows. The first `up` makes its key with Tor, offline, in `tor/hs` (not committed: whoever holds a key can publish under its name on the Tor network), so each machine has its own name; `up` prints it, and `tor/hs/hostname` holds it. A debug build offers the name it finds there when it is built: build after the first `up`. Like a Tor-only mint, the app reaches it through SOCKS: in a debug build, set **Developer options → Tor proxy** to `127.0.0.1:8119` (the stack's `socks`, over `adb reverse`). Developer mode then offers it at setup and under Add a mint, and **Receive → Claim a note** has a faucet button for a note from it.
 
-To try the app's own Tor instead (built in, no proxy set), run `up --tor`: a real Tor publishes `mint4` under the same name on the Tor network, from the committed test key in `tor/hs` (a test key: anyone can publish under it). The first connection takes a while.
+To try the app's own Tor instead (built in, no proxy set), run `up --tor`: a real Tor publishes `mint4` under the same name on the Tor network, from this machine's key in `tor/hs`. The first connection takes a while.
 
 ## End-to-end test
 

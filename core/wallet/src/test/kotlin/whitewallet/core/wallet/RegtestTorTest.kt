@@ -30,8 +30,8 @@ import whitewallet.lnurlcash.client.Routes
 class RegtestTorTest {
     @BeforeEach fun requireStack() = Regtest.requireStack()
 
-    /** The Tor-only mint, by the name of the stack's committed test key. */
-    private val onion = File("../../dev/regtest/tor/hs/hostname").readText().trim()
+    /** The Tor-only mint, by the name this machine's stack made (tor/hs/hostname); read only once the stack is known to run. */
+    private val onion by lazy { File("../../dev/regtest/tor/hs/hostname").readText().trim() }
 
     /** The routes the requests took, by host. */
     private val taken = Collections.synchronizedList(mutableListOf<Pair<String, Route>>())

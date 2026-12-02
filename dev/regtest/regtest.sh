@@ -15,9 +15,12 @@ MINT2_URL="http://localhost:8112"
 MINT2_PORT=8112
 MINT3_URL="http://localhost:8113"
 MINT3_PORT=8113
-# The Tor-only mint: its onion name (the committed test key in tor/hs) only resolves through the stack's SOCKS proxy.
-MINT4_HOST="hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion"
+# The Tor-only mint: its onion name only resolves through the stack's SOCKS proxy. Its key is this machine's, made at the
+# first `up` (tor/hs, not committed: whoever holds a key can publish under its name on the Tor network).
+HS="$DIR/tor/hs"
+MINT4_HOST="$(cat "$HS/hostname" 2>/dev/null || true)"
 MINT4_URL="http://$MINT4_HOST"
+export MINT4_ONION="$MINT4_HOST"
 SOCKS_PORT=8119
 SOCKS=(--socks5-hostname "127.0.0.1:$SOCKS_PORT")
 FAUCET_PORT=8110
@@ -29,6 +32,25 @@ die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 btc() { "${COMPOSE[@]}" exec -T bitcoind bitcoin-cli -regtest -rpcuser=dev -rpcpassword=dev "$@"; }
 lncli_user() { "${COMPOSE[@]}" exec -T user-lnd lncli --network=regtest "$@"; }
 lncli_mint() { "${COMPOSE[@]}" exec -T mint-lnd lncli --network=regtest "$@"; }
+
+# The Tor-only mint's key and onion name, made once on this machine by Tor itself, offline (no Tor network needed).
+onion_key() {
+    [[ -s "$HS/hostname" ]] && return
+    log "making the Tor-only mint's onion key (tor/hs)"
+    mkdir -p "$HS"
+    docker run --rm -v "$HS:/hs" alpine:3.20 sh -c '
+        apk add --no-cache tor >/dev/null
+        mkdir -p /tmp/hs && chmod 700 /tmp/hs
+        tor --DataDirectory /tmp/data --HiddenServiceDir /tmp/hs --HiddenServicePort "80 127.0.0.1:80" --SocksPort 0 \
+            --DisableNetwork 1 >/dev/null &
+        until [ -s /tmp/hs/hostname ]; do sleep 1; done
+        kill $!
+        cp /tmp/hs/hs_ed25519_secret_key /tmp/hs/hs_ed25519_public_key /tmp/hs/hostname /hs/
+        chown '"$(id -u):$(id -g)"' /hs/*' || die "couldn't make the onion key"
+    MINT4_HOST="$(cat "$HS/hostname")"
+    MINT4_URL="http://$MINT4_HOST"
+    export MINT4_ONION="$MINT4_HOST"
+}
 
 # wait_for <description> <timeout seconds> <command...>
 wait_for() {
@@ -87,6 +109,7 @@ adb_reverse() {
 cmd_up() {
     # --tor: also a real Tor publishing the fourth mint under its onion name (needs the internet).
     [[ "${1:-}" == "--tor" ]] && COMPOSE+=(--profile tor)
+    onion_key
     log "starting the stack (lnurl-mint $MINT_VERSION)"
     "${COMPOSE[@]}" up -d
     wait_for "bitcoind" 60 btc getblockchaininfo
@@ -313,7 +336,7 @@ cmd_note() {
             --bech32) bech32=true ;;
             --mint2) mint_url="$MINT2_URL" ;;
             --mint3) mint_url="$MINT3_URL" ;;
-            --mint4) mint_url="$MINT4_URL"; via=("${SOCKS[@]}") ;;
+            --mint4) [[ -n "$MINT4_HOST" ]] || die "no Tor-only mint on this machine yet: run $0 up"; mint_url="$MINT4_URL"; via=("${SOCKS[@]}") ;;
             ''|*[!0-9]*) die "usage: $0 note [sats] [--mint2|--mint3|--mint4] [--bech32] [--type|--open]" ;;
             *) sats="$arg" ;;
         esac
