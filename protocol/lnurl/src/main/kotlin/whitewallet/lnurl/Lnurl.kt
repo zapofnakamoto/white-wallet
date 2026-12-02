@@ -1,6 +1,7 @@
 package whitewallet.lnurl
 
 import fr.acinq.bitcoin.Bech32
+import java.net.IDN
 import java.net.URI
 import java.net.URLEncoder
 
@@ -8,6 +9,7 @@ import java.net.URLEncoder
 public object Lnurl {
     private val LUD17_SCHEMES = setOf("lnurlw", "lnurlp", "lnurlc", "keyauth")
     private val ADDRESS = Regex("^([a-z0-9\\-_.+]+)@([a-z0-9\\-.]+(:[0-9]{1,5})?)$", RegexOption.IGNORE_CASE)
+    private val SCHEME_AUTHORITY = Regex("^([A-Za-z][A-Za-z0-9+.-]*://)([^/?#]*)(.*)$", RegexOption.DOT_MATCHES_ALL)
     private val WELL_KNOWN_LNURLP = Regex("^(https?://[^/]+)/\\.well-known/lnurlp/([^/?#]+)$")
 
     /** A canonical dotted-decimal IPv4 address in 127.0.0.0/8: four octets 0–255, no leading zeros. */
@@ -80,7 +82,8 @@ public object Lnurl {
 
     public fun host(url: String): String? = runCatching { URI(url).rawAuthority }.getOrNull()
 
-    private fun resolveUrl(value: String): String? {
+    private fun resolveUrl(input: String): String? {
+        val value = asciiHost(input)
         val uri = runCatching { URI(value) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
@@ -91,6 +94,20 @@ public object Lnurl {
             "http" -> if (isOnionOrLoopback(host)) "http://$rest" else null
             else -> null
         }
+    }
+
+    /**
+     * [value] with a Unicode host name in its A-label (punycode) form, which `java.net.URI` reads as a host and LUD-25 names the mint by;
+     * anything else as it is.
+     */
+    private fun asciiHost(value: String): String {
+        val (scheme, authority, rest) = SCHEME_AUTHORITY.matchEntire(value)?.destructured ?: return value
+        if (authority.all { it.code < 0x80 }) return value
+        val userinfo = authority.substringBeforeLast('@', "")
+        val hostPort = authority.substringAfterLast('@')
+        val port = hostPort.substringAfter(':', "")
+        val host = runCatching { IDN.toASCII(hostPort.substringBefore(':'), IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return value
+        return scheme + userinfo.let { if (it.isEmpty()) "" else "$it@" } + host + port.let { if (it.isEmpty()) "" else ":$it" } + rest
     }
 
     private fun schemeFor(hostWithPort: String): String {

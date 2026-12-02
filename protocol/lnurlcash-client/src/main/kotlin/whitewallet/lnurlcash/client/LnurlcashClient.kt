@@ -22,6 +22,7 @@ import whitewallet.lnurlcash.protocol.MutationClassifier
 import whitewallet.lnurlcash.protocol.MutationOutcome
 import whitewallet.lnurlcash.protocol.MutationType
 import whitewallet.lnurlcash.protocol.NoteInfo
+import whitewallet.lnurlcash.protocol.PresentedKey
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.protocol.Registration
 import whitewallet.lnurlcash.protocol.Requests
@@ -125,6 +126,34 @@ public class LnurlcashClient(
     /** The service's withdraw discovery document, which carries `mintPubkey` on the reference mints. */
     public suspend fun withdrawDiscovery(host: String): WithdrawDiscovery =
         WithdrawDiscovery.from(mintGet(Requests.serviceWithdrawDiscoveryUrl(host)))
+
+    /**
+     * The signing key the mint at [host] presents: its withdraw discovery's `mintPubkey`, as the reference mints publish it; where the
+     * discovery isn't served or names none, the `mintPubkey` of its mint payRequest ([pay], if the caller has it, else asked), which
+     * fd80cdd requires while making the discovery a MAY. Both there and different: no key, which a pinned mint reads as a changed one.
+     * Throws [IOException] when the mint can't be reached, [ProtocolViolation] when the discovery isn't the mint's answer and the
+     * payRequest names no key (a mint on 92e430f shows its key only on the discovery, so that is no answer about its key).
+     */
+    public suspend fun mintKey(host: String, pay: MintingPayRequest? = null): PresentedKey {
+        var unread: ProtocolViolation? = null
+        val discovered =
+            try {
+                withdrawDiscovery(host).mintPubkey
+            } catch (e: ProtocolViolation) {
+                unread = e
+                null
+            }
+        if (discovered != null && pay == null) return PresentedKey(discovered)
+        val fromPay = (pay ?: servicePayRequest(host)).mintPubkey
+        if (fromPay == null && unread != null) throw unread
+        return PresentedKey(
+            when {
+                discovered == null -> fromPay
+                fromPay == null || fromPay == discovered -> discovered
+                else -> null
+            }
+        )
+    }
 
     /** Looks a note up by its output key without disclosing the spend. Throws NoteLookupError if unknown or spent. */
     public suspend fun lookup(withdrawUrl: String, q: ByteVector32): NoteInfo =

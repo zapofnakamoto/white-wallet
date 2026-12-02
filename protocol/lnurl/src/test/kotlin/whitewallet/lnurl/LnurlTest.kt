@@ -99,6 +99,14 @@ class LnurlTest {
     }
 
     @Test
+    fun `a Unicode host resolves to its A-label`() {
+        assertEquals("https://xn--bcher-kva.example/w", Lnurl.resolve("https://Bücher.example/w"))
+        assertEquals("https://xn--bcher-kva.example:8443/w?k1=ab", Lnurl.resolve("lnurlw://bücher.example:8443/w?k1=ab"))
+        assertEquals("https://u@xn--bcher-kva.example/w", Lnurl.resolve("https://u@bücher.example/w"))
+        assertEquals("https://mint.example/w?q=ü", Lnurl.resolve("https://mint.example/w?q=ü"), "only the host")
+    }
+
+    @Test
     fun `mint addresses`() {
         // A mint address is a Lightning Address or an LNURL that resolves to a pay URL, never a raw note URL.
         for (c in resolution.objects("mint")) {

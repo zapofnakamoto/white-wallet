@@ -63,22 +63,45 @@ public object Cx1 {
     }
 }
 
-/** A decoded `cs1` certificate: the amount from its prefix and the 65-byte `r || s || recovery-id` signature. */
-public data class Cs1(val amountMsat: Long, val signature: ByteVector) {
+/**
+ * `cs<amount>1<...>`: a mint's certificate over a note (LUD-25 "Offline verification"): `r || s || recovery-id || u32 t` (69 bytes), signed
+ * over a message that ends in `":" || t`. Told apart by its size, also 92e430f's form without `t` ([Spec92e430f.CERTIFICATE_SIZE]), which
+ * stored notes carry.
+ */
+public data class Cs1(
+    val amountMsat: Long,
+    /** `r || s || recovery-id`, 65 bytes, in either form. */
+    val signature: ByteVector,
+    /** `t`, the Unix time the mint signed at, in seconds; null for a certificate of 92e430f's form ([Spec92e430f]), which has none. */
+    val signedAt: Long? = null,
+) {
     init {
         require(amountMsat > 0) { "amount must be positive" }
-        require(signature.size() == 65) { "signature must be 65 bytes" }
+        require(signature.size() == SIGNATURE_SIZE) { "signature must be 65 bytes" }
+        require(signedAt == null || signedAt in 0..U32_MAX) { "t must be a u32" }
     }
 
-    public fun encode(): String = Bech32m.encode("cs" + Bolt11Amount.encode(amountMsat), signature.toByteArray())
+    public fun encode(): String {
+        val t = signedAt?.let { t -> ByteArray(4) { ((t ushr (24 - 8 * it)) and 0xff).toByte() } } ?: ByteArray(0)
+        return Bech32m.encode("cs" + Bolt11Amount.encode(amountMsat), signature.toByteArray() + t)
+    }
 
     public companion object {
+        private const val SIGNATURE_SIZE = 65
+        private const val TIMED_SIZE = 69
+        private const val U32_MAX = 0xffffffffL
+
         public fun decode(value: String): Cs1? {
             val (hrp, data) = Bech32m.decode(value) ?: return null
-            // r || s || recovery-id, and a recovery id is 0 to 3.
-            if (!hrp.startsWith("cs") || data.size != 65 || data[64].toInt() !in 0..3) return null
+            // r || s || recovery-id [|| u32 t], and a recovery id is 0 to 3.
+            if (!hrp.startsWith("cs") || (data.size != Spec92e430f.CERTIFICATE_SIZE && data.size != TIMED_SIZE)) return null
+            if (data[SIGNATURE_SIZE - 1].toInt() !in 0..3) return null
             val amount = Bolt11Amount.decode(hrp.removePrefix("cs")) ?: return null
-            return Cs1(amount, ByteVector(data))
+            val signedAt =
+                if (data.size == TIMED_SIZE)
+                    (SIGNATURE_SIZE until TIMED_SIZE).fold(0L) { acc, i -> (acc shl 8) or (data[i].toLong() and 0xff) }
+                else null
+            return Cs1(amount, ByteVector(data.copyOfRange(0, SIGNATURE_SIZE)), signedAt)
         }
     }
 }
