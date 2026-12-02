@@ -2,6 +2,7 @@ package whitewallet.core.designsystem
 
 import android.content.Context
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,7 +11,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -22,19 +25,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttp
+import whitewallet.lnurl.Lnurl
 
 /**
  * A mint's host, the part that tells it from others bolder ([distinctiveName]: "mint.**example**.com"), so a look-alike host stands out.
  * Too long for its line, it breaks after a dot ("mint." / "example"), never inside a name: Android doesn't break there by itself. Read
- * aloud and found by tests as the host itself. A name on its own, never inside a sentence.
+ * aloud and found by tests as the host itself. A name on its own, never inside a sentence. A Tor-only host (an onion service) carries a
+ * "Tor" label after it, read aloud with it.
  */
 @Composable
 fun HostText(host: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val context = LocalContext.current.applicationContext
     val weight = style.fontWeight ?: FontWeight.Normal
+    val torLabel = stringResource(R.string.tor_label).takeIf { Lnurl.isOnion(host) }
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
     val text =
-        remember(host, weight) {
+        remember(host, weight, torLabel, labelColor) {
             // Before the first lookup: a list OkHttp failed to read stays unread for the whole process.
             publicSuffixes(context)
             val name = distinctiveName(host)
@@ -48,12 +55,17 @@ fun HostText(host: String, modifier: Modifier = Modifier, style: TextStyle = Loc
                     }
                     append(breakable(host.substring(name.last + 1)))
                 }
+                // Kept with the name's end: a no-break space before it.
+                torLabel?.let {
+                    withStyle(SpanStyle(color = labelColor, fontWeight = FontWeight.Normal)) { append("\u00A0\u00B7\u00A0$it") }
+                }
             }
         }
     Text(
         text,
         modifier.clearAndSetSemantics {
             this.text = AnnotatedString(host)
+            torLabel?.let { contentDescription = "$host, $it" }
             getTextLayoutResult { results -> layout?.let(results::add) != null }
         },
         style = style,

@@ -121,6 +121,30 @@ class AddMintScreenTest {
     }
 
     @Test
+    fun aTorOnlyMintBecomingHomeWarns() {
+        show(
+            pick.copy(
+                step = AddMintStep.Info,
+                preview = preview.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                becomesHome = true,
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun aTorOnlyMintAddedBesideTheHomeDoesNotWarn() {
+        show(
+            pick.copy(
+                step = AddMintStep.Info,
+                preview = preview.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                becomesHome = false,
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertDoesNotExist()
+    }
+
+    @Test
     fun whatTheMintIsShowsBeforeAnythingIsAdded() {
         var added = false
         var back = false

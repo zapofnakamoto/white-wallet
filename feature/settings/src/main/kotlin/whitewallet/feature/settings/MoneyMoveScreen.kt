@@ -56,6 +56,7 @@ import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
 import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCheckbox
 import whitewallet.core.designsystem.WalletLinearProgress
@@ -416,6 +417,8 @@ private fun PickContent(state: MoneyMoveState, actions: MoneyMoveActions) {
     // Nothing picked yet (a new home with several to choose from): the picker opens at once, and "Choose" opens it again.
     var picking by rememberSaveable(state.target == null) { mutableStateOf(state.target == null) }
     TargetLine(state, picking, { picking = it }, actions.onTarget)
+    // A new home: its Lightning address is where others pay.
+    if (state.changingHome) state.target?.let { TorOnlyAddressWarning(it) }
     state.error?.let { ErrorText(it) }
     // Going on is the way to try again: it starts Tor again.
     if (state.tor != null) TorLine(state.tor, onRetry = null)
