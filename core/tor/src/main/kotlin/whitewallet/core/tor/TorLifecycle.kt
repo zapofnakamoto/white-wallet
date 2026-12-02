@@ -21,7 +21,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * When Tor runs. It starts when a request needs it ([socks]), never before, and runs while anything holds it ([hold]: the app in the
  * foreground, a background sync, each request on it); [stopAfterMillis] after the last hold closes, it stops. A request on Tor holds it, so
  * Tor never stops under a request that may have landed. A start that takes longer than [startWaitMillis] fails: requests that need Tor are
- * refused until the next one starts it again.
+ * refused until the next one starts it again. A Tor that ends by itself is Off: requests start it again, and a mint's silence meanwhile
+ * isn't the mint's.
  */
 class TorLifecycle(
     private val engine: TorEngine,
@@ -38,6 +39,9 @@ class TorLifecycle(
     private var holds = 0
     private var stopping: Job? = null
 
+    /** Which start the running Tor is of: a late word from an earlier one is ignored. */
+    private var run = 0
+
     /** Tor's SOCKS port, starting Tor if it isn't running; null if it didn't start in time. Call it under a [hold]. */
     suspend fun socks(): SocksAddress? {
         val start = lock.withLock {
@@ -51,11 +55,15 @@ class TorLifecycle(
 
     private suspend fun start(): SocksAddress? {
         state.value = TorStatus.Starting(0)
+        val thisRun = lock.withLock { ++run }
         // Progress counts only while starting: an engine may report it again later, which must not take Ready back.
         val started =
             try {
                 withTimeoutOrNull(startWaitMillis) {
-                    engine.start { p -> state.update { if (it is TorStatus.Starting) TorStatus.Starting(p.coerceIn(0, 100)) else it } }
+                    engine.start(
+                        onProgress = { p -> state.update { if (it is TorStatus.Starting) TorStatus.Starting(p.coerceIn(0, 100)) else it } },
+                        onStopped = { scope.launch { stopped(thisRun) } },
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -75,6 +83,13 @@ class TorLifecycle(
             }
             started
         }
+    }
+
+    /** Tor of [thatRun] ended by itself: Off, so the next request starts it again. Not a start still going, nor a later run. */
+    private suspend fun stopped(thatRun: Int) = lock.withLock {
+        if (thatRun != run || address == null) return@withLock
+        address = null
+        state.value = TorStatus.Off
     }
 
     /** Keeps Tor running (it doesn't start it) until closed. */

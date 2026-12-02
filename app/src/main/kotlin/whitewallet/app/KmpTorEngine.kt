@@ -20,6 +20,7 @@ import whitewallet.core.tor.TorEngine
  */
 class KmpTorEngine(context: Context) : TorEngine {
     @Volatile private var onProgress: (Int) -> Unit = {}
+    @Volatile private var onStopped: () -> Unit = {}
 
     private val runtime: TorRuntime by lazy {
         val environment =
@@ -31,14 +32,17 @@ class KmpTorEngine(context: Context) : TorEngine {
         TorRuntime.Builder(environment) {
             observerStatic(RuntimeEvent.STATE, OnEvent.Executor.Immediate) { state ->
                 if (state.daemon.isOn) onProgress(state.daemon.bootstrap.toInt())
+                // Off without stop(), which drops the listener first: Tor's process ended by itself.
+                else if (state.daemon.isOff) onStopped()
             }
             // A port Tor picks: 9050 may be taken by another Tor on the phone (Orbot).
             config { TorOption.__SocksPort.configure { auto() } }
         }
     }
 
-    override suspend fun start(onProgress: (Int) -> Unit): SocksAddress {
+    override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress {
         this.onProgress = onProgress
+        this.onStopped = onStopped
         runtime.startDaemonAsync()
         while (true) {
             val socks = runtime.listeners().socks.firstOrNull()
@@ -49,6 +53,7 @@ class KmpTorEngine(context: Context) : TorEngine {
 
     override suspend fun stop() {
         onProgress = {}
+        onStopped = {}
         runtime.stopDaemonAsync()
     }
 

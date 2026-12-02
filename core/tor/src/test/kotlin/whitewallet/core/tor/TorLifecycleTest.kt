@@ -32,6 +32,38 @@ class TorLifecycleTest {
     }
 
     @Test
+    fun torDyingWhileReadyIsOffAndTheNextRequestStartsItAgain() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val hold = tor.hold()
+        tor.socks()
+        assertEquals(TorStatus.Ready, tor.status.value)
+        engine.dies()
+        runCurrent()
+        // Not Ready: a mint's silence now isn't the mint's.
+        assertEquals(TorStatus.Off, tor.status.value)
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks())
+        assertEquals(2, engine.starts)
+        assertEquals(TorStatus.Ready, tor.status.value)
+        hold.close()
+    }
+
+    @Test
+    fun aLateWordFromAnEarlierRunDoesNotTakeReadyBack() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val hold = tor.hold()
+        tor.socks()
+        engine.dies()
+        runCurrent()
+        tor.socks()
+        engine.earlierRunSaysStopped()
+        runCurrent()
+        assertEquals(TorStatus.Ready, tor.status.value)
+        hold.close()
+    }
+
+    @Test
     fun startWaitEndsInFailed() = runTest {
         val engine = FakeTorEngine(hangs = true)
         val tor = tor(engine)
