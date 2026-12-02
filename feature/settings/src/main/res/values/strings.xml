@@ -430,7 +430,7 @@
 
     <!-- Developer options: a SOCKS proxy instead of the app's own Tor. -->
     <string name="developer_tor_proxy" translatable="false">Tor proxy</string>
-    <string name="developer_tor_proxy_hint" translatable="false">host:port of a SOCKS proxy used instead of the app\'s own Tor, e.g. 10.0.2.2:9050 for the regtest stack\'s. Empty: the app\'s own Tor.</string>
+    <string name="developer_tor_proxy_hint" translatable="false">host:port of a SOCKS proxy used instead of the app\'s own Tor, e.g. 127.0.0.1:8119 for the regtest stack\'s (dev/regtest). Empty: the app\'s own Tor.</string>
     <string name="developer_tor_proxy_invalid" translatable="false">Not a host:port: the app\'s own Tor is used.</string>
     <string name="developer_tor_status" translatable="false">Tor: %1$s</string>
     <!-- Developer options: requests behave as on a bad connection. -->
