@@ -9,6 +9,10 @@
     <string name="home_mint_is_home_key_changed">Haupt-Mint · Signaturschlüssel passt nicht</string>
     <string name="home_mint_silent_title_home">Deine Haupt-Mint, %1$s, antwortet nicht</string>
     <string name="home_mint_silent_title">%1$s antwortet nicht</string>
+    <string name="home_tor_mark_off">Tor: nicht verbunden</string>
+    <string name="home_tor_mark_starting">Tor: verbindet</string>
+    <string name="home_tor_mark_ready">Tor: verbunden</string>
+    <string name="home_tor_mark_failed">Tor: keine Verbindung</string>
     <string name="home_mint_silent_title_home_tor">Deine Haupt-Mint, %1$s, antwortet nicht über Tor</string>
     <string name="home_mint_silent_title_tor">%1$s antwortet nicht über Tor</string>
     <plurals name="home_mints_silent_title_tor">

@@ -14,6 +14,7 @@ import whitewallet.core.model.Mint
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.AddressEntry
 import whitewallet.core.wallet.AddressStatus
 import whitewallet.core.wallet.Collected
@@ -282,6 +283,19 @@ private fun DerivedKeysPreview() =
 @WalletPreviews
 @Composable
 private fun SecuritySettingsPreview() = SecuritySettingsScreen(appLock = true, available = true, onBack = {}, onAppLock = {})
+
+/** "Connect through Tor" on, and Tor carrying the connections: said under the switch. */
+@WalletPreviews
+@Composable
+private fun SecurityTorConnectedPreview() =
+    SecuritySettingsScreen(
+        appLock = false,
+        available = true,
+        onBack = {},
+        connectThroughTor = true,
+        torStatus = TorStatus.Ready,
+        onAppLock = {},
+    )
 
 @WalletPreviews
 @Composable

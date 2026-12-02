@@ -47,6 +47,7 @@ class PreviewsTest {
                 "MoneyMovePreview",
                 "DisplaySettingsPreview",
                 "SecuritySettingsPreview",
+                "SecurityTorConnectedPreview",
                 "AboutPreview",
                 "DeveloperSettingsPreview",
                 "LocalRegtestPreview",
@@ -73,6 +74,8 @@ class PreviewsTest {
                 // Problems and waits on the other screens
                 "HomeOfflinePreview",
                 "HomeTorStartingPreview",
+                "HomeTorReadyPreview",
+                "HomeTorFailedPreview",
                 "HomeUpdateFailedPreview",
                 "HomeWorkingPreview",
                 "HomeMintNotAnsweringPreview",

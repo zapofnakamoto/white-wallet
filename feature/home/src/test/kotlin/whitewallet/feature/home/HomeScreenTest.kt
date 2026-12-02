@@ -53,6 +53,7 @@ import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice
@@ -69,6 +70,7 @@ class HomeScreenTest {
         onRefresh: () -> Unit = {},
         withNotesTab: Boolean = false,
         received: ReceivedNoteActions = ReceivedNoteActions(),
+        onOpenTor: () -> Unit = {},
     ) = compose.setContent {
         HomeScreen(
             "Wallet",
@@ -85,6 +87,7 @@ class HomeScreenTest {
             onOpenMint = onOpenMint,
             received = received,
             notesTab = if (withNotesTab) NotesTabSlot(refreshing = false, onRefresh = {}, content = { Text("the notes") }) else null,
+            onOpenTor = onOpenTor,
         )
     }
 
@@ -464,6 +467,53 @@ class HomeScreenTest {
         compose.onNodeWithText(text(DesignR.string.attention_not_answering_home_line)).assertExists()
         compose.onNodeWithText(text(DesignR.string.check_again)).performClick()
         assertEquals(1, refreshed)
+    }
+
+    @Test
+    fun theTorMarkSaysTorsStateAndOpensWhereItIsSwitched() {
+        var opened = 0
+        val states =
+            mapOf(
+                TorStatus.Off to R.string.home_tor_mark_off,
+                TorStatus.Starting(40) to R.string.home_tor_mark_starting,
+                TorStatus.Ready to R.string.home_tor_mark_ready,
+                TorStatus.Failed to R.string.home_tor_mark_failed,
+            )
+        var mark by mutableStateOf<TorStatus?>(TorStatus.Off)
+        compose.setContent {
+            HomeScreen(
+                "Wallet",
+                HomeState(activeAccountId = "a", torMark = mark),
+                history = { emptyList() },
+                onSend = {},
+                onReceive = {},
+                onRefresh = {},
+                onSettings = {},
+                onBackup = {},
+                onDismissBackup = {},
+                accountActions = AccountActions({}, {}, {}),
+                onOpenTor = { opened++ },
+            )
+        }
+        for ((status, description) in states) {
+            mark = status
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription(text(description)).assertExists()
+        }
+        compose.onNodeWithContentDescription(text(R.string.home_tor_mark_failed)).performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun noTorMarkWhileTheWalletDoesNotUseTor() {
+        show(HomeState(activeAccountId = "a", torMark = null))
+        for (description in
+            listOf(
+                R.string.home_tor_mark_off,
+                R.string.home_tor_mark_starting,
+                R.string.home_tor_mark_ready,
+                R.string.home_tor_mark_failed,
+            )) compose.onNodeWithContentDescription(text(description)).assertDoesNotExist()
     }
 
     @Test

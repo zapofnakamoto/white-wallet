@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import whitewallet.core.model.Mint
 import whitewallet.core.model.TorNote
 import whitewallet.core.tor.TorStatus
 import whitewallet.lnurl.Lnurl
@@ -22,10 +23,12 @@ class WalletTorTest {
     private val connection = MutableStateFlow(Connection.Online)
     private val tor = MutableStateFlow<TorStatus>(TorStatus.Off)
     private val everything = MutableStateFlow(false)
+    private val store = InMemoryWalletStore()
+    private val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
 
     private fun TestScope.wallet() =
         Wallet(
-                InMemoryWalletStore(),
+                store,
                 InMemorySeedStore(),
                 LnurlcashClient(),
                 connection = connection,
@@ -44,6 +47,80 @@ class WalletTorTest {
         runCurrent()
         assertEquals(OfflineReason.TorStarting(40), wallet.offlineReason.value)
         assertTrue(wallet.offline.value)
+    }
+
+    /** The active wallet with a mint at [host], held in the store as one the wallet added. */
+    private suspend fun withMint(wallet: Wallet, host: String) {
+        wallet.createWallet("Main")
+        val walletId = checkNotNull(store.account(checkNotNull(store.currentAccountId()))).walletId
+        store.saveMint(Mint(walletId, host, "http://$host/w", null, 1_000, 100_000_000, null, null))
+    }
+
+    @Test
+    fun aTorOnlyMintInTheWalletShowsTheTorLineWithTheSwitchOff() = runTest {
+        val wallet = wallet()
+        tor.value = TorStatus.Starting(30)
+        withMint(wallet, "mint.example")
+        runCurrent()
+        assertNull(wallet.torNote.value, "no Tor-only mint: nothing about Tor")
+        assertEquals(false, wallet.usesTor.value)
+        store.saveMint(
+            Mint(
+                checkNotNull(store.account(checkNotNull(store.currentAccountId()))).walletId,
+                onion,
+                "http://$onion/w",
+                null,
+                1_000,
+                100_000_000,
+                null,
+                null,
+            )
+        )
+        runCurrent()
+        assertEquals(TorNote.Connecting(30), wallet.torNote.value)
+        assertEquals(true, wallet.usesTor.value)
+        // Only the switch makes the whole wallet wait for Tor: the other mints are reached directly meanwhile.
+        assertNull(wallet.offlineReason.value)
+    }
+
+    @Test
+    fun theSwitchAloneMeansTheWalletUsesTor() = runTest {
+        val wallet = wallet()
+        withMint(wallet, "mint.example")
+        runCurrent()
+        everything.value = true
+        runCurrent()
+        assertEquals(true, wallet.usesTor.value)
+    }
+
+    @Test
+    fun theTorMarkShowsTorsStateWhileTheWalletUsesTor() = runTest {
+        val wallet = wallet()
+        withMint(wallet, onion)
+        runCurrent()
+        tor.value = TorStatus.Starting(30)
+        runCurrent()
+        assertEquals(TorStatus.Starting(30), wallet.torMark.value)
+        tor.value = TorStatus.Ready
+        runCurrent()
+        assertEquals(TorStatus.Ready, wallet.torMark.value)
+        tor.value = TorStatus.Failed
+        runCurrent()
+        assertEquals(TorStatus.Failed, wallet.torMark.value)
+        // Offline, Tor can't connect: not connected, not failed.
+        connection.value = Connection.Offline
+        runCurrent()
+        assertEquals(TorStatus.Off, wallet.torMark.value)
+    }
+
+    @Test
+    fun noTorMarkWhileTheWalletDoesNotUseTor() = runTest {
+        val wallet = wallet()
+        withMint(wallet, "mint.example")
+        runCurrent()
+        tor.value = TorStatus.Ready
+        runCurrent()
+        assertNull(wallet.torMark.value)
     }
 
     @Test
