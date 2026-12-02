@@ -7,7 +7,8 @@ import kotlinx.coroutines.delay
 class FakeTorEngine(private val progress: List<Int> = listOf(10, 60), var hangs: Boolean = false) : TorEngine {
     var starts = 0
     var stops = 0
-    val running: Boolean get() = starts > stops
+    val running: Boolean
+        get() = starts > stops
 
     override suspend fun start(onProgress: (Int) -> Unit): SocksAddress {
         starts++

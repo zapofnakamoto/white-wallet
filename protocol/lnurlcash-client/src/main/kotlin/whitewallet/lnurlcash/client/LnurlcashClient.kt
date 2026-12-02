@@ -82,7 +82,9 @@ public class LnurlcashClient(
     /** Same settings and interceptors, but keeps no idle connections, so every request opens a fresh one. */
     private val freshConnectionHttp: OkHttpClient = this.http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
 
-    /** The clients for each SOCKS route, pooled and fresh, built once from [http] and [freshConnectionHttp]: same settings, interceptors. */
+    /**
+     * The clients for each SOCKS route, pooled and fresh, built once from [http] and [freshConnectionHttp]: same settings, interceptors.
+     */
     private val socksClients = ConcurrentHashMap<Pair<Route.Socks, Boolean>, OkHttpClient>()
 
     private fun clientFor(route: Route, fresh: Boolean): OkHttpClient =

@@ -22,8 +22,8 @@ public sealed interface Route {
 /**
  * Where [LnurlcashClient] sends a request, asked for every request before anything is sent. The rules copied from the starter's
  * `OkHttpTransport`: an onion host (`*.onion`, [Lnurl.isOnion]) goes out only through SOCKS, which gets the name unresolved; any other
- * route for it is refused with [RouteRefused] before anything is sent, never as a transport failure (a mutation would read that as one
- * that may have landed).
+ * route for it is refused with [RouteRefused] before anything is sent, never as a transport failure (a mutation would read that as one that
+ * may have landed).
  */
 public interface Routes {
     /**
@@ -56,8 +56,8 @@ public class RouteRefused(public val host: String, public val reason: Reason) : 
 }
 
 /**
- * The resolver every client uses, as a backstop to [Routes]: an onion name is never given to [delegate] (RFC 7686: no DNS lookup, an
- * error without Tor). Through SOCKS no name is resolved here at all.
+ * The resolver every client uses, as a backstop to [Routes]: an onion name is never given to [delegate] (RFC 7686: no DNS lookup, an error
+ * without Tor). Through SOCKS no name is resolved here at all.
  */
 internal class NoOnionDns(private val delegate: Dns) : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
