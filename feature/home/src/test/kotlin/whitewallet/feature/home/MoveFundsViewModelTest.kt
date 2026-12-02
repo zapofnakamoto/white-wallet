@@ -15,11 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -37,6 +35,7 @@ import whitewallet.core.wallet.MoveFailure
 import whitewallet.core.wallet.MoveResult
 import whitewallet.core.wallet.MoveStayed
 import whitewallet.core.wallet.StayReason
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -83,17 +82,18 @@ class MoveFundsViewModelTest {
     private fun note(id: String, at: String, msat: Long) = Note(id, "a", at, NoteKind.KeyPath, 0, 0, msat, null, NoteState.Outstanding, 0)
 
     // The view model runs on the test's dispatcher: a test waits for a state as it comes, with no clock of its own.
-    @BeforeTest fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+    private val main = TestMain()
 
-    /** The screens made, and their collectors: stopped before Main is reset, so nothing of theirs runs on a Main that is gone. */
+    @BeforeTest fun setMain() = main.set()
+
+    /** The screens made, and their collectors: stopped, and waited for, before Main is reset. */
     private val made = mutableListOf<MoveFundsViewModel>()
     private val collectors = CoroutineScope(Dispatchers.Unconfined)
 
     @AfterTest
     fun resetMain() {
         collectors.cancel()
-        made.forEach { it.viewModelScope.cancel() }
-        Dispatchers.resetMain()
+        main.reset(made.map { it.viewModelScope.coroutineContext.job })
     }
 
     /** Two wallets of one account each, "b" the older; "a" is in use and holds one note of 3 sats at [host]. */

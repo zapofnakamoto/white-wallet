@@ -12,12 +12,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import whitewallet.core.model.SetupStep
@@ -26,6 +23,7 @@ import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.CreateAccountResult
 import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -50,14 +48,12 @@ class RestoreViewModelTest {
     /** The screens a test opened: closed with it, so nothing of theirs runs on once the main dispatcher is gone. */
     private val screens = mutableListOf<RestoreViewModel>()
 
-    @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
+    private val main = TestMain(Dispatchers.Default)
 
-    @AfterTest
-    fun closeScreens() {
-        // Joined, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
-        runBlocking { screens.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
-        Dispatchers.resetMain()
-    }
+    @BeforeTest fun setMain() = main.set()
+
+    // Waited for, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
+    @AfterTest fun closeScreens() = main.reset(screens.map { it.viewModelScope.coroutineContext.job })
 
     private suspend fun RestoreViewModel.await(what: (RestoreState) -> Boolean): RestoreState = withTimeout(10_000) { state.first(what) }
 

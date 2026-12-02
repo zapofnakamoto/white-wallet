@@ -14,13 +14,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -37,6 +35,7 @@ import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
 import whitewallet.core.wallet.OnboardResult
 import whitewallet.core.wallet.RestoreResult
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -112,16 +111,16 @@ class AddMintViewModelTest {
             connection = connection,
         )
 
-    @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
+    private val main = TestMain(Dispatchers.Default)
 
-    /** The page under test: its work is stopped before Main is reset, as the page following its state never ends by itself. */
+    @BeforeTest fun setMain() = main.set()
+
+    /**
+     * The page under test: its work is stopped, and waited for, before Main is reset, as the page following its state never ends by itself.
+     */
     private var screen: AddMintViewModel? = null
 
-    @AfterTest
-    fun resetMain() {
-        screen?.viewModelScope?.cancel()
-        Dispatchers.resetMain()
-    }
+    @AfterTest fun resetMain() = main.reset(listOfNotNull(screen?.viewModelScope?.coroutineContext?.job))
 
     private fun askedOf(host: String): Int = asked[host]?.get() ?: 0
 

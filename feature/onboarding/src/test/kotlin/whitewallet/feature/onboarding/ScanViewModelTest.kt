@@ -10,12 +10,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import whitewallet.core.model.MintScan
 import whitewallet.core.wallet.AppDefaults
@@ -24,6 +21,7 @@ import whitewallet.core.wallet.ConnectResult
 import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.RestoreResult
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -47,14 +45,12 @@ class ScanViewModelTest {
 
     private fun <T : ViewModel> T.opened(): T = also { screens += it }
 
-    @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
+    private val main = TestMain(Dispatchers.Default)
 
-    @AfterTest
-    fun closeScreens() {
-        // Joined, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
-        runBlocking { screens.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
-        Dispatchers.resetMain()
-    }
+    @BeforeTest fun setMain() = main.set()
+
+    // Waited for, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
+    @AfterTest fun closeScreens() = main.reset(screens.map { it.viewModelScope.coroutineContext.job })
 
     private suspend fun ScanViewModel.await(what: (ScanState) -> Boolean): ScanState = withTimeout(10_000) { state.first(what) }
 
