@@ -10,4 +10,11 @@
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
+    <!--
+      Onion hosts (*.onion) over plain http, as LUD-17 has them: Tor encrypts the connection to the onion service end to end, and the
+      app sends an onion host only through Tor (TorRoutes, NoOnionDns), never directly.
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">onion</domain>
+    </domain-config>
 </network-security-config>

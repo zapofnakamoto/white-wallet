@@ -6,6 +6,8 @@ plugins {
 
 android {
     namespace = "whitewallet.app"
+    // kmp-tor's resource-exec-tor starts Tor from the app's native library directory: the libraries must be extracted on install.
+    packaging.jniLibs.useLegacyPackaging = true
     // Screen tests on the JVM find the test activity in the merged manifest.
     testOptions.unitTests.isIncludeAndroidResources = true
     // The Android version Robolectric emulates, as in every module's tests.
@@ -22,6 +24,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:wallet"))
+    implementation(project(":core:tor"))
     implementation(project(":feature:onboarding"))
     implementation(project(":feature:home"))
     implementation(project(":feature:notes"))
@@ -33,9 +36,14 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    // Whether the app is in the foreground: Tor keeps running while it is.
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.work.runtime)
+    // Tor built in: kmp-tor runs Tor as its own process, extracted with the native libraries on install (see packaging below).
+    implementation(libs.kmp.tor.runtime)
+    implementation(libs.kmp.tor.resource.exec)
     // Native secp256k1 for bitcoin-kmp on Android.
     runtimeOnly(libs.secp256k1.jni.android)
 

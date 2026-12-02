@@ -1,0 +1,58 @@
+package whitewallet.app
+
+import android.content.Context
+import io.matthewnelson.kmp.tor.resource.exec.tor.ResourceLoaderTorExec
+import io.matthewnelson.kmp.tor.runtime.Action.Companion.startDaemonAsync
+import io.matthewnelson.kmp.tor.runtime.Action.Companion.stopDaemonAsync
+import io.matthewnelson.kmp.tor.runtime.RuntimeEvent
+import io.matthewnelson.kmp.tor.runtime.TorRuntime
+import io.matthewnelson.kmp.tor.runtime.core.OnEvent
+import io.matthewnelson.kmp.tor.runtime.core.config.TorOption
+import java.io.File
+import kotlinx.coroutines.delay
+import whitewallet.core.tor.SocksAddress
+import whitewallet.core.tor.TorEngine
+
+/**
+ * Tor built into the app, through kmp-tor: Tor runs as its own process, started from the app's native library directory, with its state in
+ * `noBackupFilesDir/tor` (kept between starts, so a later start reuses Tor's view of the network) and no notification: it runs only while
+ * the app needs it ([whitewallet.core.tor.TorLifecycle]).
+ */
+class KmpTorEngine(context: Context) : TorEngine {
+    @Volatile private var onProgress: (Int) -> Unit = {}
+
+    private val runtime: TorRuntime by lazy {
+        val environment =
+            TorRuntime.Environment.Builder(
+                File(context.noBackupFilesDir, "tor"),
+                File(context.cacheDir, "tor"),
+                ResourceLoaderTorExec::getOrCreate,
+            )
+        TorRuntime.Builder(environment) {
+            observerStatic(RuntimeEvent.STATE, OnEvent.Executor.Immediate) { state ->
+                if (state.daemon.isOn) onProgress(state.daemon.bootstrap.toInt())
+            }
+            // A port Tor picks: 9050 may be taken by another Tor on the phone (Orbot).
+            config { TorOption.__SocksPort.configure { auto() } }
+        }
+    }
+
+    override suspend fun start(onProgress: (Int) -> Unit): SocksAddress {
+        this.onProgress = onProgress
+        runtime.startDaemonAsync()
+        while (true) {
+            val socks = runtime.listeners().socks.firstOrNull()
+            if (runtime.isReady() && socks != null) return SocksAddress(socks.address.value, socks.port.value)
+            delay(READY_POLL_MILLIS)
+        }
+    }
+
+    override suspend fun stop() {
+        onProgress = {}
+        runtime.stopDaemonAsync()
+    }
+
+    private companion object {
+        const val READY_POLL_MILLIS = 200L
+    }
+}

@@ -15,6 +15,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.StateFlow
 import whitewallet.brand.NoteStrategy
 import whitewallet.core.model.AmountUnit
+import whitewallet.core.tor.TorRoutes
 import whitewallet.core.wallet.AddressChecks
 import whitewallet.core.wallet.AddressFeeChoice
 import whitewallet.core.wallet.AddressPolicy
@@ -57,7 +58,7 @@ object WalletModule {
 
     @Provides
     @Singleton
-    fun client(log: RequestLog, conditions: NetworkConditions): LnurlcashClient =
+    fun client(log: RequestLog, conditions: NetworkConditions, routes: TorRoutes): LnurlcashClient =
         // newBuilder keeps the default client's settings, including retryOnConnectionFailure(false). The log comes
         // first, so it shows a simulated delay or drop as the app saw it.
         LnurlcashClient(
@@ -67,7 +68,8 @@ object WalletModule {
                 .readTimeout(BuildConfig.READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                 .addInterceptor(log.interceptor())
                 .addInterceptor(conditions.interceptor())
-                .build()
+                .build(),
+            routes = routes,
         )
 
     @Provides
