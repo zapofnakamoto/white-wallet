@@ -17,9 +17,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * When Tor runs. It starts when a request needs it ([socks]), never before, and runs while anything holds it ([hold]: the app in the
- * foreground, a background sync, each request on it); [stopAfterMillis] after the last hold closes, it stops. A request on Tor holds it,
- * so Tor never stops under a request that may have landed. A start that takes longer than [startWaitMillis] fails: requests that need Tor
- * are refused until the next one starts it again.
+ * foreground, a background sync, each request on it); [stopAfterMillis] after the last hold closes, it stops. A request on Tor holds it, so
+ * Tor never stops under a request that may have landed. A start that takes longer than [startWaitMillis] fails: requests that need Tor are
+ * refused until the next one starts it again.
  */
 class TorLifecycle(
     private val engine: TorEngine,
@@ -38,13 +38,12 @@ class TorLifecycle(
 
     /** Tor's SOCKS port, starting Tor if it isn't running; null if it didn't start in time. Call it under a [hold]. */
     suspend fun socks(): SocksAddress? {
-        val start =
-            lock.withLock {
-                address?.let {
-                    return it
-                }
-                starting ?: scope.async { start() }.also { starting = it }
+        val start = lock.withLock {
+            address?.let {
+                return it
             }
+            starting ?: scope.async { start() }.also { starting = it }
+        }
         return start.await()
     }
 
@@ -86,15 +85,14 @@ class TorLifecycle(
     /** Stops Tor [stopAfterMillis] from now, unless a hold comes first. Called holding this object's monitor. */
     private fun stopLater() {
         stopping?.cancel()
-        stopping =
-            scope.launch {
-                delay(stopAfterMillis)
-                lock.withLock {
-                    if (synchronized(this@TorLifecycle) { holds } > 0 || address == null) return@withLock
-                    address = null
-                    withContext(NonCancellable) { engine.stop() }
-                    state.value = TorStatus.Off
-                }
+        stopping = scope.launch {
+            delay(stopAfterMillis)
+            lock.withLock {
+                if (synchronized(this@TorLifecycle) { holds } > 0 || address == null) return@withLock
+                address = null
+                withContext(NonCancellable) { engine.stop() }
+                state.value = TorStatus.Off
             }
+        }
     }
 }

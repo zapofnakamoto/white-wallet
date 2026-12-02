@@ -17,7 +17,8 @@ import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.protocol.MutationType
 
 class RoutesTest {
-    private val ok = """{"status":"OK","tag":"withdrawRequest","callback":"http://x/cb","k1":"00","minWithdrawable":1,"maxWithdrawable":1}"""
+    private val ok =
+        """{"status":"OK","tag":"withdrawRequest","callback":"http://x/cb","k1":"00","minWithdrawable":1,"maxWithdrawable":1}"""
 
     private fun socksTo(proxy: FakeSocks5) =
         object : Routes {
@@ -98,7 +99,14 @@ class RoutesTest {
                 server.start()
                 FakeSocks5(server.port).use { proxy ->
                     val seen = AtomicInteger()
-                    val http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor { seen.incrementAndGet(); it.proceed(it.request()) }.build()
+                    val http =
+                        LnurlcashClient.defaultHttpClient()
+                            .newBuilder()
+                            .addInterceptor {
+                                seen.incrementAndGet()
+                                it.proceed(it.request())
+                            }
+                            .build()
                     LnurlcashClient(http, routes = socksTo(proxy)).get("http://mintxyz.onion/w")
                     assertTrue(seen.get() >= 1)
                 }

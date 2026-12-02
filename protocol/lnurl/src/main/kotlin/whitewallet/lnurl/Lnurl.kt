@@ -100,8 +100,8 @@ public object Lnurl {
     }
 
     /**
-     * Whether [host] is a Tor onion service (RFC 7686): a name ending in `.onion`, in any case, with one trailing dot or a `:port` or
-     * not. Such a host is reached only through Tor: never asked of the system's resolver, never connected to directly.
+     * Whether [host] is a Tor onion service (RFC 7686): a name ending in `.onion`, in any case, with one trailing dot or a `:port` or not.
+     * Such a host is reached only through Tor: never asked of the system's resolver, never connected to directly.
      */
     public fun isOnion(host: String): Boolean {
         val name = (if (host.startsWith('[')) host else host.substringBefore(':')).lowercase().removeSuffix(".")
@@ -110,12 +110,7 @@ public object Lnurl {
 
     /** `.onion`, or loopback: `localhost`, a canonical IPv4 address in 127.0.0.0/8, `[::1]` or `0.0.0.0` (url-admission.json). */
     private fun isOnionOrLoopback(host: String): Boolean =
-        isOnion(host) ||
-            host == "localhost" ||
-            LOOPBACK_IPV4.matches(host) ||
-            host == "[::1]" ||
-            host == "::1" ||
-            host == "0.0.0.0"
+        isOnion(host) || host == "localhost" || LOOPBACK_IPV4.matches(host) || host == "[::1]" || host == "::1" || host == "0.0.0.0"
 
     private fun encode(s: String) = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
 
