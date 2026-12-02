@@ -237,6 +237,8 @@ data class AppDefaults(
     val backupRequired: BackupRequired = BackupRequired.Never,
     /** Home reminds users to back up once the balance is above this (brand `backup.reminder.above`, in sats). */
     val backupReminderAboveMsat: Long = 0,
+    /** Whether "Connect through Tor" starts on (brand `network.tor`); users switch it under Settings → Security. */
+    val connectThroughTor: Boolean = false,
 ) {
     init {
         require(mintSuggestions.isNotEmpty() || customMints) { "mints.suggestions is empty and mints.custom=false: no mint to set up with" }

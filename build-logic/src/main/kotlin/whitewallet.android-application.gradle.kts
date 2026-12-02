@@ -175,6 +175,7 @@ android {
         }
         buildConfigField("String", "COLLECT_FEE_CAPS", "\"${feeCaps.joinToString(",")}\"")
         buildConfigField("String", "APP_LOCK", "\"${brand.brandChoice("security.appLock", "off", "off", "on", "always")}\"")
+        buildConfigField("String", "TOR_DEFAULT", "\"${brand.brandChoice("network.tor", "off", "off", "on")}\"")
         buildConfigField("String", "BACKUP_REQUIRED", "\"${brand.brandChoice("backup.required", "never", "never", "setup")}\"")
         val reminderAbove = brand.getProperty("backup.reminder.above", "0").trim()
         check(reminderAbove.toLongOrNull()?.let { it >= 0 } == true) {

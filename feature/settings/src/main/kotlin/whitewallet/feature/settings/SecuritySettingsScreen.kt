@@ -1,10 +1,12 @@
 package whitewallet.feature.settings
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -12,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,17 +53,35 @@ class SecuritySettingsViewModel @Inject constructor(private val preferences: App
     fun setAppLock(enabled: Boolean) {
         viewModelScope.launch { preferences.setAppLock(enabled) }
     }
+
+    /** "Connect through Tor"; null until the setting is read. */
+    val connectThroughTor: StateFlow<Boolean?> =
+        preferences.connectThroughTor.map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setConnectThroughTor(enabled: Boolean) {
+        viewModelScope.launch { preferences.setConnectThroughTor(enabled) }
+    }
 }
 
 @Composable
 fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewModel = hiltViewModel()) {
     val appLock by viewModel.appLock.collectAsStateWithLifecycle()
+    val tor by viewModel.connectThroughTor.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val available = DeviceAuth.isAvailable(context)
     val title = stringResource(R.string.security_app_lock)
     val subtitle = stringResource(R.string.security_confirm)
-    SecuritySettingsScreen(appLock, available, onBack, viewModel.always, viewModel.relockAfterMillis) { enabled ->
+    SecuritySettingsScreen(
+        // Both settings at once: the page doesn't grow a row after it is drawn.
+        appLock.takeIf { tor != null },
+        available,
+        onBack,
+        viewModel.always,
+        viewModel.relockAfterMillis,
+        connectThroughTor = tor,
+        onConnectThroughTor = viewModel::setConnectThroughTor,
+    ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
             activity ?: return@SecuritySettingsScreen,
@@ -72,7 +93,13 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
     }
 }
 
-/** App lock: opening the app (and returning to it after a while) asks for the phone's own lock. */
+/** The switch of "Connect through Tor", for tests. */
+const val TOR_SWITCH = "security_tor_switch"
+
+/**
+ * App lock: opening the app (and returning to it after a while) asks for the phone's own lock. "Connect through Tor": every connection goes
+ * through the app's Tor ([connectThroughTor] null: not read yet, no switch).
+ */
 @Composable
 fun SecuritySettingsScreen(
     appLock: Boolean?,
@@ -80,6 +107,8 @@ fun SecuritySettingsScreen(
     onBack: () -> Unit,
     always: Boolean = false,
     relockAfterMillis: Long = Timings().relockAfterMillis,
+    connectThroughTor: Boolean? = null,
+    onConnectThroughTor: (Boolean) -> Unit = {},
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -101,6 +130,22 @@ fun SecuritySettingsScreen(
                         { WalletSwitch(checked = appLock, onCheckedChange = onAppLock, enabled = available || appLock) }
                     },
             )
+            if (connectThroughTor != null) {
+                HorizontalDivider()
+                WalletListItem(
+                    headlineContent = { Text(stringResource(R.string.security_tor)) },
+                    supportingContent = { Text(stringResource(R.string.security_tor_hint)) },
+                    trailingContent = {
+                        WalletSwitch(
+                            checked = connectThroughTor,
+                            onCheckedChange = onConnectThroughTor,
+                            modifier = Modifier.testTag(TOR_SWITCH),
+                        )
+                    },
+                    modifier = Modifier.clickable { onConnectThroughTor(!connectThroughTor) },
+                )
+                HorizontalDivider()
+            }
             Text(
                 stringResource(R.string.security_encrypted),
                 style = MaterialTheme.typography.bodySmall,

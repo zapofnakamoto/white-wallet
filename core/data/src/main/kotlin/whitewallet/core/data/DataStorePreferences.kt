@@ -28,6 +28,7 @@ internal class DataStorePreferences(
     private val prefs: DataStore<Preferences>,
     private val developerModeByDefault: Boolean = false,
     private val appLockByDefault: Boolean = false,
+    private val connectThroughTorByDefault: Boolean = false,
 ) : AppPreferences, NotePolicies, MintTrustStore, AddressChecks {
     override val developerMode: Flow<Boolean> = read { it[DEVELOPER_MODE] ?: developerModeByDefault }
 
@@ -158,6 +159,18 @@ internal class DataStorePreferences(
         prefs.edit { it[APP_LOCK] = enabled }
     }
 
+    override val connectThroughTor: Flow<Boolean> = read { it[CONNECT_THROUGH_TOR] ?: connectThroughTorByDefault }
+
+    override suspend fun setConnectThroughTor(enabled: Boolean) {
+        prefs.edit { it[CONNECT_THROUGH_TOR] = enabled }
+    }
+
+    override val torProxy: Flow<String?> = read { it[TOR_PROXY] }
+
+    override suspend fun setTorProxy(proxy: String?) {
+        prefs.edit { if (proxy.isNullOrBlank()) it.remove(TOR_PROXY) else it[TOR_PROXY] = proxy.trim() }
+    }
+
     override fun strategy(accountId: String): Flow<String?> = read { it[strategyKey(accountId)] }
 
     override suspend fun setStrategy(accountId: String, strategyId: String) {
@@ -230,6 +243,8 @@ internal class DataStorePreferences(
         private val AMOUNT_UNIT = stringPreferencesKey("amount_unit")
         private val BALANCE_HIDDEN = booleanPreferencesKey("balance_hidden")
         private val APP_LOCK = booleanPreferencesKey("app_lock")
+        private val CONNECT_THROUGH_TOR = booleanPreferencesKey("connect_through_tor")
+        private val TOR_PROXY = stringPreferencesKey("tor_proxy")
         private val NOTES_SORT = stringPreferencesKey("notes_sort")
         private val SEEN_RELEASE_NOTES = stringSetPreferencesKey("seen_release_notes")
 

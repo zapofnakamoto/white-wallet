@@ -19,7 +19,7 @@ import whitewallet.lnurlcash.client.Route
 import whitewallet.lnurlcash.client.RouteRefused
 
 class TorRoutesTest {
-    private val everything = MutableStateFlow(false)
+    private val everything = MutableStateFlow<Boolean?>(false)
     private val devProxy = MutableStateFlow<SocksAddress?>(null)
     private val socks = Route.Socks("127.0.0.1", 9050, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
 
@@ -91,5 +91,16 @@ class TorRoutesTest {
         assertFalse(routes.needsTor("example.com"))
         everything.value = true
         assertTrue(routes.needsTor("example.com"))
+    }
+
+    @Test
+    fun waitsForTheSettingBeforeSendingDirect() = runTest {
+        everything.value = null
+        val routes = routes(FakeTorEngine())
+        val next = async { routes.withRoute("example.com") { it } }
+        runCurrent()
+        assertFalse(next.isCompleted, "not direct before the setting is read")
+        everything.value = false
+        assertEquals(Route.Direct, next.await())
     }
 }
