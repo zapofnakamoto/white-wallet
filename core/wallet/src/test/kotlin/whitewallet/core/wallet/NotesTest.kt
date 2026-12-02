@@ -70,6 +70,17 @@ class NotesTest {
         }
 
     @Test
+    fun `a scan gives a held note without a certificate the mint's, as an older build couldn't read it`() = withMint {
+        fund(10)
+        val note = outstanding().single()
+        assertNotNull(note.certificate)
+        store.upsertNotes(listOf(note.copy(certificate = null)))
+        assertEquals(emptyList(), wallet.scan().stoppedAt)
+        val fresh = assertNotNull(Cs1.decode(assertNotNull(outstanding().single().certificate)), "the mint's own, signed again")
+        assertEquals(note.amountMsat, fresh.amountMsat)
+    }
+
+    @Test
     fun `spent notes are kept, and the wallet's notes leave them out`() = withMint {
         fund(10, 20)
         val inputs = outstanding().map { it.id }.toSet()

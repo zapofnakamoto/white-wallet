@@ -137,6 +137,9 @@ internal class KeyProber(private val wallet: Wallet) {
                             )
                         )
                     )
+                } else if (existing.certificate == null && certificate != null) {
+                    // A held note without a certificate gets the mint's, if it verifies at its amount: one an older build couldn't read.
+                    wallet.store.upsertNotes(listOf(existing.copy(certificate = certificate.encode(), updatedAtMillis = now)))
                 }
                 // Back from spent or gone: a failed payment it was in may have to renew it again (NoteRotator.renewAfterFailedPayments).
                 if (existing == null || existing.state == NoteState.Spent) wallet.store.reopenFailedMelts(noteId)
