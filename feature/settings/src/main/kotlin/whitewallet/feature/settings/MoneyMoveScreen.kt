@@ -63,6 +63,7 @@ import whitewallet.core.designsystem.WalletLinearProgress
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AppDefaults
@@ -477,7 +478,7 @@ private fun TargetLine(state: MoneyMoveState, picking: Boolean, setPicking: (Boo
 private fun ErrorText(error: MoneyMoveError) {
     val text =
         when (error) {
-            is MoneyMoveError.Mint -> stringResource(R.string.money_error_mint, error.host)
+            is MoneyMoveError.Mint -> stringResource(R.string.money_error_mint, shortenedOnion(error.host))
             MoneyMoveError.Network -> stringResource(DesignR.string.couldnt_connect)
         }
     Text(text, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -490,7 +491,7 @@ private fun ErrorText(error: MoneyMoveError) {
 @Composable
 private fun ReviewContent(preview: MovePreview, state: MoneyMoveState, actions: MoneyMoveActions) {
     Text(
-        stringResource(R.string.money_review_to, preview.toHost),
+        stringResource(R.string.money_review_to, shortenedOnion(preview.toHost)),
         style = MaterialTheme.typography.titleMedium,
         textAlign = TextAlign.Center,
     )
@@ -555,13 +556,21 @@ private fun reviewLine(line: MovePreview.Line, state: MoneyMoveState): String {
     return when (val q = line.quote) {
         is MovePreview.Quote.Ok ->
             if (state.changingHome && state.collects && line.overCap(cap))
-                stringResource(R.string.money_review_over_cap, amount, line.host, cap)
-            else if (q.feeMsat <= 0) stringResource(R.string.money_review_moves_no_fee, amount, line.host, formatAmount(q.arrivesMsat))
-            else stringResource(R.string.money_review_moves, amount, line.host, formatAmount(q.arrivesMsat), formatAmount(q.feeMsat))
-        is MovePreview.Quote.TooSmall -> stringResource(R.string.money_review_too_small, amount, line.host)
+                stringResource(R.string.money_review_over_cap, amount, shortenedOnion(line.host), cap)
+            else if (q.feeMsat <= 0)
+                stringResource(R.string.money_review_moves_no_fee, amount, shortenedOnion(line.host), formatAmount(q.arrivesMsat))
+            else
+                stringResource(
+                    R.string.money_review_moves,
+                    amount,
+                    shortenedOnion(line.host),
+                    formatAmount(q.arrivesMsat),
+                    formatAmount(q.feeMsat),
+                )
+        is MovePreview.Quote.TooSmall -> stringResource(R.string.money_review_too_small, amount, shortenedOnion(line.host))
         is MovePreview.Quote.Unavailable ->
-            if (q.problem == NoteProblem.KeyChanged) stringResource(R.string.money_review_key_changed, amount, line.host)
-            else stringResource(R.string.money_review_unavailable, amount, line.host)
+            if (q.problem == NoteProblem.KeyChanged) stringResource(R.string.money_review_key_changed, amount, shortenedOnion(line.host))
+            else stringResource(R.string.money_review_unavailable, amount, shortenedOnion(line.host))
     }
 }
 
@@ -654,8 +663,9 @@ private fun OutcomeContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, act
                         is MintMoveResult.Moved ->
                             if (r.feeMsat <= 0) stringResource(R.string.money_result_moved_no_fee, formatAmount(r.arrivedMsat), m.host)
                             else stringResource(R.string.money_result_moved, formatAmount(r.arrivedMsat), m.host, formatAmount(r.feeMsat))
-                        MintMoveResult.Pending -> stringResource(R.string.money_result_pending, amount, m.host)
-                        is MintMoveResult.Failed -> stringResource(R.string.money_result_failed, amount, m.host, reason(r.problem))
+                        MintMoveResult.Pending -> stringResource(R.string.money_result_pending, amount, shortenedOnion(m.host))
+                        is MintMoveResult.Failed ->
+                            stringResource(R.string.money_result_failed, amount, shortenedOnion(m.host), reason(r.problem))
                     }
                 },
     ) {

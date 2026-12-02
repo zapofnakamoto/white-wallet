@@ -67,6 +67,7 @@ import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.screenLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.wallet.AddressProblem
 
 /**
@@ -157,8 +158,8 @@ fun OnboardingScreen(
         ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
             Text(
                 when (state.mode) {
-                    OnboardingMode.Setup -> stringResource(R.string.setup_address_body, state.host)
-                    OnboardingMode.ChangeAddress -> stringResource(R.string.onboarding_change_body, state.host)
+                    OnboardingMode.Setup -> stringResource(R.string.setup_address_body, shortenedOnion(state.host))
+                    OnboardingMode.ChangeAddress -> stringResource(R.string.onboarding_change_body, shortenedOnion(state.host))
                     OnboardingMode.AddAddress ->
                         stringResource(if (state.firstAddress) R.string.onboarding_first_body else R.string.onboarding_add_body, state.host)
                     OnboardingMode.AddAddressElsewhere -> stringResource(R.string.onboarding_add_elsewhere_body)

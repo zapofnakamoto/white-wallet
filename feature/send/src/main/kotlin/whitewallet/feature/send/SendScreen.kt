@@ -56,6 +56,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.amountInputLabel
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.scanner.QrScanner
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.PayDestination
@@ -577,7 +578,7 @@ private fun PayEnded(
  */
 @Composable
 internal fun problemText(problem: PayProblem, host: String? = null): String =
-    if (problem == PayProblem.MintNotAnswering && host != null) stringResource(R.string.send_problem_mint_silent, host)
+    if (problem == PayProblem.MintNotAnswering && host != null) stringResource(R.string.send_problem_mint_silent, shortenedOnion(host))
     else
         stringResource(
             when (problem) {

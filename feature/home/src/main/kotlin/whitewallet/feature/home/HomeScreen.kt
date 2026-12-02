@@ -122,6 +122,7 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.loadingPhase
 import whitewallet.core.designsystem.needsUser
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
@@ -1046,10 +1047,11 @@ private fun NotesAlert(
     val (title, line) =
         when (alert) {
             is HomeAlert.KeyChanged ->
-                stringResource(R.string.home_key_changed_title, alert.host) to stringResource(DesignR.string.attention_key_changed_line)
+                stringResource(R.string.home_key_changed_title, shortenedOnion(alert.host)) to
+                    stringResource(DesignR.string.attention_key_changed_line)
             is HomeAlert.UnknownNotes -> {
                 val n = alert.mint.unknownCount
-                pluralStringResource(R.plurals.home_unknown_title, n, n, alert.mint.host) to
+                pluralStringResource(R.plurals.home_unknown_title, n, n, shortenedOnion(alert.mint.host)) to
                     (if (state.balanceHidden) stringResource(DesignR.string.attention_unknown_line_hidden)
                     else stringResource(DesignR.string.attention_unknown_line, formatAmount(alert.mint.unknownMsat)))
             }

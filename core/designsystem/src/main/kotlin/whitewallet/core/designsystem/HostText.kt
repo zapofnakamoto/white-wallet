@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,7 +44,8 @@ fun HostText(host: String, modifier: Modifier = Modifier, style: TextStyle = Loc
     val context = LocalContext.current.applicationContext
     val weight = style.fontWeight ?: FontWeight.Normal
     val torLabel = stringResource(R.string.tor_label).takeIf { Lnurl.isOnion(host) }
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    // The text's own colour where it has one (a mint's card), else the quieter one of a line's second part.
+    val labelColor = style.color.takeOrElse { MaterialTheme.colorScheme.onSurfaceVariant }
     val shown = if (shortOnion) shortenedOnion(host) else host
     val text =
         remember(shown, weight, torLabel, labelColor) {

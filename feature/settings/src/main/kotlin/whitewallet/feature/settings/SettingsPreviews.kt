@@ -500,6 +500,12 @@ private fun MintsKeyChangedPreview() =
 @Composable
 private fun MintsHomeKeyChangedPreview() = MintsWith(mintsState.copy(home = mintsState.home?.copy(keyChanged = true, trusted = false)))
 
+/** A Tor-only home: its onion name shortened, its "Tor" label in the card's ink. */
+@WalletPreviews
+@Composable
+private fun MintsOnionHomePreview() =
+    MintsWith(mintsState.copy(home = mintsState.home?.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion")))
+
 /** No home: the way to choose one in the home card's place, the mints below. */
 @WalletPreviews
 @Composable

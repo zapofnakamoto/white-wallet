@@ -39,6 +39,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.needsUser
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteState
 import whitewallet.core.wallet.SimulatedFailure
@@ -368,7 +369,7 @@ private fun outcomeText(outcome: NotesOutcome): String =
                     }
                 }
                 .joinToString(" ")
-        is NotesOutcome.KeyChanged -> stringResource(R.string.notes_key_changed, outcome.host)
+        is NotesOutcome.KeyChanged -> stringResource(R.string.notes_key_changed, shortenedOnion(outcome.host))
         NotesOutcome.AlreadySpent -> stringResource(R.string.notes_already_spent)
         is NotesOutcome.Settled -> stringResource(if (outcome.landed) R.string.notes_settled_landed else R.string.notes_settled_back)
         NotesOutcome.Pending -> stringResource(R.string.notes_pending)

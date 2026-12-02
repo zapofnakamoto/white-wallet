@@ -53,6 +53,7 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.wallet.MoveCheck
 import whitewallet.core.wallet.MoveFailure
@@ -168,7 +169,7 @@ fun MoveFundsScreen(
                     .distinct()
                     .forEach { host ->
                         WalletButton(kind = ButtonKind.Secondary, onClick = { onMint(host) }) {
-                            Text(stringResource(R.string.move_mint_details, host))
+                            Text(stringResource(R.string.move_mint_details, shortenedOnion(host)))
                         }
                     }
                 if (showsWorking(state.busy)) WalletLinearProgress(Modifier.fillMaxWidth())
@@ -245,7 +246,7 @@ fun MoveFundsScreen(
                     val wallet = walletLabel(state, target.account.walletId)
                     state.addsMints.forEach { host ->
                         Text(
-                            stringResource(R.string.move_adds_mint, host, wallet),
+                            stringResource(R.string.move_adds_mint, shortenedOnion(host), wallet),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -285,7 +286,7 @@ private val MoveResult.pending: List<MovePending>
 private fun WaitingLines(pending: List<MovePending>, style: TextStyle) {
     pending.forEach {
         Text(
-            stringResource(R.string.move_waiting, it.host, formatAmount(it.amountMsat)),
+            stringResource(R.string.move_waiting, shortenedOnion(it.host), formatAmount(it.amountMsat)),
             style = style,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -300,9 +301,9 @@ private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: Tex
         when (it.reason) {
             StayReason.Unreachable ->
                 stringResource(if (overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering, it.host)
-            StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, it.host)
-            StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, it.host, toWallet)
-            StayReason.Refused -> stringResource(R.string.move_stayed_refused, it.host)
+            StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, shortenedOnion(it.host))
+            StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, shortenedOnion(it.host), toWallet)
+            StayReason.Refused -> stringResource(R.string.move_stayed_refused, shortenedOnion(it.host))
         }
     }
     lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = align, modifier = Modifier.fillMaxWidth()) }

@@ -66,6 +66,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.screenLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.designsystem.torText
 import whitewallet.core.model.AccountChoice
@@ -657,7 +658,7 @@ private fun RemoveSection(
         val leavesHome = home || homeOf.isNotEmpty()
         WalletDialog(
             onDismissRequest = { if (!removing) confirming = false },
-            title = { Text(stringResource(R.string.mints_remove_title, mint.host)) },
+            title = { Text(stringResource(R.string.mints_remove_title, shortenedOnion(mint.host))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (home) Text(stringResource(R.string.mints_remove_home_this))

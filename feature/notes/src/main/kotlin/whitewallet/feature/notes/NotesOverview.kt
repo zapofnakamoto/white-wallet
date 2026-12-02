@@ -62,6 +62,7 @@ import whitewallet.core.designsystem.WalletNotePile
 import whitewallet.core.designsystem.WalletStatusScope
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.Note
@@ -148,7 +149,12 @@ private fun Attention(state: NotesState, onOpen: () -> Unit) {
                     val hosts = notes.map { it.host }.distinct()
                     add(
                         (if (hosts.size == 1)
-                            pluralStringResource(R.plurals.notes_attention_unknown_at, notes.size, notes.size, hosts.single())
+                            pluralStringResource(
+                                R.plurals.notes_attention_unknown_at,
+                                notes.size,
+                                notes.size,
+                                shortenedOnion(hosts.single()),
+                            )
                         else pluralStringResource(R.plurals.notes_attention_unknown, notes.size, notes.size)) to
                             stringResource(DesignR.string.attention_unknown_line, formatAmount(notes.sumOf { it.amountMsat }))
                     )
