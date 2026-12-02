@@ -57,10 +57,12 @@ import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.model.SetupStep
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
 import whitewallet.core.model.isShared
 import whitewallet.core.tor.TorStatus
+import whitewallet.lnurl.Lnurl
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.ServiceRoot
 import whitewallet.lnurlcash.Spend
@@ -293,6 +295,52 @@ class Wallet(
                     TorStatus.Ready -> null
                 }
         }
+
+    /** What the screens say about Tor where they say the phone is offline: [offlineReason] without the phone's own reason. */
+    val torNote: StateFlow<TorNote?> =
+        offlineReason
+            .map {
+                when (it) {
+                    is OfflineReason.TorStarting -> TorNote.Connecting(it.percent)
+                    OfflineReason.TorFailed -> TorNote.Failed
+                    OfflineReason.Phone,
+                    null -> null
+                }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /**
+     * What an action reaching [hosts] says while it waits for Tor: [torNote] while every request goes through Tor, and an onion host waits
+     * for Tor with the switch off too. Null while Tor is ready or off (the request starts it), while the phone is offline (its own line
+     * says so), or when no host is reached through Tor.
+     */
+    fun torNoteFor(vararg hosts: String?): Flow<TorNote?> =
+        combine(connection, torStatus, torForEverything) { phone, status, _ ->
+                if (phone == Connection.Offline || hosts.filterNotNull().none(needsTor)) null
+                else
+                    when (status) {
+                        is TorStatus.Starting -> TorNote.Connecting(status.percent)
+                        TorStatus.Failed -> TorNote.Failed
+                        TorStatus.Off,
+                        TorStatus.Ready -> null
+                    }
+            }
+            .distinctUntilChanged()
+
+    /** [torNoteFor] the hosts a screen reaches now, as they change (what is typed, the mint picked). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun torNoteFollowing(hosts: Flow<List<String?>>): Flow<TorNote?> =
+        hosts.distinctUntilChanged().flatMapLatest { torNoteFor(*it.toTypedArray()) }.distinctUntilChanged()
+
+    /** The host a payment link, Lightning address or note link reaches, or null for what isn't one (an invoice). */
+    fun linkHost(link: String): String? = Lnurl.resolve(link)?.let(Lnurl::host)
+
+    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor (it may block Tor). */
+    val everythingThroughTor: StateFlow<Boolean> =
+        torForEverything.map { it == true }.stateIn(scope, SharingStarted.Eagerly, torForEverything.value == true)
+
+    /** Whether [host] is a Tor-only mint (an onion service): reached only through Tor, which starts by itself for it. */
+    fun torOnly(host: String): Boolean = Lnurl.isOnion(host)
 
     private fun OfflineReason?.blocks(): Boolean = this == OfflineReason.Phone || this is OfflineReason.TorStarting
 

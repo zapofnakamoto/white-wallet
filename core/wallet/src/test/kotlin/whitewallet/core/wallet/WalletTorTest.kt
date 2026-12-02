@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import whitewallet.core.model.TorNote
 import whitewallet.core.tor.TorStatus
 import whitewallet.lnurl.Lnurl
 import whitewallet.lnurlcash.client.LnurlcashClient
@@ -111,5 +112,53 @@ class WalletTorTest {
         val wallet = wallet()
         tor.value = TorStatus.Starting(10)
         assertTrue(wallet.silenceCounts("mint.example"))
+    }
+
+    @Test
+    fun torNoteFollowsTheReasonButNotThePhone() = runTest {
+        val wallet = wallet()
+        everything.value = true
+        tor.value = TorStatus.Starting(30)
+        runCurrent()
+        assertEquals(TorNote.Connecting(30), wallet.torNote.value)
+        tor.value = TorStatus.Failed
+        runCurrent()
+        assertEquals(TorNote.Failed, wallet.torNote.value)
+        connection.value = Connection.Offline
+        runCurrent()
+        assertNull(wallet.torNote.value, "the phone's own offline line says it")
+    }
+
+    @Test
+    fun torNoteForAnOnionHostWithTheSwitchOff() = runTest {
+        val wallet = wallet()
+        tor.value = TorStatus.Starting(55)
+        val notes = mutableListOf<TorNote?>()
+        backgroundScope.launch { wallet.torNoteFor("abc.onion").collect { notes += it } }
+        backgroundScope.launch { wallet.torNoteFor("mint.example").collect { notes += it } }
+        runCurrent()
+        assertEquals(listOf<TorNote?>(TorNote.Connecting(55), null), notes)
+        connection.value = Connection.Offline
+        runCurrent()
+        assertEquals(listOf<TorNote?>(TorNote.Connecting(55), null, null), notes, "offline, the phone's own line says so")
+    }
+
+    @Test
+    fun aLinkReachesItsHost() = runTest {
+        val wallet = wallet()
+        assertEquals("abc.onion", wallet.linkHost("pay@abc.onion"))
+        assertEquals("mint.example", wallet.linkHost("lnurlw://mint.example/w/1"))
+        assertNull(wallet.linkHost("lnbc1invoice"))
+    }
+
+    @Test
+    fun everythingThroughTorFollowsTheSwitch() = runTest {
+        val wallet = wallet()
+        assertFalse(wallet.everythingThroughTor.value)
+        everything.value = true
+        runCurrent()
+        assertTrue(wallet.everythingThroughTor.value)
+        assertFalse(wallet.torOnly("mint.example"), "reached through Tor, but not only through it")
+        assertTrue(wallet.torOnly("ABC.onion."))
     }
 }
