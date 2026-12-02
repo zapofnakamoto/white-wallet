@@ -25,3 +25,6 @@ __pycache__/
 # Plans handed from one session to the next; not part of the repo.
 /docs/plans/
 /docs/superpowers/
+
+# The regtest Tor-only mint's key, made per machine by regtest.sh up (whoever holds it can publish under its onion name).
+dev/regtest/tor/hs/
