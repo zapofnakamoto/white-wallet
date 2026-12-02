@@ -5,6 +5,34 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ## [Unreleased]
 
+### Added
+
+- Tor, built in: a mint at an onion address (a Tor-only mint) works without setting anything up. The app starts its
+  own Tor for it, says "Connecting to Tor… 60%" while it does, and goes on by itself once it is ready.
+- "Connect through Tor" under Settings → Security: every connection goes through Tor, so the mints and the people you pay
+  don't see where you are. Off by default. The first connection can take a while; screens say how far Tor is where
+  they would say you're offline, and "Couldn't connect to Tor" with a way to try again when it didn't start. A mint that
+  doesn't answer then is said not to answer over Tor (some block it). The app's Tor runs while the app is open and stops
+  a few minutes after you leave it; background sync starts it within its own time limit.
+- A "Tor" label after a Tor-only mint's name, and a warning where such a mint becomes your home mint or its Lightning
+  address is shown: most wallets can't pay an address that is only reachable through Tor.
+- For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
+  `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
+  `security_tor_hint`; none names the mint or the note.
+- For developers: Developer options → Tor proxy (a SOCKS proxy instead of the app's own Tor) and Tor's state; the
+  regtest stack has a Tor-only mint (`mint4`, through its SOCKS proxy on 127.0.0.1:8119, or on the real Tor network with
+  `up --tor`).
+
+### Changed
+
+- The app is about 12.5 MB larger: Tor itself, for every phone type.
+
+### Security
+
+- A mint at an onion address is only ever asked through Tor: its name is never looked up on the phone's network and
+  nothing is sent to it directly. Before, such a mint was asked directly, in the clear. With "Connect through Tor" on,
+  no request goes out directly, also not while Tor is starting or after it failed.
+
 ## [0.12.0]
 
 ### Added
