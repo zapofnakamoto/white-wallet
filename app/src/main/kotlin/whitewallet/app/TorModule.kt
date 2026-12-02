@@ -15,11 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import whitewallet.core.tor.SocksAddress
 import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorRoutes
+import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.WalletSettings
 
@@ -42,22 +42,33 @@ object TorModule {
     @Provides
     @Singleton
     @Suppress("InjectDispatcher") // The settings are followed for as long as the process runs.
-    fun torRoutes(tor: TorLifecycle, preferences: AppPreferences): TorRoutes {
+    fun torSwitch(tor: TorLifecycle, preferences: AppPreferences): TorSwitch {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        return TorRoutes(
+        return TorSwitch(
+            preferences.connectThroughTor,
+            preferences::setConnectThroughTor,
             tor,
-            // Null until read: a request waits for it rather than going direct on a guess.
-            forEverything = preferences.connectThroughTor.map<Boolean, Boolean?> { it }.stateIn(scope, SharingStarted.Eagerly, null),
             // A developer's SOCKS proxy, only in a debug build with developer mode on.
             devProxy =
                 combine(preferences.developerMode, preferences.torProxy) { developer, proxy ->
                         proxy?.takeIf { developer && BuildConfig.DEBUG }?.let(SocksAddress::parse)
                     }
                     .stateIn(scope, SharingStarted.Eagerly, null),
+            scope = scope,
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun torRoutes(tor: TorLifecycle, switch: TorSwitch): TorRoutes =
+        TorRoutes(
+            tor,
+            // Null until read: a request waits for it rather than going direct on a guess.
+            forEverything = switch.on,
+            devProxy = switch.devProxy,
             connectTimeoutMillis = settings.torTimeoutConnectMillis,
             readTimeoutMillis = settings.torTimeoutReadMillis,
         )
-    }
 }
 
 /** Keeps Tor running while the app is in the foreground; it starts only when a request needs it. */

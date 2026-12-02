@@ -37,6 +37,7 @@ import whitewallet.core.designsystem.WholeDuration
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.torText
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppLockPolicy
 import whitewallet.core.wallet.AppPreferences
@@ -44,7 +45,9 @@ import whitewallet.core.wallet.Timings
 import whitewallet.core.wallet.Wallet
 
 @HiltViewModel
-class SecuritySettingsViewModel @Inject constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet) :
+class SecuritySettingsViewModel
+@Inject
+constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet, private val torSwitch: TorSwitch) :
     ViewModel() {
     /** Null until the setting is read. */
     val appLock: StateFlow<Boolean?> =
@@ -59,14 +62,14 @@ class SecuritySettingsViewModel @Inject constructor(private val preferences: App
     }
 
     /** "Connect through Tor"; null until the setting is read. */
-    val connectThroughTor: StateFlow<Boolean?> =
-        preferences.connectThroughTor.map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val connectThroughTor: StateFlow<Boolean?> = torSwitch.on
 
     /** How far Tor is while every connection goes through it. */
     val torNote: StateFlow<TorNote?> = wallet.torNote
 
     fun setConnectThroughTor(enabled: Boolean) {
-        viewModelScope.launch { preferences.setConnectThroughTor(enabled) }
+        // In effect at the tap, Tor starting with it; written to the store after.
+        viewModelScope.launch { torSwitch.set(enabled) }
     }
 }
 
