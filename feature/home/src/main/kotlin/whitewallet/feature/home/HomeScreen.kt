@@ -34,7 +34,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -105,6 +104,7 @@ import whitewallet.core.designsystem.ReceivedNoteActions
 import whitewallet.core.designsystem.ReceivedNoteRow
 import whitewallet.core.designsystem.ReleaseNotesSheet
 import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorStatusIcon
 import whitewallet.core.designsystem.WalletAccountButton
 import whitewallet.core.designsystem.WalletActivityIcon
 import whitewallet.core.designsystem.WalletButton
@@ -229,14 +229,14 @@ fun HomeRoute(
  */
 @Composable
 private fun TorMark(status: TorStatus, onClick: () -> Unit) {
-    val (description, tint) =
+    val description =
         when (status) {
-            TorStatus.Ready -> R.string.home_tor_mark_ready to LocalContentColor.current
-            is TorStatus.Starting -> R.string.home_tor_mark_starting to LocalContentColor.current.copy(alpha = 0.5f)
-            TorStatus.Off -> R.string.home_tor_mark_off to LocalContentColor.current.copy(alpha = 0.5f)
-            TorStatus.Failed -> R.string.home_tor_mark_failed to MaterialTheme.colorScheme.error
+            TorStatus.Ready -> R.string.home_tor_mark_ready
+            is TorStatus.Starting -> R.string.home_tor_mark_starting
+            TorStatus.Off -> R.string.home_tor_mark_off
+            TorStatus.Failed -> R.string.home_tor_mark_failed
         }
-    IconButton(onClick = onClick) { Icon(painterResource(DesignR.drawable.ic_tor), stringResource(description), tint = tint) }
+    IconButton(onClick = onClick) { TorStatusIcon(status, stringResource(description)) }
 }
 
 /** An entry of the top bar's menu: a page of the brand's own. */

@@ -14,6 +14,7 @@ android {
 dependencies {
     api(project(":core:brand-ui"))
     implementation(project(":core:model"))
+    implementation(project(":core:tor"))
     // One rule for what a Tor-only host is: Lnurl.isOnion.
     implementation(project(":protocol:lnurl"))
     implementation(libs.zxing.core)

@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.designsystem.TorStatusLine
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
@@ -164,15 +164,9 @@ fun SecuritySettingsScreen(
                     supportingContent = {
                         Column {
                             Text(stringResource(R.string.security_tor_hint))
-                            // While it is on: how far Tor is, that it carries the connections, or that it didn't start (the next
-                            // connection starts it again). Not running (nothing needed it yet): nothing.
-                            when (torStatus) {
-                                is TorStatus.Starting -> Text(stringResource(DesignR.string.tor_connecting, torStatus.percent))
-                                TorStatus.Ready -> Text(stringResource(DesignR.string.tor_connected))
-                                TorStatus.Failed -> Text(stringResource(DesignR.string.tor_failed))
-                                TorStatus.Off,
-                                null -> Unit
-                            }
+                            // While it is on: Tor's state on a line of its own, with the onion as on Home (Tor starts with the app,
+                            // so not connected means it stopped; the next connection starts it again).
+                            torStatus?.let { TorStatusLine(it, Modifier.padding(top = 8.dp)) }
                         }
                     },
                     trailingContent = {

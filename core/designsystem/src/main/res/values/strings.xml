@@ -191,6 +191,7 @@
     <string name="tor_failed">Couldn\'t connect to Tor.</string>
     <!-- Under "Connect through Tor" while it is on and Tor carries the connections. -->
     <string name="tor_connected">Connected through Tor.</string>
+    <string name="tor_not_connected">Not connected to Tor.</string>
     <string name="tor_only">Only reachable through Tor.</string>
     <string name="mint_no_answer_over_tor">%1$s doesn\'t answer over Tor. Try again later.</string>
     <!-- After a Tor-only mint's host: a name, never translated. -->

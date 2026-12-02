@@ -88,9 +88,16 @@ class SecuritySettingsTorTest {
     }
 
     @Test
-    fun torNotRunningSaysNothing() {
+    fun torNotRunningSaysNotConnected() {
+        // Tor starts with the app while the switch is on: off then means it stopped, as Home's mark says.
         show(tor = true, status = TorStatus.Off)
+        compose.onNodeWithText(text(DesignR.string.tor_not_connected)).assertExists()
         compose.onNodeWithText(text(DesignR.string.tor_connected)).assertDoesNotExist()
-        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertDoesNotExist()
+    }
+
+    @Test
+    fun switchedOffSaysNothingAboutTor() {
+        show(tor = false, status = null)
+        compose.onNodeWithText(text(DesignR.string.tor_not_connected)).assertDoesNotExist()
     }
 }
