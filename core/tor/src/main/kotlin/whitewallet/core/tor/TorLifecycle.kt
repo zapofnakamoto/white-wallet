@@ -1,0 +1,100 @@
+package whitewallet.core.tor
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * When Tor runs. It starts when a request needs it ([socks]), never before, and runs while anything holds it ([hold]: the app in the
+ * foreground, a background sync, each request on it); [stopAfterMillis] after the last hold closes, it stops. A request on Tor holds it,
+ * so Tor never stops under a request that may have landed. A start that takes longer than [startWaitMillis] fails: requests that need Tor
+ * are refused until the next one starts it again.
+ */
+class TorLifecycle(
+    private val engine: TorEngine,
+    private val scope: CoroutineScope,
+    private val startWaitMillis: Long,
+    private val stopAfterMillis: Long,
+) {
+    private val state = MutableStateFlow<TorStatus>(TorStatus.Off)
+    val status: StateFlow<TorStatus> = state.asStateFlow()
+
+    private val lock = Mutex()
+    private var address: SocksAddress? = null
+    private var starting: Deferred<SocksAddress?>? = null
+    private var holds = 0
+    private var stopping: Job? = null
+
+    /** Tor's SOCKS port, starting Tor if it isn't running; null if it didn't start in time. Call it under a [hold]. */
+    suspend fun socks(): SocksAddress? {
+        val start =
+            lock.withLock {
+                address?.let {
+                    return it
+                }
+                starting ?: scope.async { start() }.also { starting = it }
+            }
+        return start.await()
+    }
+
+    private suspend fun start(): SocksAddress? {
+        state.value = TorStatus.Starting(0)
+        val started = withTimeoutOrNull(startWaitMillis) { engine.start { state.value = TorStatus.Starting(it.coerceIn(0, 100)) } }
+        return lock.withLock {
+            starting = null
+            if (started == null) {
+                withContext(NonCancellable) { engine.stop() }
+                state.value = TorStatus.Failed
+            } else {
+                address = started
+                state.value = TorStatus.Ready
+                synchronized(this) { if (holds == 0) stopLater() }
+            }
+            started
+        }
+    }
+
+    /** Keeps Tor running (it doesn't start it) until closed. */
+    fun hold(): AutoCloseable {
+        synchronized(this) {
+            holds++
+            stopping?.cancel()
+            stopping = null
+        }
+        var closed = false
+        return AutoCloseable {
+            synchronized(this) {
+                if (closed) return@AutoCloseable
+                closed = true
+                holds--
+                if (holds == 0) stopLater()
+            }
+        }
+    }
+
+    /** Stops Tor [stopAfterMillis] from now, unless a hold comes first. Called holding this object's monitor. */
+    private fun stopLater() {
+        stopping?.cancel()
+        stopping =
+            scope.launch {
+                delay(stopAfterMillis)
+                lock.withLock {
+                    if (synchronized(this@TorLifecycle) { holds } > 0 || address == null) return@withLock
+                    address = null
+                    withContext(NonCancellable) { engine.stop() }
+                    state.value = TorStatus.Off
+                }
+            }
+    }
+}
