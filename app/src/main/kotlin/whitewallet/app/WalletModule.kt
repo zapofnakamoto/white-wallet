@@ -236,5 +236,6 @@ object WalletModule {
             appLock = AppLockPolicy.fromConfig(BuildConfig.APP_LOCK),
             backupRequired = BackupRequired.fromConfig(BuildConfig.BACKUP_REQUIRED),
             backupReminderAboveMsat = BuildConfig.BACKUP_REMINDER_ABOVE_SAT * 1_000,
+            connectThroughTor = BuildConfig.TOR_DEFAULT == "on",
         )
 }

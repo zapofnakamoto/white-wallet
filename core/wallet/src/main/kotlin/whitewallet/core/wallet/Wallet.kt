@@ -111,8 +111,8 @@ class Wallet(
     val connection: StateFlow<Connection> = MutableStateFlow(Connection.Online),
     /** Where the app's Tor stands (see [offlineReason], [silenceCounts]); Off for a wallet without Tor. */
     val torStatus: StateFlow<TorStatus> = MutableStateFlow(TorStatus.Off),
-    /** Whether every request goes through Tor ("Connect through Tor"). */
-    private val torForEverything: StateFlow<Boolean> = MutableStateFlow(false),
+    /** Whether every request goes through Tor ("Connect through Tor"); null until the setting is read. */
+    private val torForEverything: StateFlow<Boolean?> = MutableStateFlow(false),
     /** Whether a request to a host goes through Tor now: an onion host always, every host while [torForEverything]. */
     private val needsTor: (host: String) -> Boolean = { false },
     /** How long [pay] waits for a melt's payment to settle before reporting it as pending (brand `sync.paymentWait`). */
@@ -284,7 +284,7 @@ class Wallet(
     private fun reasonNow(): OfflineReason? =
         when {
             connection.value == Connection.Offline -> OfflineReason.Phone
-            !torForEverything.value -> null
+            torForEverything.value != true -> null
             else ->
                 when (val tor = torStatus.value) {
                     is TorStatus.Starting -> OfflineReason.TorStarting(tor.percent)
