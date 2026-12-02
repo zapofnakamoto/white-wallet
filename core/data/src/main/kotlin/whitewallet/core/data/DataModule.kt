@@ -65,6 +65,7 @@ object DataModule {
             developerModeByDefault = debuggable,
             appLockByDefault = defaults.appLock.onByDefault,
             connectThroughTorByDefault = defaults.connectThroughTor,
+            logTorSetting = debuggable,
         )
     }
 
