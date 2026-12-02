@@ -72,6 +72,7 @@ class PreviewsTest {
                 "ClaimNotePreview",
                 // Problems and waits on the other screens
                 "HomeOfflinePreview",
+                "HomeTorStartingPreview",
                 "HomeUpdateFailedPreview",
                 "HomeWorkingPreview",
                 "HomeMintNotAnsweringPreview",
@@ -157,6 +158,7 @@ class PreviewsTest {
                 "ClaimKeyChangedPreview",
                 "ClaimLightningOnlyPreview",
                 "ClaimPendingPreview",
+                "ClaimTorStartingPreview",
                 "TakeBackSpentPreview",
                 "TakeBackFailedPreview",
                 "TakeBackWhenKnownPreview",
