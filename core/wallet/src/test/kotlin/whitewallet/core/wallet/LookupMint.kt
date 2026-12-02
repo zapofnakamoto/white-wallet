@@ -24,6 +24,12 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
     val lookups = ConcurrentHashMap<String, String>()
     /** Lookups by `p` it answered so far. */
     val lookupsAsked = AtomicInteger()
+    /** Lookups by `p` still to answer before [rateLimitedFor] starts. */
+    val rateLimitedAfter = AtomicInteger(0)
+    /** Lookups by `p` to answer `rate limited` (LUD-26 "Recovery") once [rateLimitedAfter] ran out. */
+    val rateLimitedFor = AtomicInteger(0)
+    /** Lookups by `p` it answered `rate limited`. */
+    val rateLimited = AtomicInteger()
     @Volatile var callback = error("pending")
     /** Runs as a mutation arrives, before its answer goes out. */
     @Volatile var onCallback: () -> Unit = {}
@@ -49,6 +55,11 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
                         "/w" -> {
                             val q = url.queryParameter("p")?.let { Cp1.decode(it)?.toHex() }
                             if (q != null) lookupsAsked.incrementAndGet()
+                            if (q != null && rateLimitedAfter.getAndUpdate { maxOf(0, it - 1) } == 0 && rateLimitedFor.get() > 0) {
+                                rateLimitedFor.decrementAndGet()
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
                             val answer = q?.let { lookups[it] } ?: error("Unknown note.")
                             MockResponse(body = answer.replace(BASE, base))
                         }

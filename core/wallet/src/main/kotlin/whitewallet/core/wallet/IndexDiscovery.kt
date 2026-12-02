@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import whitewallet.core.model.OutputRef
 import whitewallet.lnurlcash.spendDomain
 
@@ -32,14 +33,41 @@ data class IndexHealth(val next: Long, val highestUsed: Long, val lastVerifiedAt
  * One refresh or scan, as far as how many lookups each mint gets at once: [WalletSettings.scanLookupsAtOnce], until one of several gets no
  * answer, perhaps one too many for the mint. That mint is asked one at a time for the rest of the run, on every chain and account; another
  * mint isn't. Nothing is kept: the next run tries them at once again.
+ *
+ * A mint may rate-limit a scan (`rate limited`, LUD-26 "Recovery"). A [patient] run, a scan the user waits for, then waits ([waitFor]) and
+ * asks that key again, one at a time; [onWaiting] is told the mint before each wait. Any other run stops that mint there, as for no answer.
  */
-internal class LookupRun(private val atOnce: Int) {
+internal class LookupRun(
+    private val settings: WalletSettings,
+    private val patient: Boolean = false,
+    private val onWaiting: (host: String) -> Unit = {},
+) {
     private val oneAtATime: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val nextWait = ConcurrentHashMap<String, Long>()
+    private val waited = ConcurrentHashMap<String, Long>()
 
-    fun atOnce(host: String): Int = if (host in oneAtATime) 1 else atOnce
+    fun atOnce(host: String): Int = if (host in oneAtATime) 1 else settings.scanLookupsAtOnce
 
     fun oneAtATime(host: String) {
         oneAtATime += host
+    }
+
+    /**
+     * After [host] answered `rate limited`: waits ([WalletSettings.scanRateLimitedFirstWaitMillis], doubling each time up to
+     * [WalletSettings.scanRateLimitedLongestWaitMillis]) and is true, for the key to be asked again; false, without waiting, if the run
+     * isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint.
+     */
+    suspend fun waitFor(host: String): Boolean {
+        if (!patient) return false
+        val before = waited[host] ?: 0
+        if (before >= settings.scanRateLimitedMaxWaitMillis) return false
+        val wait = minOf(nextWait[host] ?: settings.scanRateLimitedFirstWaitMillis, settings.scanRateLimitedMaxWaitMillis - before)
+        oneAtATime(host)
+        onWaiting(host)
+        delay(wait)
+        waited[host] = before + wait
+        nextWait[host] = (wait * 2).coerceAtMost(settings.scanRateLimitedLongestWaitMillis)
+        return true
     }
 }
 
@@ -71,7 +99,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
         host: String,
         set: KeySet,
         gap: Int = wallet.settings.scanStopAfterUnusedKeys,
-        run: LookupRun = LookupRun(wallet.settings.scanLookupsAtOnce),
+        run: LookupRun = LookupRun(wallet.settings),
         from: Long? = null,
         onProbe: suspend (index: Long, KeyProbe) -> Unit = { _, _ -> },
     ): DiscoveryResult {
@@ -104,6 +132,11 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                         // Nothing more is asked of this mint until its key matches.
                         return DiscoveryResult(kept(), checked, imported, MINT_KEY_CHANGED, refused = true, keyChanged = true)
                     }
+                // Rate limited: that key again, after a wait, if the run waits.
+                if (probe is KeyProbe.Failed && probe.rateLimited) {
+                    if (run.waitFor(host)) break
+                    return DiscoveryResult(kept(), checked, imported, probe.reason)
+                }
                 // One of several lookups failed, perhaps one too many for the mint: that key again, alone, before giving up.
                 if (probe is KeyProbe.Failed && atOnce > 1) {
                     run.oneAtATime(host)
@@ -165,6 +198,10 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                     } catch (e: MintKeyChangedException) {
                         return false
                     }
+                if (probe is KeyProbe.Failed && probe.rateLimited) {
+                    if (run.waitFor(mint.host)) break
+                    return false
+                }
                 if (probe is KeyProbe.Failed) {
                     if (atOnce == 1) return false
                     run.oneAtATime(mint.host)

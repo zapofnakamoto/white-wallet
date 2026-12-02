@@ -229,6 +229,7 @@ private fun shortKey(key: String): String = if (key.length <= 20) key else "${ke
 private fun AddingContent(progress: ScanProgress?) {
     Text(stringResource(R.string.add_mint_adding_body), textAlign = TextAlign.Center)
     WalletLinearProgress(Modifier.fillMaxWidth())
+    if (progress?.mintAskedToWait == true) Text(stringResource(R.string.scan_mint_asked_to_wait), textAlign = TextAlign.Center)
     ScanAccounts(progress)
 }
 

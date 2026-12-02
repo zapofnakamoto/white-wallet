@@ -1181,8 +1181,11 @@ class Wallet(
                 val before = held()
                 // Those never finished first: they are what the user is waiting for.
                 val mints = store.mints(walletId).first().sortedBy { it.scan == MintScan.Finished }
-                val run = LookupRun(settings.scanLookupsAtOnce)
                 val shown = mutableMapOf<String, ScanProgress>()
+                val run =
+                    LookupRun(settings, patient = true) { host ->
+                        onProgress(host, (shown[host] ?: ScanProgress(emptyList())).copy(mintAskedToWait = true))
+                    }
                 val failed =
                     restorer.scanMints(walletId, mints.map { it.host }, run) { host, progress ->
                         shown[host] = progress
@@ -1568,7 +1571,8 @@ class Wallet(
             MintAsks(id, (addresses.map { it.host } + listOfNotNull(homeOf(id)) + hostsPaidAt(id)).distinct())
         }
         val pinged = active?.let { mintsToAsk(it) }.orEmpty()
-        val run = LookupRun(settings.scanLookupsAtOnce)
+        // Doesn't wait for a mint that answers `rate limited`: the next refresh asks again.
+        val run = LookupRun(settings)
         // One lane per mint domain, all at once: mints on one domain share their keys and counters.
         val lanes = (asks.flatMap { it.hosts } + pinged).distinct().groupBy(::spendDomain).values
         val result = supervisorScope {
@@ -1682,7 +1686,7 @@ class Wallet(
         val id = activeId()
         val registered = store.addresses(id).first().firstOrNull { it.address == address && it.feeInvoice == null }
         val host = registered?.host ?: return@locked RefreshResult(0, 0)
-        val result = scanner.scan(id, host, KeySet.Share(registered.share), LookupRun(settings.scanLookupsAtOnce))
+        val result = scanner.scan(id, host, KeySet.Share(registered.share), LookupRun(settings))
         // As with a paid invoice: the note strategies see the money at once.
         if (result.receivedMsat > 0) applyPolicies(id)
         result

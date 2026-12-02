@@ -122,9 +122,10 @@ private fun ScanMintRow(mint: MintInfo, current: Boolean, progress: ScanProgress
     }
 }
 
-/** What the scan does on the mint now: looking for new notes, then looking up the ones the wallet holds there. */
+/** What the scan does on the mint now: looking for new notes, then looking up the ones the wallet holds there; or waiting, as it asked. */
 @Composable
 private fun scanningText(progress: ScanProgress?): String {
+    if (progress?.mintAskedToWait == true) return stringResource(R.string.scan_mint_asked_to_wait)
     if (progress == null || progress.notesToCheck == 0) return stringResource(R.string.scan_mint_scanning)
     val total = progress.notesToCheck
     return pluralStringResource(R.plurals.scan_mint_checking_notes, total, minOf(progress.notesChecked + 1, total), total)

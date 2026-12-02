@@ -156,6 +156,8 @@
     <string name="add_mint_later">Later</string>
     <string name="scan_body">Looks for everything your recovery phrase holds and adds what it finds. It only looks; nothing is moved.</string>
     <string name="scan_mint_scanning">Scanning…</string>
+    <!-- Under the mint being scanned, or while adding one: it answered "rate limited", and the scan goes on after a pause. -->
+    <string name="scan_mint_asked_to_wait">Asked to slow down. Waiting…</string>
     <string name="scan_account_nothing_new">Nothing new</string>
     <string name="scan_mint_never">Not scanned yet</string>
     <string name="scan_mint_unfinished">Scan not finished</string>
