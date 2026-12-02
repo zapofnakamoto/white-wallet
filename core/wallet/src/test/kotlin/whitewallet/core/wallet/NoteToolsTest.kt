@@ -22,6 +22,7 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.lnurlcash.Cp1
+import whitewallet.lnurlcash.Cs1
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.client.LnurlcashClient
 import whitewallet.lnurlcash.protocol.NoteLink
@@ -112,6 +113,19 @@ class NoteToolsTest {
 
         assertIs<ReclaimResult.Reclaimed>(wallet.reclaimNote(id))
         assertEquals(21_000, wallet.balanceMsat.first())
+    }
+
+    @Test
+    fun `a whole note handed out carries the certificate of the mint's answer just before`() = withMint { mint ->
+        val (store, wallet) = phone(mint)
+        wallet.refresh()
+        val note = store.outstanding().single()
+        store.upsertNotes(listOf(note.copy(certificate = null)))
+        val shared = assertIs<ShareNoteResult.Shared>(wallet.shareNote(note.id)).note
+        val certificate = assertNotNull(Cs1.decode(assertNotNull(NoteLink.parse(assertNotNull(shared.link))?.certificate)))
+        assertEquals(21_000, certificate.amountMsat)
+        assertNotNull(certificate.signedAt, "the mint's latest word, with its time")
+        assertEquals(certificate.encode(), store.note(note.id)?.certificate, "kept on the note")
     }
 
     @Test

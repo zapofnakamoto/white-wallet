@@ -15,10 +15,12 @@ import whitewallet.core.model.NoteState
 import whitewallet.core.model.OperationType
 import whitewallet.lnurl.Bolt11
 import whitewallet.lnurlcash.RevealsNoteSecret
+import whitewallet.lnurlcash.protocol.MintFee
 import whitewallet.lnurlcash.protocol.MintingPayRequest
 import whitewallet.lnurlcash.protocol.NoteLookupError
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.protocol.RejectionKind
+import whitewallet.lnurlcash.protocol.Requests
 
 /** Why a note action can't be done (or wasn't). Every case maps to a full string in the app. */
 enum class NoteProblem {
@@ -70,7 +72,10 @@ sealed interface NoteActionResult {
     data class Failed(val problem: NoteProblem) : NoteActionResult
 }
 
-/** The amounts a note can be split into: [minMsat]..[maxMsat] for the first part, the rest minus [feeMsat] as change. */
+/**
+ * The amounts a note can be split into: [minMsat]..[maxMsat] for the first part, in whole sats, the rest minus [feeMsat] as change (at
+ * least 1 msat).
+ */
 data class SplitLimits(val minMsat: Long, val maxMsat: Long, val feeMsat: Long)
 
 sealed interface MintMoveQuote {
@@ -158,7 +163,8 @@ internal class NoteManager(private val wallet: Wallet) {
     suspend fun splitLimits(id: String): SplitLimits? {
         val note = select(wallet.activeId(), listOf(id)).let { (it as? Selected.Ok)?.notes?.single() } ?: return null
         val fee = baseFee(note.accountId, note.host)
-        return SplitLimits(1, note.amountMsat - fee - 1, fee).takeIf { it.maxMsat >= it.minMsat }
+        val max = note.amountMsat - fee - 1
+        return SplitLimits(1_000, max - max % 1_000, fee).takeIf { it.maxMsat >= it.minMsat }
     }
 
     suspend fun split(id: String, amountMsat: Long): NoteActionResult {
@@ -169,7 +175,9 @@ internal class NoteManager(private val wallet: Wallet) {
                 is Selected.Problem -> return NoteActionResult.Failed(selected.problem)
             }
         val limits = splitLimits(id) ?: return NoteActionResult.Failed(NoteProblem.InvalidAmount)
-        if (amountMsat !in limits.minMsat..limits.maxMsat) return NoteActionResult.Failed(NoteProblem.InvalidAmount)
+        if (amountMsat !in limits.minMsat..limits.maxMsat || !Requests.isWholeSats(amountMsat)) {
+            return NoteActionResult.Failed(NoteProblem.InvalidAmount)
+        }
         val outputs = listOf(OutputSpec(accountId, KeySet.Wallet), OutputSpec(accountId, KeySet.Change))
         val result =
             mutator.split(
@@ -351,7 +359,7 @@ internal class NoteManager(private val wallet: Wallet) {
         val amount = PayPlanner.max(notes, baseFee(accountId, fromHost))
         if (amount < pay.pay.minSendable) return PreparedMove.Problem(NoteProblem.BelowMinimum, pay.pay.minSendable)
         if (amount > pay.pay.maxSendable) return PreparedMove.Problem(NoteProblem.AboveMaximum, pay.pay.maxSendable)
-        val expected = pay.fee?.noteValue(amount) ?: amount
+        val expected = MintFee.expectedNoteMsat(pay.fee, amount)
         if (expected <= 0) return PreparedMove.Problem(NoteProblem.BelowMinimum, pay.pay.minSendable)
         return PreparedMove.Ready(MintMoveQuote.Ready(fromHost, host, amount, expected), notes, pay)
     }

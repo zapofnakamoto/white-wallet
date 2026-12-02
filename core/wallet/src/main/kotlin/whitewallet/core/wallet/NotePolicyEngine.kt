@@ -187,14 +187,17 @@ internal class NotePolicyEngine(private val wallet: Wallet) {
                                         combine(accountId, host, it.take(wallet.settings.noteMergeMaxNotesPerRequest))
                                     }
                                 }
-                        is NoteStep.Split ->
+                        is NoteStep.Split -> {
+                            // A split's amount is whole sats: a step asking for msat splits off the sats below it, if any.
+                            val firstMsat = step.firstMsat - step.firstMsat % 1_000
                             notes[step.noteId]
-                                ?.takeIf { step.firstMsat in 1..it.amountMsat - fee - 1 }
+                                ?.takeIf { firstMsat in 1..it.amountMsat - fee - 1 }
                                 ?.let {
                                     wallet.working(WalletTask.Maintaining(MaintenanceStep.Splitting, strategy.id)) {
-                                        split(accountId, it, step.firstMsat, fee)
+                                        split(accountId, it, firstMsat, fee)
                                     }
                                 }
+                        }
                     }
                 } ?: return run
             run = outcome.addTo(run)

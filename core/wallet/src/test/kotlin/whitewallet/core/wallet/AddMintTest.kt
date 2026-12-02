@@ -146,10 +146,12 @@ abstract class AddMintTest {
         runBlocking<Unit> {
             val discovery = Requests.serviceWithdrawDiscoveryUrl(other)
             var answer: (Interceptor.Chain) -> Response = { Regtest.dropped() }
+            // A mint on fd80cdd also shows its key on its payRequest, which the wallet falls back to (MintKeyTest): kept out here.
             val phone =
                 Fresh(
                     Interceptor { chain ->
-                        if (chain.request().url.toString() == discovery) answer(chain) else chain.proceed(chain.request())
+                        if (chain.request().url.toString() == discovery) answer(chain)
+                        else Regtest.withoutSigningKey(chain.proceed(chain.request()))
                     }
                 )
             assertIs<RestoreResult.Restored>(phone.restore(phrase(), host = null))

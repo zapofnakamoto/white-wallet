@@ -12,6 +12,7 @@ import whitewallet.core.model.OutputRef
 import whitewallet.lnurlcash.Cs1
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.Spend
+import whitewallet.lnurlcash.protocol.MintFee
 import whitewallet.lnurlcash.protocol.MutationOutcome
 import whitewallet.lnurlcash.protocol.MutationType
 import whitewallet.lnurlcash.protocol.NoteInfo
@@ -178,6 +179,7 @@ internal class NoteMutator(private val wallet: Wallet) {
                     outputs = reserved,
                     info,
                     url = request(type, info.callback, spends, outputs = reserved, splitMsat),
+                    splitMsat,
                 )
             if (
                 result is MutationResult.Refused &&
@@ -232,6 +234,7 @@ internal class NoteMutator(private val wallet: Wallet) {
         outputs: List<ReservedOutput>,
         info: NoteInfo,
         url: String,
+        splitMsat: Long?,
     ): MutationResult {
         val created = wallet.now()
         val entry =
@@ -289,10 +292,13 @@ internal class NoteMutator(private val wallet: Wallet) {
                         is MutationOutcome.Confirmed -> outcome.certificate to outcome.changeCertificate
                         is MutationOutcome.Unverifiable -> outcome.certificate to outcome.changeCertificate
                     }
+                val implied = impliedMsat(fromId, host, inputs.size, inputMsat, outputs.size, splitMsat)
                 val notes = outputs.mapIndexed { i, out ->
                     val cert = (if (i == 0) c else c2)?.let(Cs1::decode)?.takeIf { certifies(it, host, out.key, info.mintPubkey) }
-                    // Without a certificate, fall back to what the inputs imply (fees may make this approximate).
-                    val amount = cert?.amountMsat ?: if (outputs.size == 1) inputMsat else 0L
+                    // Without a certificate the amount is what LUD-25 implies, stored uncertified: an estimate the next lookup replaces
+                    // with
+                    // the mint's word. Never ₿0, which would take a live note out of the balance until then.
+                    val amount = cert?.amountMsat ?: implied[i]
                     Note(
                         id = out.ref.q,
                         out.ref.accountId,
@@ -352,6 +358,28 @@ internal class NoteMutator(private val wallet: Wallet) {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * What each of [outputs] outputs is worth by LUD-25 "Mint fees" ([MintFee.outputsMsat]), for an answer that carries no certificate for
+     * it: a split's first output exactly [splitMsat], its second the rest. The base fee is the one on record for the mint (none if it has
+     * none). An estimate, stored uncertified.
+     */
+    private suspend fun impliedMsat(
+        accountId: String,
+        host: String,
+        inputs: Int,
+        inputMsat: Long,
+        outputs: Int,
+        splitMsat: Long?,
+    ): List<Long> {
+        val fee = wallet.mintOf(accountId, host)?.feeBaseMsat?.let { MintFee(it, 0) }
+        val total = MintFee.outputsMsat(fee, inputMsat, inputs, outputs)
+        return when {
+            outputs == 1 -> listOf(total)
+            outputs == 2 && splitMsat != null -> listOf(splitMsat, (total - splitMsat).coerceAtLeast(0))
+            else -> List(outputs) { 0L }
         }
     }
 }

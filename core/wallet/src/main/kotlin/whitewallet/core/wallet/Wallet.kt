@@ -219,7 +219,7 @@ class Wallet(
     internal suspend fun compareMintKey(walletId: String, host: String, pinned: String): Boolean? {
         val presented =
             try {
-                client.withdrawDiscovery(host).mintPubkey
+                client.mintKey(host).mintPubkey
             } catch (e: IOException) {
                 return null
             } catch (e: ProtocolViolation) {
@@ -1087,7 +1087,7 @@ class Wallet(
         @Suppress("TooGenericExceptionCaught") // Not asked, not accepted: whatever stopped it.
         val presented =
             try {
-                client.withdrawDiscovery(host).mintPubkey
+                client.mintKey(host).mintPubkey
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1641,7 +1641,7 @@ class Wallet(
         val pinned = store.mint(walletId, host)?.mintPubkey?.takeIf { compare }
         val answered =
             try {
-                val presented = client.withdrawDiscovery(host).mintPubkey
+                val presented = client.mintKey(host).mintPubkey
                 pinned?.let { sawKey(walletId, host, presented?.toHex() != it) }
                 true
             } catch (e: IOException) {
