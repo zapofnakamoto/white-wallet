@@ -1057,7 +1057,15 @@ private fun NotesAlert(
             }
             is HomeAlert.MintNotAnswering -> {
                 val mint = alert.mint
-                stringResource(if (mint.isHome) R.string.home_mint_silent_title_home else R.string.home_mint_silent_title, mint.host) to
+                stringResource(
+                    when {
+                        mint.isHome && state.overTor -> R.string.home_mint_silent_title_home_tor
+                        mint.isHome -> R.string.home_mint_silent_title_home
+                        state.overTor -> R.string.home_mint_silent_title_tor
+                        else -> R.string.home_mint_silent_title
+                    },
+                    shortenedOnion(mint.host),
+                ) to
                     stringResource(
                         when {
                             !mint.isHome -> DesignR.string.attention_not_answering_line
@@ -1067,8 +1075,11 @@ private fun NotesAlert(
                     )
             }
             is HomeAlert.MintsNotAnswering ->
-                pluralStringResource(R.plurals.home_mints_silent_title, alert.mints.size, alert.mints.size) to
-                    stringResource(DesignR.string.attention_not_answering_line)
+                pluralStringResource(
+                    if (state.overTor) R.plurals.home_mints_silent_title_tor else R.plurals.home_mints_silent_title,
+                    alert.mints.size,
+                    alert.mints.size,
+                ) to stringResource(DesignR.string.attention_not_answering_line)
             HomeAlert.AddMint,
             HomeAlert.Backup,
             HomeAlert.Scan -> return

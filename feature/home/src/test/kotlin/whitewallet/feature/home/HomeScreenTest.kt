@@ -467,6 +467,43 @@ class HomeScreenTest {
     }
 
     @Test
+    fun withEverythingThroughTorAMintIsSaidNotToAnswerOverTor() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        show(HomeState(activeAccountId = "a", overTor = true, mints = listOf(mint(onion, 5_000, home = true, answering = false))))
+        // Its onion name short, as everywhere the mint is the wallet's own.
+        compose.onNodeWithText(text(R.string.home_mint_silent_title_home_tor, "2gzyxa5ihm\u2026wid.onion")).assertExists()
+    }
+
+    @Test
+    fun withEverythingThroughTorOtherMintsAreSaidNotToAnswerOverTor() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                overTor = true,
+                mints = listOf(mint("home.example", 5_000, home = true), mint("other.example", 2_000, answering = false)),
+            )
+        )
+        compose.onNodeWithText(text(R.string.home_mint_silent_title_tor, "other.example")).assertExists()
+    }
+
+    @Test
+    fun withEverythingThroughTorSeveralMintsAreSaidNotToAnswerOverTor() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                overTor = true,
+                mints =
+                    listOf(
+                        mint("home.example", 5_000, home = true),
+                        mint("b.example", 2_000, answering = false),
+                        mint("c.example", 1_000, answering = false),
+                    ),
+            )
+        )
+        compose.onNodeWithText(plural(R.plurals.home_mints_silent_title_tor, 2, 2)).assertExists()
+    }
+
+    @Test
     fun anotherMintThatDoesNotAnswerIsMarkedUnderTheBalanceToo() {
         show(
             HomeState(
