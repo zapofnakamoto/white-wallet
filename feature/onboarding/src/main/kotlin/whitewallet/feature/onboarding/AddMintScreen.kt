@@ -36,6 +36,7 @@ import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
 import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletLinearProgress
@@ -207,6 +208,8 @@ private fun InfoContent(preview: MintPreview.Ready, state: AddMintState, actions
         }
     }
     if (preview.knownKey != null || preview.host in state.known) Hint(stringResource(R.string.add_mint_known))
+    // Chosen as home, its Lightning address is where others pay.
+    if (state.becomesHome) TorOnlyAddressWarning(preview.host)
     Hint(stringResource(R.string.onboarding_mint_custody))
     PrimaryButton(stringResource(if (state.setup) R.string.add_mint_use else R.string.add_mint_add), actions.onAdd)
     WalletButton(kind = ButtonKind.Text, onClick = actions.onBack) { Text(stringResource(R.string.add_mint_other)) }

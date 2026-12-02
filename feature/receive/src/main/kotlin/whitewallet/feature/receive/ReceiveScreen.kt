@@ -49,6 +49,7 @@ import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
 import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCircularProgress
 import whitewallet.core.designsystem.WalletStatusScope
@@ -253,6 +254,7 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
     // still shows: the mint may be back by the time someone pays it, and the screen keeps asking.
     if (!state.addressLost) QrCode("LIGHTNING:${address.uppercase()}")
     AddressText(address, style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center))
+    TorOnlyAddressWarning(address)
     if (state.addressLost) {
         Text(
             stringResource(R.string.receive_address_lost),

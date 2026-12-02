@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -66,4 +67,43 @@ class HostTextTest {
         assertEquals(null, distinctiveName("localhost:8111"))
         assertEquals(null, distinctiveName("mint"))
     }
+
+    private val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+
+    private fun label() = RuntimeEnvironment.getApplication().getString(R.string.tor_label)
+
+    @Test
+    fun onionHostShowsTorLabel() {
+        compose.setContent { HostText(onion) }
+        // Found as the host itself; read aloud with its label.
+        compose.onNodeWithText(onion).assertExists()
+        compose.onNodeWithContentDescription("$onion, ${label()}").assertExists()
+        assertEquals(true, shownText(onion).endsWith(label()))
+    }
+
+    @Test
+    fun aClearnetHostHasNoLabel() {
+        compose.setContent { HostText("mint.example") }
+        assertEquals(false, shownText("mint.example").endsWith(label()))
+    }
+
+    @Test
+    fun labelFitsBesideLongOnionName() {
+        compose.setContent { Box(Modifier.width(280.dp)) { HostText(onion) } }
+        val layout = layoutOf(onion)
+        val text = layout.layoutInput.text.text
+        val lines = (0 until layout.lineCount).map { text.substring(layout.getLineStart(it), layout.getLineEnd(it)) }
+        // The label whole on the last line, nothing cut.
+        assertEquals(lines.toString(), true, lines.last().trimEnd().endsWith(label()))
+        assertEquals(text.length, layout.getLineEnd(layout.lineCount - 1))
+        assertEquals(false, layout.hasVisualOverflow)
+    }
+
+    private fun layoutOf(host: String): TextLayoutResult {
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(host).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layout)
+        return layout.single()
+    }
+
+    private fun shownText(host: String) = layoutOf(host).layoutInput.text.text.filter { it != '\u200B' }
 }

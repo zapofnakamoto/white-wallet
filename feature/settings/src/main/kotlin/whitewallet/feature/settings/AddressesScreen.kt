@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -56,6 +57,7 @@ import whitewallet.core.designsystem.PrimaryButton
 import whitewallet.core.designsystem.QrCode
 import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.SensitiveClipboard
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletCheckbox
@@ -471,6 +473,7 @@ private fun AddressCard(entry: AddressEntry, state: AddressesState, actions: Add
                     )
                 }
             }
+            TorOnlyAddressWarning(a.address, textAlign = TextAlign.Start)
             if (a.feeInvoice != null) {
                 Text(stringResource(R.string.addresses_held), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

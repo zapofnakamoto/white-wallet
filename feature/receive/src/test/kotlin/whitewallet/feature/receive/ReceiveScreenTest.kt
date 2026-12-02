@@ -260,6 +260,20 @@ class ReceiveScreenTest {
     }
 
     @Test
+    fun anAddressAtATorOnlyMintWarnsThatMostWalletsCantPayIt() {
+        compose.setContent {
+            ReceiveScreen(ReceiveState("alice@2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"), onBack = {}, onClaim = {})
+        }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun anAddressElsewhereHasNoTorWarning() {
+        compose.setContent { ReceiveScreen(ReceiveState("alice@mint.example"), onBack = {}, onClaim = {}) }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertDoesNotExist()
+    }
+
+    @Test
     fun torStartingShowsPercent() {
         compose.setContent {
             ReceiveScreen(

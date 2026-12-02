@@ -55,6 +55,21 @@ class MoneyMoveScreenTest {
         )
 
     @Test
+    fun aTorOnlyNewHomeWarns() {
+        compose.setContent {
+            MoneyMoveScreen(
+                MoneyMoveState(
+                    targets = listOf("2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                    target = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
+                ),
+                {},
+                MoneyMoveActions(),
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+    }
+
+    @Test
     fun torStartingShowsPercent() {
         compose.setContent {
             MoneyMoveScreen(review(collects = false).copy(offline = true, tor = TorNote.Connecting(90)), {}, MoneyMoveActions())
