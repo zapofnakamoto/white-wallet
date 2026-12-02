@@ -7,9 +7,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -18,11 +22,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * When Tor runs. It starts when a request needs it ([socks]), never before, and runs while anything holds it ([hold]: the app in the
- * foreground, a background sync, each request on it); [stopAfterMillis] after the last hold closes, it stops. A request on Tor holds it, so
- * Tor never stops under a request that may have landed. A start that takes longer than [startWaitMillis] fails: requests that need Tor are
- * refused until the next one starts it again. A Tor that ends by itself is Off: requests start it again, and a mint's silence meanwhile
- * isn't the mint's.
+ * When Tor runs. It starts when a request needs it ([socks]), or while the app is open and the wallet uses it ([startWhileUsed]), and runs
+ * while anything holds it ([hold]: the app in the foreground, a background sync, each request on it); [stopAfterMillis] after the last hold
+ * closes, it stops. A request on Tor holds it, so Tor never stops under a request that may have landed. A start that takes longer than
+ * [startWaitMillis] fails: requests that need Tor are refused until the next one starts it again. A Tor that ends by itself is Off:
+ * requests start it again, and a mint's silence meanwhile isn't the mint's.
  */
 class TorLifecycle(
     private val engine: TorEngine,
@@ -90,6 +94,16 @@ class TorLifecycle(
         if (thatRun != run || address == null) return@withLock
         address = null
         state.value = TorStatus.Off
+    }
+
+    /**
+     * Starts Tor whenever the app is open ([foreground]) and the wallet [uses] it, unless a developer's SOCKS proxy ([devProxy]) stands in:
+     * Tor is ready before anything asks for it, and what Home shows of it means something from the start. Runs until cancelled.
+     */
+    suspend fun startWhileUsed(foreground: Flow<Boolean>, uses: Flow<Boolean>, devProxy: Flow<SocksAddress?>) {
+        combine(foreground, uses, devProxy) { open, used, proxy -> open && used && proxy == null }
+            .distinctUntilChanged()
+            .collectLatest { start -> if (start) hold().use { socks() } }
     }
 
     /** Keeps Tor running (it doesn't start it) until closed. */

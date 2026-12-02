@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -61,6 +62,41 @@ class TorLifecycleTest {
         runCurrent()
         assertEquals(TorStatus.Ready, tor.status.value)
         hold.close()
+    }
+
+    @Test
+    fun startsWhileTheAppIsOpenAndTheWalletUsesTor() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val foreground = MutableStateFlow(false)
+        val uses = MutableStateFlow(false)
+        val proxy = MutableStateFlow<SocksAddress?>(null)
+        backgroundScope.launch { tor.startWhileUsed(foreground, uses, proxy) }
+        // The app open, but the wallet doesn't use Tor: nothing.
+        foreground.value = true
+        advanceTimeBy(3_000)
+        assertEquals(0, engine.starts)
+        // A Tor-only mint added, or the switch on: Tor starts, with nothing asked of it yet.
+        uses.value = true
+        advanceTimeBy(3_000)
+        assertEquals(1, engine.starts)
+        assertEquals(TorStatus.Ready, tor.status.value)
+    }
+
+    @Test
+    fun notStartedInTheBackgroundNorWithADevelopersProxy() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val foreground = MutableStateFlow(false)
+        val proxy = MutableStateFlow<SocksAddress?>(SocksAddress("127.0.0.1", 8119))
+        backgroundScope.launch { tor.startWhileUsed(foreground, MutableStateFlow(true), proxy) }
+        advanceTimeBy(3_000)
+        foreground.value = true
+        advanceTimeBy(3_000)
+        assertEquals(0, engine.starts, "the proxy stands in for the app's Tor")
+        proxy.value = null
+        advanceTimeBy(3_000)
+        assertEquals(1, engine.starts)
     }
 
     @Test
