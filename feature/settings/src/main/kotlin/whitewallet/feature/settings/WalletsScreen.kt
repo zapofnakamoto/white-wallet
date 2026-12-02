@@ -292,7 +292,7 @@ fun WalletScreen(
                             {
                                 Column {
                                     InUse()
-                                    active.address?.let { AddressText(it) }
+                                    active.address?.let { AddressText(it, shortOnion = true) }
                                 }
                             }
                         } else {

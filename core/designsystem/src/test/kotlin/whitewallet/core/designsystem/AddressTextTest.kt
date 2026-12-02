@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -94,6 +98,25 @@ class AddressTextTest {
 
     // Longer than the wallet lets anyone choose, and than any line: a name another wallet registered.
     @Test fun aRowsArrowStaysBesideANameTooLongForAnyLine() = arrowBeside("a1b2c3d4e5".repeat(8) + "@mint.lnurlcash.com")
+
+    @Test
+    fun anAddressAtAnOnionMintIsShortenedOnlyWhenAsked() {
+        val onion = "calmcedar7523@2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        var short by mutableStateOf(false)
+        compose.setContent { Box(Modifier.width(400.dp)) { AddressText(onion, shortOnion = short) } }
+        assertEquals(onion, shown(onion))
+        short = true
+        compose.waitForIdle()
+        assertEquals("calmcedar7523@2gzyxa5ihm\u2026wid.onion", shown(onion))
+        // Found as the address itself, read aloud as shown.
+        compose.onNodeWithContentDescription("calmcedar7523@2gzyxa5ihm\u2026wid.onion").assertExists()
+    }
+
+    private fun shown(address: String): String {
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(address).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(layout)
+        return layout.single().layoutInput.text.text.filter { c -> c != '\u200B' && c != '\n' }
+    }
 
     @Test
     fun aNameTooLongForItsLineStillHasTheMintOnALineOfItsOwn() {

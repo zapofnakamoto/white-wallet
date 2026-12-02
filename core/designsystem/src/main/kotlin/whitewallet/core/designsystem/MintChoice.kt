@@ -82,7 +82,7 @@ fun MintChoiceSheet(
                 }
                 options.forEach { option ->
                     Choice(
-                        { HostText(option.host) },
+                        { HostText(option.host, shortOnion = true) },
                         option.detail,
                         selected == option.host,
                         option.enabled,

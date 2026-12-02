@@ -109,7 +109,7 @@ private fun Heading(text: String, mark: (@Composable () -> Unit)? = null) {
         // A mint's name with its distinctive part bolder, as in every list of mints.
         if (mark != null) {
             mark()
-            HostText(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            HostText(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, shortOnion = true)
         } else Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
     }
 }

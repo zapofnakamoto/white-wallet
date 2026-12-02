@@ -110,7 +110,7 @@ private fun ScanMintRow(mint: MintInfo, current: Boolean, progress: ScanProgress
     ) {
         WalletMintMark(mint.host, mint.isHome)
         Column {
-            HostText(mint.host, style = MaterialTheme.typography.titleSmall)
+            HostText(mint.host, style = MaterialTheme.typography.titleSmall, shortOnion = true)
             Text(
                 if (current) scanningText(progress) else scanStatus(mint),
                 style = MaterialTheme.typography.bodySmall,
