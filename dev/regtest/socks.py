@@ -4,6 +4,9 @@ DNS, where the fourth mint answers to an onion name (a network alias), so the ap
 an onion service through Tor: by name, through SOCKS, never resolving it itself. No Tor network is involved: the
 `tor` profile runs a real Tor publishing the same name, for walks with the app's own Tor.
 
+The stack's own public names (localhost:8110-8113, as a phone sees them over adb reverse) lead to those services, so
+"Connect through Tor" can send everything through here as well.
+
 CONNECT only, no authentication (RFC 1928). Listens on 0.0.0.0:8119 inside the stack.
 """
 
@@ -13,6 +16,8 @@ import socket
 import struct
 
 PORT = 8119
+# localhost:<port> as a phone sees the stack, to the service inside it.
+LOCAL = {8110: "faucet", 8111: "mint", 8112: "mint2", 8113: "mint3"}
 
 
 async def pipe(reader, writer):
@@ -52,6 +57,8 @@ async def serve(reader, writer):
         (port,) = struct.unpack("!H", await reader.readexactly(2))
         if command != 1:
             return await reply(writer, 7)
+        if host in ("localhost", "127.0.0.1") and port in LOCAL:
+            host = LOCAL[port]
         try:
             upstream_reader, upstream_writer = await asyncio.open_connection(host, port, family=socket.AF_INET)
         except OSError as e:
