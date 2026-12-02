@@ -297,6 +297,20 @@ private fun SecurityTorConnectedPreview() =
         onAppLock = {},
     )
 
+/** Switched off, with a mint reachable only through Tor: only that mint goes through Tor. */
+@WalletPreviews
+@Composable
+private fun SecurityTorMintsOnlyPreview() =
+    SecuritySettingsScreen(
+        appLock = false,
+        available = true,
+        onBack = {},
+        connectThroughTor = false,
+        torStatus = TorStatus.Ready,
+        torOnlyMints = true,
+        onAppLock = {},
+    )
+
 @WalletPreviews
 @Composable
 private fun AboutPreview() = AboutScreen(LocalAppName.current, versionName = "1.0.0", supportUrl = "https://support.example", onBack = {})

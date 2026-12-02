@@ -224,11 +224,11 @@ fun HomeRoute(
 }
 
 /**
- * Tor's state in the top bar: the onion as the other icons while connected, faint while not connected yet or connecting, in the error
- * colour when it couldn't connect. Read aloud with its state.
+ * Tor's state in the top bar, the onion as on Security ([TorStatusIcon]); read aloud with its state, and, where only mints reachable only
+ * through Tor use it ([everything] false), with that.
  */
 @Composable
-private fun TorMark(status: TorStatus, onClick: () -> Unit) {
+private fun TorMark(status: TorStatus, everything: Boolean, onClick: () -> Unit) {
     val description =
         when (status) {
             TorStatus.Ready -> R.string.home_tor_mark_ready
@@ -236,7 +236,10 @@ private fun TorMark(status: TorStatus, onClick: () -> Unit) {
             TorStatus.Off -> R.string.home_tor_mark_off
             TorStatus.Failed -> R.string.home_tor_mark_failed
         }
-    IconButton(onClick = onClick) { TorStatusIcon(status, stringResource(description)) }
+    // Read out: only mints reachable only through Tor use it, where the switch is off (the same onion either way; Security says more).
+    val label =
+        if (everything) stringResource(description) else stringResource(R.string.home_tor_mark_mints_only, stringResource(description))
+    IconButton(onClick = onClick) { TorStatusIcon(status, label) }
 }
 
 /** An entry of the top bar's menu: a page of the brand's own. */
@@ -339,7 +342,7 @@ fun HomeScreen(
                 }
             val actions: @Composable () -> Unit = {
                 // While the wallet uses Tor, on every tab: whether it is connected, at a glance; it opens where Tor is switched.
-                state.torMark?.let { TorMark(it, onOpenTor) }
+                state.torMark?.let { TorMark(it, everything = state.overTor, onOpenTor) }
                 // Scanning is a step towards Send or Claim: a quiet icon on the wallet tab, so Send and Receive stand alone below.
                 if (tab == HomeTab.Wallet && onScan != null) {
                     IconButton(onClick = onScan) { Icon(painterResource(DesignR.drawable.ic_qr_scan), stringResource(R.string.home_scan)) }
