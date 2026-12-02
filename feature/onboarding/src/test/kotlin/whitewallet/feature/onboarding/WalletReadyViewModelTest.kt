@@ -1,5 +1,7 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -8,18 +10,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import whitewallet.core.wallet.CreateAccountResult
 import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -29,16 +29,21 @@ class WalletReadyViewModelTest {
     private val wallet =
         Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
 
-    @BeforeTest fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+    private val main = TestMain()
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    @BeforeTest fun setMain() = main.set()
 
-    private suspend fun ready(): WalletReadyState = WalletReadyViewModel(wallet).state.first { it.loaded }
+    /** The screens made: stopped, and waited for, before Main is reset. */
+    private val made = java.util.Collections.synchronizedList(mutableListOf<ViewModel>())
+
+    @AfterTest fun resetMain() = main.reset(made.map { it.viewModelScope.coroutineContext.job })
+
+    private suspend fun ready(): WalletReadyState = WalletReadyViewModel(wallet).also { made += it }.state.first { it.loaded }
 
     @Test
     fun `nothing is known before the wallet was read`() = runTest {
         assertIs<CreateAccountResult.Created>(wallet.createWallet("Main"))
-        val screen = WalletReadyViewModel(wallet)
+        val screen = WalletReadyViewModel(wallet).also { made += it }
         assertFalse(screen.state.value.loaded)
         // Read to its end: nothing of it is left running when the test's dispatcher goes.
         screen.state.first { it.loaded }

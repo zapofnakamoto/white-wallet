@@ -30,6 +30,8 @@ dependencies {
     testRuntimeOnly(libs.secp256k1.jni.jvm)
     testImplementation(project(":protocol:lnurlcash-testkit"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // TestMain: Dispatchers.Main for the features' view model tests.
+    testFixturesImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
 

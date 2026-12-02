@@ -1,5 +1,7 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -15,9 +17,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import whitewallet.core.model.SetupStep
@@ -32,6 +33,7 @@ import whitewallet.core.wallet.InvoiceStatus
 import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
 import whitewallet.core.wallet.RestoreResult
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -45,13 +47,18 @@ class RegtestAddressFeeFlowTest {
     private val host = "localhost:8112"
     private val fee = 21_000L
 
+    private val main = TestMain(Dispatchers.Default)
+
     @BeforeTest
     fun requireStack() {
         assumeTrue(System.getenv("LNURLCASH_REGTEST") == "1", "LNURLCASH_REGTEST not set")
-        Dispatchers.setMain(Dispatchers.Default)
+        main.set()
     }
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    /** The screens made: stopped, and waited for, before Main is reset. */
+    private val made = java.util.Collections.synchronizedList(mutableListOf<ViewModel>())
+
+    @AfterTest fun resetMain() = main.reset(made.map { it.viewModelScope.coroutineContext.job })
 
     /** One phone: its stores, its wallet, and the brand's settings its screens follow. */
     private inner class Phone(
@@ -67,7 +74,7 @@ class RegtestAddressFeeFlowTest {
 
         /** The setup's mint step, up to where the address step opens: what the mint says an address costs, as shown before adding it. */
         suspend fun addMint(): Long? {
-            val mint = AddMintViewModel(wallet, defaults, preferences)
+            val mint = AddMintViewModel(wallet, defaults, preferences).also { made += it }
             mint.init(setup = true)
             mint.state.await { it.step == AddMintStep.Info || it.mintOptions.isNotEmpty() }
             if (mint.state.value.step == AddMintStep.Pick) mint.next()
@@ -83,7 +90,7 @@ class RegtestAddressFeeFlowTest {
 
         /** The address screen, once its form is ready: the name checked and the mint's fee known. */
         suspend fun addressScreen(mode: OnboardingMode = OnboardingMode.Setup): OnboardingViewModel {
-            val screen = OnboardingViewModel(wallet, defaults, preferences)
+            val screen = OnboardingViewModel(wallet, defaults, preferences).also { made += it }
             screen.init(mode, host.takeIf { mode == OnboardingMode.Setup })
             screen.state.await { it.mode == mode && it.availability == Availability.Available && it.feeMsat != null }
             return screen
@@ -268,7 +275,7 @@ class RegtestAddressFeeFlowTest {
                 val second = Phone(choice)
                 assertIs<RestoreResult.Restored>(second.wallet.restore(words.joinToString(" "), null, "Main"))
                 second.addMint()
-                val screen = OnboardingViewModel(second.wallet, second.defaults, second.preferences)
+                val screen = OnboardingViewModel(second.wallet, second.defaults, second.preferences).also { made += it }
                 screen.init(OnboardingMode.Setup, host)
 
                 // Taken back, it ends the setup at once: the wallet's ready screen shows it.
