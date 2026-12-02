@@ -44,6 +44,29 @@ class TorLifecycleTest {
     }
 
     @Test
+    fun engineFailingEndsInFailedAndTriesAgain() = runTest {
+        val engine = FakeTorEngine(throws = true)
+        val tor = tor(engine)
+        assertNull(tor.socks())
+        assertEquals(TorStatus.Failed, tor.status.value)
+        assertFalse(engine.running, "a start that failed is stopped")
+        engine.throws = false
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.hold().use { tor.socks() })
+        assertEquals(TorStatus.Ready, tor.status.value)
+    }
+
+    @Test
+    fun progressAfterReadyKeepsReady() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        tor.hold().use {
+            tor.socks()
+            engine.lastProgress?.invoke(100)
+            assertEquals(TorStatus.Ready, tor.status.value)
+        }
+    }
+
+    @Test
     fun stopsAfterGraceWithoutHolds() = runTest {
         val engine = FakeTorEngine()
         val tor = tor(engine)

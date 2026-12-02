@@ -1,5 +1,6 @@
 package whitewallet.core.tor
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -9,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,7 +51,18 @@ class TorLifecycle(
 
     private suspend fun start(): SocksAddress? {
         state.value = TorStatus.Starting(0)
-        val started = withTimeoutOrNull(startWaitMillis) { engine.start { state.value = TorStatus.Starting(it.coerceIn(0, 100)) } }
+        // Progress counts only while starting: an engine may report it again later, which must not take Ready back.
+        val started =
+            try {
+                withTimeoutOrNull(startWaitMillis) {
+                    engine.start { p -> state.update { if (it is TorStatus.Starting) TorStatus.Starting(p.coerceIn(0, 100)) else it } }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // An engine that fails is a start that didn't finish: Failed, and the next request tries again.
+                null
+            }
         return lock.withLock {
             starting = null
             if (started == null) {
