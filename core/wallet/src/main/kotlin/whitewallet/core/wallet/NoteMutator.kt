@@ -292,12 +292,12 @@ internal class NoteMutator(private val wallet: Wallet) {
                         is MutationOutcome.Confirmed -> outcome.certificate to outcome.changeCertificate
                         is MutationOutcome.Unverifiable -> outcome.certificate to outcome.changeCertificate
                     }
-                val implied = impliedMsat(fromId, host, inputs.size, inputMsat, outputs.size, splitMsat)
+                // One spend per input: a claim's note is a spend without a note of this wallet behind it.
+                val implied = impliedMsat(fromId, host, spends.size, inputMsat, outputs.size, splitMsat)
                 val notes = outputs.mapIndexed { i, out ->
                     val cert = (if (i == 0) c else c2)?.let(Cs1::decode)?.takeIf { certifies(it, host, out.key, info.mintPubkey) }
-                    // Without a certificate the amount is what LUD-25 implies, stored uncertified: an estimate the next lookup replaces
-                    // with
-                    // the mint's word. Never ₿0, which would take a live note out of the balance until then.
+                    // Without a certificate the amount is what LUD-25 implies, stored uncertified: an estimate the next lookup
+                    // replaces with the mint's word. Never ₿0, which would take a live note out of the balance until then.
                     val amount = cert?.amountMsat ?: implied[i]
                     Note(
                         id = out.ref.q,

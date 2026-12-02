@@ -80,17 +80,17 @@ class RegtestMintRulesTest {
         }
 
     @Test
-    fun `a split may go down to 1 msat on either side`() =
+    fun `a split may go down to 1 sat on either side, whole sats as fd80cdd requires`() =
         runBlocking<Unit> {
             val alice = Regtest.phone()
             alice.fund(2000)
             val note = alice.notes().single()
             val limits = assertIs<SplitLimits>(alice.wallet.splitLimits(note.id))
-            assertEquals(1, limits.minMsat)
-            assertIs<NoteActionResult.Done>(alice.wallet.splitNote(note.id, 1))
+            assertEquals(1_000, limits.minMsat)
+            assertIs<NoteActionResult.Done>(alice.wallet.splitNote(note.id, 1_000))
             val large = alice.notes().maxBy { it.amountMsat }
             val most = assertIs<SplitLimits>(alice.wallet.splitLimits(large.id)).maxMsat
             assertIs<NoteActionResult.Done>(alice.wallet.splitNote(large.id, most))
-            assertEquals(listOf(1L, 1L, most), alice.notes().map { it.amountMsat }.sorted())
+            assertEquals(listOf(1_000L, 1_000L, most), alice.notes().map { it.amountMsat }.sorted())
         }
 }
