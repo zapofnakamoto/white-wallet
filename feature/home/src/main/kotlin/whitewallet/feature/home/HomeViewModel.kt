@@ -61,6 +61,8 @@ data class HomeState(
     val offline: Boolean = false,
     /** What Home says about Tor in place of the offline line, while every request goes through it and it isn't ready. */
     val tor: TorNote? = null,
+    /** Every request goes through Tor ("Connect through Tor"): a mint not answering is said not to answer over Tor (it may block Tor). */
+    val overTor: Boolean = false,
     /** The last refresh failed for another reason. */
     val refreshFailed: Boolean = false,
     /** A mint that now presents another signing key than the pinned one: the wallet stops working with it. */
@@ -362,6 +364,7 @@ class HomeViewModel(
         }
         viewModelScope.launch { followConnection() }
         viewModelScope.launch { wallet.torNote.collect { tor -> status.update { it.copy(tor = tor) } } }
+        viewModelScope.launch { wallet.everythingThroughTor.collect { over -> status.update { it.copy(overTor = over) } } }
     }
 
     /**
