@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -102,5 +103,12 @@ class RoutesTest {
                     assertTrue(seen.get() >= 1)
                 }
             }
+        }
+
+    @Test
+    fun registrationWithNoRouteIsAmbiguousNotThrown() =
+        runBlocking<Unit> {
+            val outcome = LnurlcashClient().register("mintxyz.onion", "alice", "cx1", "sig")
+            assertIs<RegistrationOutcome.Ambiguous>(outcome)
         }
 }
