@@ -59,6 +59,7 @@ The `Regtest*Test` classes in `core/wallet` run against **`lnurlcash/lnurl-mint`
 | No transport retries; a byte-identical rotate/split/merge replay returns the original success; a melt is never replayed | `ClientTest`, `MockMintIntegrationTest.a dropped connection...` |
 | `already in use` for an outstanding `p1` | `MockMintIntegrationTest.credit, look up, and rotate...` |
 | A lookup answering `maxWithdrawable` 0 is a burned or pending note, never a note worth 0 (forward compatible with the PR head `fd80cdd`, which answers both so) | `ProtocolVectorsTest.a zero value answer is burned or pending, at k1 and at p` |
+| `unknown note` is a note the mint never credited: an unused key in a scan (forward compatible with the PR head `fd80cdd`, which names it; at the pin the reason is free). Reasons match whole, in any case, with or without one full stop at the end | `RejectionKindTest` |
 
 ## Known deviations between implementations
 
