@@ -180,9 +180,16 @@ public class LnurlcashClient(
         var outcome = MutationClassifier.classify(type, execute(request, fresh = true))
         repeat(replays) {
             if (outcome !is MutationOutcome.Ambiguous) return outcome
-            // A refused replay says nothing about the attempt before it, which may have landed: only a success settles that.
+            // A refused replay says nothing about the attempt before it, which may have landed: only a success settles that. Nor does a
+            // replay with no route: only the first attempt may throw RouteRefused (nothing sent at all).
+            val sent =
+                try {
+                    execute(request, fresh = true)
+                } catch (e: RouteRefused) {
+                    return MutationOutcome.Ambiguous("replay not sent: ${e.reason}")
+                }
             outcome =
-                when (val replay = MutationClassifier.classify(type, execute(request, fresh = true))) {
+                when (val replay = MutationClassifier.classify(type, sent)) {
                     is MutationOutcome.Rejected -> MutationOutcome.Ambiguous("replay refused: ${replay.reason ?: replay.kind}")
                     is MutationOutcome.Ambiguous,
                     is MutationOutcome.Confirmed,

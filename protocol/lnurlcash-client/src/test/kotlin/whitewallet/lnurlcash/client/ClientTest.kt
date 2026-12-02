@@ -253,6 +253,26 @@ class ClientTest {
         }
 
     @Test
+    fun `a replay with no route after an unanswered attempt stays ambiguous`() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
+                server.start()
+                // The first attempt goes out; Tor is then needed for the replay and doesn't start.
+                var sent = 0
+                val onceThenRefused =
+                    object : Routes {
+                        override suspend fun <T> withRoute(host: String, send: suspend (Route) -> T): T =
+                            if (sent++ == 0) send(Route.Direct) else throw RouteRefused(host, RouteRefused.Reason.TorUnavailable)
+                    }
+                val outcome =
+                    LnurlcashClient(routes = onceThenRefused).mutate(MutationType.Rotate, server.url("/w/cb?k1=a&p1=cp1z").toString())
+                assertIs<MutationOutcome.Ambiguous>(outcome, "the first attempt may have landed")
+                assertEquals(1, server.requestCount)
+            }
+        }
+
+    @Test
     fun `a replay that lands confirms an unanswered attempt`() =
         runBlocking<Unit> {
             MockWebServer().use { server ->
