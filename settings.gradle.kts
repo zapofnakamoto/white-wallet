@@ -32,6 +32,7 @@ include(
     ":core:data",
     ":core:designsystem",
     ":core:scanner",
+    ":core:tor",
     ":core:model",
     ":core:wallet",
     ":feature:claim",
