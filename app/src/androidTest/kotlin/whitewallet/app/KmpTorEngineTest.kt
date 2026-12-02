@@ -36,11 +36,11 @@ class KmpTorEngineTest {
     fun startsAndReachesAnOnion() = runBlocking {
         val engine = KmpTorEngine(context)
         val progress = mutableListOf<Int>()
-        val socks = withTimeout(TimeUnit.MINUTES.toMillis(5)) { engine.start { progress += it } }
+        val socks = withTimeout(TimeUnit.MINUTES.toMillis(5)) { engine.start(onProgress = { progress += it }, onStopped = {}) }
         assertTrue("bootstrap reported: $progress", progress.isNotEmpty())
         assertTrue(answers(socks))
         engine.stop()
-        val again = withTimeout(TimeUnit.MINUTES.toMillis(5)) { engine.start {} }
+        val again = withTimeout(TimeUnit.MINUTES.toMillis(5)) { engine.start(onProgress = {}, onStopped = {}) }
         assertTrue(answers(again))
         engine.stop()
     }

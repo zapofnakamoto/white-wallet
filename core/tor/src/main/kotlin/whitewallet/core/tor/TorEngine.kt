@@ -19,8 +19,11 @@ data class SocksAddress(val host: String, val port: Int) {
 
 /** Runs Tor itself (kmp-tor in the app, a fake in tests). [TorLifecycle] decides when. */
 interface TorEngine {
-    /** Starts Tor, reporting its bootstrap percent to [onProgress], and returns its SOCKS port once it can carry requests. */
-    suspend fun start(onProgress: (Int) -> Unit): SocksAddress
+    /**
+     * Starts Tor, reporting its bootstrap percent to [onProgress], and returns its SOCKS port once it can carry requests. [onStopped] is
+     * called if Tor's process ends by itself later (killed, crashed), not when [stop] ends it.
+     */
+    suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress
 
     /** Stops Tor; also after a start that didn't finish. */
     suspend fun stop()

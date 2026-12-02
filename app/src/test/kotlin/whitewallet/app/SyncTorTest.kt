@@ -20,7 +20,8 @@ class SyncTorTest {
     private class Engine : TorEngine {
         var running = false
 
-        override suspend fun start(onProgress: (Int) -> Unit): SocksAddress = SocksAddress("127.0.0.1", 9050).also { running = true }
+        override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress =
+            SocksAddress("127.0.0.1", 9050).also { running = true }
 
         override suspend fun stop() {
             running = false

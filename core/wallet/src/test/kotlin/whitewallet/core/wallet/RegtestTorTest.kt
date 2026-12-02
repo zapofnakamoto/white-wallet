@@ -40,7 +40,8 @@ class RegtestTorTest {
     private fun routes(everything: Boolean = false): Routes {
         val noTor =
             object : TorEngine {
-                override suspend fun start(onProgress: (Int) -> Unit): SocksAddress = error("the app's own Tor isn't used here")
+                override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress =
+                    error("the app's own Tor isn't used here")
 
                 override suspend fun stop() = Unit
             }
