@@ -67,8 +67,10 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.screenLoaded
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.designsystem.torText
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.MintDetails
 import whitewallet.core.wallet.MintInfo
@@ -99,6 +101,8 @@ data class MintDetailsState(
     val home: Boolean = false,
     /** The phone is offline: a mint that couldn't be asked isn't said not to answer. */
     val offline: Boolean = false,
+    /** What the page says about Tor while this mint waits for it (every request through Tor, or a Tor-only mint). */
+    val tor: TorNote? = null,
     /** The account can receive here: the brand lets the mint hold money, and its signing key is the one pinned. */
     val canReceive: Boolean = false,
     /**
@@ -151,6 +155,9 @@ constructor(private val wallet: Wallet, savedState: SavedStateHandle, private va
         viewModelScope.launch { wallet.homeHost.drop(1).collect { refresh() } }
         // Another account in use (its switcher is in the top bar): its money here, and its home.
         viewModelScope.launch { wallet.activeAccount.map { it?.account?.id }.distinctUntilChanged().drop(1).collect { refresh() } }
+        viewModelScope.launch {
+            wallet.torNoteFollowing(_state.map { listOf(it.host) }).collect { tor -> _state.update { it.copy(tor = tor) } }
+        }
         viewModelScope.launch { wallet.collectAtHome.collect { c -> whileShown { it.copy(collects = c) } } }
         viewModelScope.launch {
             wallet.followOffline { offline, back ->
@@ -395,7 +402,12 @@ fun MintDetailsScreen(
                 )
             }
             WalletListItem(
-                headlineContent = { Text(stringResource(reachabilityText(details.reachability, state.offline))) },
+                headlineContent = {
+                    Text(
+                        state.tor?.takeIf { details.reachability == MintDetails.Reachability.Unreachable }?.let { torText(it) }
+                            ?: stringResource(reachabilityText(details.reachability, state.offline))
+                    )
+                },
                 supportingContent = details.description?.let { { Text(it) } },
                 trailingContent = {
                     if (showsWorking(state.loading)) WalletCircularProgress()

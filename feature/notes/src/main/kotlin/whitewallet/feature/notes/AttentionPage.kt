@@ -31,6 +31,7 @@ import whitewallet.core.designsystem.WalletMintMark
 import whitewallet.core.designsystem.WalletNoteFace
 import whitewallet.core.designsystem.recentTime
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.designsystem.torText
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.Note
 
@@ -68,7 +69,8 @@ internal fun AttentionPage(state: NotesState, actions: NotesActions, backArrow: 
             item(key = "mint $host") { Heading(host, mark = { WalletMintMark(host, state.isHomeMint(host)) }) }
             if (host in state.silentMints) item(key = "silent $host") { MintLine(stringResource(R.string.notes_attention_silent)) }
             // Offline, a mint that wasn't answering stays here (the page stays open for it), saying why nothing is asked now.
-            if (host in state.silentWhileOffline) item(key = "offline $host") { MintLine(stringResource(R.string.notes_attention_offline)) }
+            if (host in state.silentWhileOffline)
+                item(key = "offline $host") { MintLine(state.tor?.let { torText(it) } ?: stringResource(R.string.notes_attention_offline)) }
             if (host in state.keyChangedMints)
                 item(key = "key $host") {
                     MintLine(

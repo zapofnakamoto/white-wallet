@@ -9,8 +9,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.ClaimPreview
 import whitewallet.core.wallet.ClaimResult
 import whitewallet.core.wallet.FaucetState
@@ -47,10 +49,18 @@ data class ClaimState(
     val home: String? = null,
     /** The phone is offline: a note that can't be claimed is said to wait for the connection, not for its mint. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while the link's mint or the home mint waits for it. */
+    val tor: TorNote? = null,
+    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor. */
+    val overTor: Boolean = false,
     /** Mints that didn't answer the last time the wallet asked, and those whose signing key doesn't match: said where one is picked. */
     val silent: Set<String> = emptySet(),
     val keyChanged: Set<String> = emptySet(),
 ) {
+    /** The phone itself is offline, not Tor starting: its wording says so. */
+    val phoneOffline: Boolean
+        get() = offline && tor == null
+
     /** What was checked couldn't be asked: checked again once the phone is back. */
     val waitsForConnection: Boolean
         get() =
@@ -101,6 +111,12 @@ class ClaimViewModel @Inject constructor(private val wallet: Wallet, private val
                 if (back && _state.value.waitsForConnection) check()
             }
         }
+        viewModelScope.launch {
+            wallet
+                .torNoteFollowing(_state.map { listOf(wallet.linkHost(it.input), (it.preview as? ClaimPreview.Melt)?.target, it.home) })
+                .collect { tor -> _state.update { it.copy(tor = tor) } }
+        }
+        viewModelScope.launch { wallet.everythingThroughTor.collect { over -> _state.update { it.copy(overTor = over) } } }
         // Opened from a link, shared text or NFC tag: check it right away.
         savedState
             .get<String>("input")
@@ -122,6 +138,8 @@ class ClaimViewModel @Inject constructor(private val wallet: Wallet, private val
             loaded = from.loaded,
             home = from.home,
             offline = from.offline,
+            tor = from.tor,
+            overTor = from.overTor,
             silent = from.silent,
             keyChanged = from.keyChanged,
         )

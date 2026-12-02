@@ -35,6 +35,7 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletLinearProgress
@@ -151,7 +152,10 @@ private fun PickContent(state: AddMintState, actions: AddMintActions) {
             textAlign = TextAlign.Center,
         )
     }
-    if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
+    if (state.torOnly) Text(stringResource(DesignR.string.tor_only), textAlign = TextAlign.Center)
+    // Going on is this step's way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
     PrimaryButton(stringResource(R.string.add_mint_next), actions.onNext, enabled = state.canNext, busy = state.busy)
     if (state.canSkip) {
         WalletButton(kind = ButtonKind.Text, onClick = actions.onSkip, enabled = !state.busy) {
@@ -195,7 +199,8 @@ private fun InfoContent(preview: MintPreview.Ready, state: AddMintState, actions
             else stringResource(R.string.add_mint_key_unanswered, preview.host),
             textAlign = TextAlign.Center,
         )
-        if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
+        if (state.tor != null) TorLine(state.tor, onRetry = null)
+        else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
         PrimaryButton(stringResource(DesignR.string.check_again), actions.onCheckAgain, enabled = !state.offline, busy = state.busy)
         return WalletButton(kind = ButtonKind.Text, onClick = actions.onBack, enabled = !state.busy) {
             Text(stringResource(R.string.add_mint_other))

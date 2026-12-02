@@ -51,6 +51,7 @@ import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SecureScreen
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletNoteFace
@@ -214,6 +215,8 @@ fun ClaimScreen(
                     Text(stringResource(DesignR.string.paste))
                 }
             }
+            // What is checked or claimed waits for Tor, and goes on by itself; each step's own button tries again once Tor failed.
+            state.tor?.let { TorLine(it, onRetry = null) }
 
             when (val preview = state.preview) {
                 is ClaimPreview.Ready -> {
@@ -221,7 +224,7 @@ fun ClaimScreen(
                     PrimaryButton(stringResource(R.string.claim_action, formatAmount(preview.amountMsat)), onClaim, busy = state.busy)
                 }
                 is ClaimPreview.Keepable -> {
-                    KeepCard(preview, state.offline)
+                    KeepCard(preview, state.phoneOffline)
                     PrimaryButton(stringResource(R.string.claim_keep), onKeep, busy = state.busy)
                 }
                 is ClaimPreview.Melt -> MeltSection(preview, state, melt, onCheck)
@@ -236,7 +239,7 @@ fun ClaimScreen(
                         )
                     } else {
                         Text(
-                            stringResource(if (state.offline) R.string.claim_own_phone_offline else R.string.claim_own_offline),
+                            stringResource(if (state.phoneOffline) R.string.claim_own_phone_offline else R.string.claim_own_offline),
                             textAlign = TextAlign.Center,
                         )
                         PrimaryButton(stringResource(R.string.claim_check), onCheck, enabled = state.input.isNotBlank(), busy = state.busy)
@@ -370,7 +373,13 @@ private fun MeltSection(preview: ClaimPreview.Melt, state: ClaimState, actions: 
                         color = MaterialTheme.colorScheme.error,
                     )
                 preview.problem == MeltProblem.MintUnreachable ->
-                    Text(stringResource(DesignR.string.mint_not_answering, target), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(
+                            if (state.overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering,
+                            target,
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 else ->
                     Text(stringResource(R.string.claim_melt_pays, host, formatAmount(amount), formatAmount(preview.expectedMsat ?: amount)))
             }

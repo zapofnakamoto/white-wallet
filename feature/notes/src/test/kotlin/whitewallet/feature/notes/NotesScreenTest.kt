@@ -56,6 +56,7 @@ import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.NotCollected
 import whitewallet.core.wallet.NoteAction
 import whitewallet.core.wallet.NoteProblem
@@ -970,6 +971,17 @@ class NotesScreenTest {
         compose.setContent { NotesContent(NotesState(loaded = true, received = listOf(gone)), NotesActions()) }
         compose.onNodeWithText("1 note").assertExists()
         compose.onNodeWithText("₿0 · ", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        val s =
+            state({
+                it.copy(notAnsweringHosts = setOf("other.example"), offline = true, tor = TorNote.Connecting(35), attentionOpen = true)
+            })
+        compose.setContent { NotesContent(s, NotesActions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 35)).assertExists()
+        compose.onNodeWithText(text(R.string.notes_attention_offline)).assertDoesNotExist()
     }
 
     @Test

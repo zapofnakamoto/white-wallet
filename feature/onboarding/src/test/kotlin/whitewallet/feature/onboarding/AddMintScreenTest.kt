@@ -23,6 +23,7 @@ import whitewallet.brand.ui.BrandDesign
 import whitewallet.brand.ui.DecorationContext
 import whitewallet.brand.ui.LocalBrandDesign
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.MintPreview
 import whitewallet.core.wallet.MintRefusal
 import whitewallet.core.wallet.OnboardResult
@@ -88,6 +89,35 @@ class AddMintScreenTest {
         show(pick.copy(offline = true))
         compose.onNodeWithText(text(R.string.add_mint_offline)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_next)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        show(pick.copy(offline = true, tor = TorNote.Connecting(30)))
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 30)).assertExists()
+        compose.onNodeWithText(text(R.string.add_mint_offline)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.add_mint_next)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Going on is the screen's own way to try again: it starts Tor again.
+        show(pick.copy(tor = TorNote.Failed))
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.add_mint_next)).assertIsEnabled()
+    }
+
+    @Test
+    fun addMintOnionWaitsForTor() {
+        show(pick.copy(host = "abcdef.onion", torOnly = true, busy = true, tor = TorNote.Connecting(70)))
+        compose.onNodeWithText(text(DesignR.string.tor_only)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 70)).assertExists()
+    }
+
+    @Test
+    fun aClearnetMintSaysNothingAboutTor() {
+        show(pick)
+        compose.onNodeWithText(text(DesignR.string.tor_only)).assertDoesNotExist()
     }
 
     @Test

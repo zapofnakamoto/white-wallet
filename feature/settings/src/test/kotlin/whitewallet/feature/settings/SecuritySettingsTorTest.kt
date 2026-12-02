@@ -11,14 +11,17 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 
 /** "Connect through Tor" on the Security page: one switch, and what it does. */
 @RunWith(RobolectricTestRunner::class)
 class SecuritySettingsTorTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(tor: Boolean?, onTor: (Boolean) -> Unit = {}) = compose.setContent {
+    private fun show(tor: Boolean?, note: TorNote? = null, onTor: (Boolean) -> Unit = {}) = compose.setContent {
         SecuritySettingsScreen(
+            torNote = note,
             appLock = false,
             available = true,
             onBack = {},
@@ -54,5 +57,17 @@ class SecuritySettingsTorTest {
     fun noSwitchWhileTheSettingIsUnread() {
         show(tor = null)
         compose.onNodeWithText(text(R.string.security_tor)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        show(tor = true, note = TorNote.Connecting(65))
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 65)).assertExists()
+    }
+
+    @Test
+    fun torFailedSaysSo() {
+        show(tor = true, note = TorNote.Failed)
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
     }
 }

@@ -48,6 +48,7 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCircularProgress
 import whitewallet.core.designsystem.WalletStatusScope
@@ -343,7 +344,9 @@ private fun AmountForm(state: ReceiveState, actions: InvoiceActions, mintLine: @
                 }
             Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
         }
-    if (state.offline) Text(stringResource(R.string.receive_invoice_offline), textAlign = TextAlign.Center)
+    // Making the invoice is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.receive_invoice_offline), textAlign = TextAlign.Center)
     PrimaryButton(
         stringResource(R.string.receive_invoice_create),
         actions.onCreate,

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AddressStatus
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.Connection
@@ -100,6 +101,8 @@ data class ReceiveState(
     val keyChecking: Set<String> = emptySet(),
     /** The phone is offline: no invoice can be made, and the amount form says so before the user tries. */
     val offline: Boolean = false,
+    /** What the screen says about Tor in place of the offline line, while every request goes through it and it isn't ready. */
+    val tor: TorNote? = null,
     /** The mint the user picked to receive on; null leaves it to the wallet (the address it offers first, else the home mint). */
     val on: String? = null,
     val homeHost: String? = null,
@@ -231,6 +234,7 @@ constructor(
                 )
             }
             .combine(wallet.offline) { state, offline -> state.copy(offline = offline) }
+            .combine(wallet.torNote) { state, tor -> state.copy(tor = tor) }
             .combine(checking) { state, asking -> asking?.let { state.copy(keyChecking = it) } ?: state.copy(loaded = false) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReceiveState(loaded = false))
 

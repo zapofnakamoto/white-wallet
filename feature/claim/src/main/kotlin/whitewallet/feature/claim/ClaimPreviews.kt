@@ -5,6 +5,7 @@ import whitewallet.core.designsystem.Moment
 import whitewallet.core.designsystem.WalletPreviews
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.UnclaimedReason
 import whitewallet.core.wallet.ClaimFailure
 import whitewallet.core.wallet.ClaimPreview
@@ -40,6 +41,18 @@ internal val claimState =
 @WalletPreviews
 @Composable
 private fun ClaimNotePreview() = ClaimScreen(claimState, onBack = {}, onInputChange = {}, onCheck = {}, onClaim = {})
+
+/** A note from a Tor-only mint, checked while Tor starts: the screen says how far, and goes on by itself. */
+@WalletPreviews
+@Composable
+private fun ClaimTorStartingPreview() =
+    ClaimScreen(
+        ClaimState(input = "lnurlc://abcdef.onion/n#…", busy = true, tor = TorNote.Connecting(40)),
+        onBack = {},
+        onInputChange = {},
+        onCheck = {},
+        onClaim = {},
+    )
 
 /** The note claimed: its money is in. */
 internal val noteClaimedState = claimState.copy(result = ClaimResult.Claimed(4_000_000, certified = false))

@@ -47,6 +47,7 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletStatusScope
@@ -322,7 +323,8 @@ private fun InputContent(state: SendState, actions: SendActions, onPickMint: (()
     }
     state.shownProblem?.let { Text(problemText(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     // Offline, said before the user tries. Continue stays: a note link entered here goes to Claim, which keeps it until the phone is back.
-    if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
     PrimaryButton(stringResource(R.string.send_continue), actions.onCheck, enabled = state.input.isNotBlank(), busy = state.checking)
     Text(stringResource(R.string.send_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     WalletButton(
@@ -457,7 +459,9 @@ private fun ReviewContent(state: SendState, preview: PayPreview.Ready, actions: 
         ?.let { MintChoiceLine(stringResource(R.string.send_from, it), onPickMint.takeIf { !state.paying && !state.checking }) }
     state.shownProblem?.let { Text(problemText(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     QuoteText(state.quote)
-    if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
+    // Paying is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
     val amount = state.amountMsat
     PrimaryButton(
         if (amount != null) stringResource(R.string.send_pay_amount, formatAmount(amount)) else stringResource(R.string.send_pay),

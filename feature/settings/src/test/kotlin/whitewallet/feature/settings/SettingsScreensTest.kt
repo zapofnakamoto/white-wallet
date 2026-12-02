@@ -35,6 +35,7 @@ import whitewallet.core.model.Account
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Mint
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AddressShare
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.KeySet
@@ -590,6 +591,34 @@ class SettingsScreensTest {
         trustSwitch().assertIsOff().assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.mints_default_home)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.mints_untrusted_default)).assertDoesNotExist()
+    }
+
+    @Test
+    fun mintDetailsTorStartingShowsPercent() {
+        compose.setContent {
+            MintDetailsScreen(
+                trustPage(info(default = TrustDefault.Home), MintDetails.Reachability.Unreachable)
+                    .copy(offline = true, tor = TorNote.Connecting(50)),
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 50)).assertExists()
+        compose.onNodeWithText(text(R.string.mint_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun mintDetailsTorFailedSaysSo() {
+        // Checking the mint again is the page's refresh: it starts Tor again.
+        compose.setContent {
+            MintDetailsScreen(
+                trustPage(info(default = TrustDefault.Home), MintDetails.Reachability.Unreachable).copy(tor = TorNote.Failed),
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.mint_unreachable)).assertDoesNotExist()
     }
 
     @Test
