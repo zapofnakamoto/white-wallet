@@ -144,6 +144,18 @@ class WalletTorTest {
     }
 
     @Test
+    fun torNoteWithNoHostYetWhenEverythingGoesThroughTor() = runTest {
+        val wallet = wallet()
+        everything.value = true
+        tor.value = TorStatus.Starting(40)
+        val notes = mutableListOf<TorNote?>()
+        // A screen that knows no host yet (an empty input, a bare invoice): its request still waits for Tor.
+        backgroundScope.launch { wallet.torNoteFor(null).collect { notes += it } }
+        runCurrent()
+        assertEquals(listOf<TorNote?>(TorNote.Connecting(40)), notes)
+    }
+
+    @Test
     fun aLinkReachesItsHost() = runTest {
         val wallet = wallet()
         assertEquals("abc.onion", wallet.linkHost("pay@abc.onion"))

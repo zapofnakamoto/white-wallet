@@ -312,11 +312,12 @@ class Wallet(
     /**
      * What an action reaching [hosts] says while it waits for Tor: [torNote] while every request goes through Tor, and an onion host waits
      * for Tor with the switch off too. Null while Tor is ready or off (the request starts it), while the phone is offline (its own line
-     * says so), or when no host is reached through Tor.
+     * says so), or, with the switch off, when no host is reached through Tor.
      */
     fun torNoteFor(vararg hosts: String?): Flow<TorNote?> =
-        combine(connection, torStatus, torForEverything) { phone, status, _ ->
-                if (phone == Connection.Offline || hosts.filterNotNull().none(needsTor)) null
+        combine(connection, torStatus, torForEverything) { phone, status, everything ->
+                // With the switch on every request waits for Tor, a screen's that knows no host yet too.
+                if (phone == Connection.Offline || (everything != true && hosts.filterNotNull().none(needsTor))) null
                 else
                     when (status) {
                         is TorStatus.Starting -> TorNote.Connecting(status.percent)
