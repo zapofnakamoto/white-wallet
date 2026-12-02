@@ -211,7 +211,15 @@ public class LnurlcashClient(
      */
     internal suspend fun registration(request: Request): RegistrationOutcome {
         val result =
-            when (val sent = execute(request, fresh = true)) {
+            when (
+                val sent =
+                    try {
+                        execute(request, fresh = true)
+                    } catch (e: RouteRefused) {
+                        // Nothing went out; Ambiguous sends the caller to a lookup, which says what the mint holds.
+                        return RegistrationOutcome.Ambiguous(e.message ?: "no route")
+                    }
+            ) {
                 is HttpResult.TransportFailure -> return RegistrationOutcome.Ambiguous(sent.message)
                 is HttpResult.Response -> sent
             }
