@@ -217,9 +217,13 @@ android {
             applicationIdSuffix = ".debug"
             // en-XA (long, accented) and ar-XB (right to left) to check layouts without a translator.
             isPseudoLocalesEnabled = true
-            // The local regtest mints (dev/regtest: mint, mint2), offered in developer mode; release builds can't reach
-            // plain http.
-            buildConfigField("String", "LOCAL_DEV_MINTS", "\"localhost:8111,localhost:8112,localhost:8113\"")
+            // The local regtest mints (dev/regtest: mint, mint2, mint3, and mint4 at its onion name, dev/regtest/tor/hs/hostname,
+            // reached through the stack's SOCKS proxy), offered in developer mode; release builds can't reach plain http.
+            buildConfigField(
+                "String",
+                "LOCAL_DEV_MINTS",
+                "\"localhost:8111,localhost:8112,localhost:8113,hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion\"",
+            )
             // dev/regtest's faucet, which pays the app's own address or invoice from Receive in developer mode.
             buildConfigField("String", "LOCAL_DEV_FAUCET", "\"localhost:8110\"")
             buildConfigField("String", "BUILD_LABEL", "\"$buildLabel\"")

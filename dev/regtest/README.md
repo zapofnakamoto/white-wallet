@@ -10,9 +10,12 @@ A local Bitcoin regtest network with a real LNURLcash mint, for developing the w
 | `mint` | The reference mint [`lnurlcash/lnurl-mint`](https://github.com/lnurlcash/lnurl-mint), at `http://localhost:8111`, on `0.13.1` (LUD-25/26 at luds `92e430f`), as are the other mints |
 | `mint2` | A second mint (same image, 2 sat base fee) funded by `user-lnd`, at `http://localhost:8112`: for moving notes between mints. It charges 21 sats for an address (`ADDRESS_FEE_MSAT`), so holding a name, paying for it and going on without one can be tried. |
 | `mint3` | A third mint (1 sat base fee) at `http://localhost:8113` whose signing key can change: it runs on `mint-lnd` or `user-lnd`, and signs with that node's identity key. `rotate-mint3` switches the node, keeping its notes |
+| `mint4` | A Tor-only mint (1 sat base fee, on `mint-lnd`) at `http://hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion`, reached only through `socks` |
+| `socks` | A SOCKS5 proxy standing in for Tor (`socks.py`) on `127.0.0.1:8119`: it resolves names through the stack's DNS, where `mint4` answers to its onion name |
+| `tor` | Opt-in (`up --tor`): a real Tor publishing `mint4` under the same onion name, from the committed test key in `tor/hs`. Needs the internet |
 | `faucet` | [`faucet.py`](faucet.py) at `http://localhost:8110`: when the app asks, pays an address or invoice from `user-lnd` (or `mint-lnd` for `mint2`'s), like `pay`, makes an invoice for the app to pay, like `invoice`, on the node that doesn't fund the app's mint, a note, like `note`, or a plain withdraw link of its own |
 
-`up` opens a 0.1 BTC channel from `user-lnd` to `mint-lnd` (half pushed to the mint), so minting and paying work immediately. Only the mints and the faucet are exposed, on `127.0.0.1:8110` to `127.0.0.1:8113` (mint N on port 811N, the faucet on 8110); `connect` reverses all four ports.
+`up` opens a 0.1 BTC channel from `user-lnd` to `mint-lnd` (half pushed to the mint), so minting and paying work immediately. Only the mints and the faucet are exposed, on `127.0.0.1:8110` to `127.0.0.1:8113` (mint N on port 811N, the faucet on 8110), and the SOCKS proxy to the Tor-only mint on `127.0.0.1:8119` (not 9050, which a Tor on this machine may hold); `connect` reverses all five ports.
 
 Requirements: Docker with Compose, `curl`, `jq`, `python3`. For a device: `adb` (Android SDK platform-tools).
 
@@ -42,13 +45,13 @@ Below them, **Developer: ₿1,000 withdraw link, over Lightning** has the faucet
 
 | Command | |
 |---|---|
-| `up` | Start and bootstrap: wallet, 101 blocks, fund `user-lnd`, open the channel, wait for the mint, `adb reverse` |
+| `up [--tor]` | Start and bootstrap: wallet, 101 blocks, fund `user-lnd`, open the channel, wait for the mints, `adb reverse`. `--tor` also starts the real Tor (`tor` profile) |
 | `pay <target> [sats]` | Pay from `user-lnd`: a BOLT-11 invoice (`lnbcrt…`), a Lightning address (`alice@localhost:8111`, or `@localhost:8112` on mint2) or an LNURL-pay (bech32 or URL). Default 1000 sats. Invoices of `user-lnd` itself (mint2's) are paid from `mint-lnd`, because LND can't pay its own invoices |
-| `note [sats] [--mint2\|--mint3] [--bech32] [--type\|--open]` | Mint a bearer note on the local mint, or with `--mint2` or `--mint3` on one of the others (default 1000 sats; the mint's fee comes off) and print its link, `lnurlw://localhost:8111/w?k1=<secret>&amount=<msat>`, or with `--bech32` the same URL as an uppercase bech32 LNURL (`LNURL1…`, LUD-01), the form that makes the smallest QR codes. Claim it in the app under **Receive → Claim a note**: paste it, or open that screen, tap the input field and run with `--type` to type it in over adb. Or run with `--open` to open it on the device like a tapped link: the app shows the note, ready to claim. On a mint the wallet hasn't added (say `note 1000 --mint3 --open`) that is a note from an unknown mint. The secret is the money: anyone holding the link can claim it |
+| `note [sats] [--mint2\|--mint3\|--mint4] [--bech32] [--type\|--open]` | Mint a bearer note on the local mint, or with `--mint2`, `--mint3` or `--mint4` (the Tor-only mint, through `socks`) on one of the others (default 1000 sats; the mint's fee comes off) and print its link, `lnurlw://localhost:8111/w?k1=<secret>&amount=<msat>`, or with `--bech32` the same URL as an uppercase bech32 LNURL (`LNURL1…`, LUD-01), the form that makes the smallest QR codes. Claim it in the app under **Receive → Claim a note**: paste it, or open that screen, tap the input field and run with `--type` to type it in over adb. Or run with `--open` to open it on the device like a tapped link: the app shows the note, ready to claim. On a mint the wallet hasn't added (say `note 1000 --mint3 --open`) that is a note from an unknown mint. The secret is the money: anyone holding the link can claim it |
 | `invoice <sats> [memo]` | Create an invoice on `user-lnd` (to test paying out from the wallet) |
 | `mine [n]` | Mine blocks |
 | `rotate-mint3` | Give the third mint a new signing key: restart it on the other LND node, with the same notes. Prints the new key |
-| `connect` | `adb reverse` for ports 8110 to 8113 again |
+| `connect` | `adb reverse` for ports 8110 to 8113 and 8119 again |
 | `status` | Containers, block height, balances, mint reachability |
 | `logs [service]` | Follow logs |
 | `lncli-user …`, `lncli-mint …` | Run `lncli` on a node |
@@ -78,6 +81,12 @@ The mint's public URL is `http://localhost:8111`. `adb reverse` forwards the dev
 
 - Debug builds allow plain http to `localhost`, `127.0.0.1` and `10.0.2.2` only (`app/src/debug/res/xml/network_security_config.xml`); release builds are https-only.
 - After unplugging a phone or restarting an emulator, run `./dev/regtest/regtest.sh connect`.
+
+### The Tor-only mint
+
+`mint4` is reached only by its onion name, `hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion`, which nothing but the stack's DNS knows. Like a Tor-only mint, the app reaches it through SOCKS: in a debug build, set **Developer options → Tor proxy** to `127.0.0.1:8119` (the stack's `socks`, over `adb reverse`). Developer mode then offers it at setup and under Add a mint, and **Receive → Claim a note** has a faucet button for a note from it.
+
+To try the app's own Tor instead (built in, no proxy set), run `up --tor`: a real Tor publishes `mint4` under the same name on the Tor network, from the committed test key in `tor/hs` (a test key: anyone can publish under it). The first connection takes a while.
 
 ## End-to-end test
 
