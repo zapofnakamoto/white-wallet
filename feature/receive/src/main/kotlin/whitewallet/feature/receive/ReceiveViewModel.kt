@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -101,7 +103,7 @@ data class ReceiveState(
     val keyChecking: Set<String> = emptySet(),
     /** The phone is offline: no invoice can be made, and the amount form says so before the user tries. */
     val offline: Boolean = false,
-    /** What the screen says about Tor in place of the offline line, while every request goes through it and it isn't ready. */
+    /** What the screen says about Tor in place of the offline line, while the mint received on waits for it ([Wallet.torNoteFor]). */
     val tor: TorNote? = null,
     /** The mint the user picked to receive on; null leaves it to the wallet (the address it offers first, else the home mint). */
     val on: String? = null,
@@ -199,6 +201,7 @@ constructor(
     /** The mints whose signing key is being asked for; null until it is known which are: nothing is drawn before. */
     private val checking = MutableStateFlow<Set<String>?>(null)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<ReceiveState> =
         combine(addressChoice(), received, ui, faucet.available, wallet.noHome) { choice, arrivals, u, canFaucet, noHome ->
                 ReceiveState(
@@ -234,7 +237,8 @@ constructor(
                 )
             }
             .combine(wallet.offline) { state, offline -> state.copy(offline = offline) }
-            .combine(wallet.torNote) { state, tor -> state.copy(tor = tor) }
+            // The mint received on: a Tor-only one waits for Tor with the switch off too.
+            .flatMapLatest { state -> wallet.torNoteFor(state.receivingHost).map { state.copy(tor = it) } }
             .combine(checking) { state, asking -> asking?.let { state.copy(keyChecking = it) } ?: state.copy(loaded = false) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReceiveState(loaded = false))
 
