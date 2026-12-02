@@ -1,5 +1,6 @@
 package whitewallet.feature.home
 
+import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
@@ -12,6 +13,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -83,7 +85,16 @@ class MoveFundsViewModelTest {
     // The view model runs on the test's dispatcher: a test waits for a state as it comes, with no clock of its own.
     @BeforeTest fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    /** The screens made, and their collectors: stopped before Main is reset, so nothing of theirs runs on a Main that is gone. */
+    private val made = mutableListOf<MoveFundsViewModel>()
+    private val collectors = CoroutineScope(Dispatchers.Unconfined)
+
+    @AfterTest
+    fun resetMain() {
+        collectors.cancel()
+        made.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
 
     /** Two wallets of one account each, "b" the older; "a" is in use and holds one note of 3 sats at [host]. */
     private suspend fun screen(): MoveFundsViewModel {
@@ -91,7 +102,8 @@ class MoveFundsViewModelTest {
         store.addAccount("a", "Main", null, host)
         store.upsertNotes(listOf(note("n1", host, 3_000)))
         return MoveFundsViewModel(wallet, AppDefaults(emptyList(), allowMintChange = true)).also { screen ->
-            CoroutineScope(Dispatchers.Unconfined).launch { screen.state.collect {} }
+            made += screen
+            collectors.launch { screen.state.collect {} }
         }
     }
 
