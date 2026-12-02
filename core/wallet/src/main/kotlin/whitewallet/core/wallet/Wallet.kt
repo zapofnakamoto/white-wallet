@@ -296,19 +296,6 @@ class Wallet(
                 }
         }
 
-    /** What the screens say about Tor where they say the phone is offline: [offlineReason] without the phone's own reason. */
-    val torNote: StateFlow<TorNote?> =
-        offlineReason
-            .map {
-                when (it) {
-                    is OfflineReason.TorStarting -> TorNote.Connecting(it.percent)
-                    OfflineReason.TorFailed -> TorNote.Failed
-                    OfflineReason.Phone,
-                    null -> null
-                }
-            }
-            .stateIn(scope, SharingStarted.Eagerly, null)
-
     /**
      * What an action reaching [hosts] says while it waits for Tor: [torNote] while every request goes through Tor, and an onion host waits
      * for Tor with the switch off too. Null while Tor is ready or off (the request starts it), while the phone is offline (its own line
@@ -1056,6 +1043,47 @@ class Wallet(
                     .sortedWith(compareBy({ !it.isHome }, { it.host }))
             }
             .distinctUntilChanged()
+
+    /**
+     * The active wallet uses Tor: "Connect through Tor" is on, or one of its mints is Tor-only ([torOnly]), reached through Tor whatever
+     * the switch says.
+     */
+    val usesTor: StateFlow<Boolean> =
+        combine(torForEverything, mints.map { all -> all.any { torOnly(it.host) } }.distinctUntilChanged()) { everything, torOnlyMint ->
+                everything == true || torOnlyMint
+            }
+            .stateIn(scope, SharingStarted.Eagerly, torForEverything.value == true)
+
+    /**
+     * What the screens say about Tor where they say the phone is offline, while the wallet [usesTor] and Tor isn't ready: how far it is, or
+     * that it didn't start. Nothing while the phone is offline: its own line says so, and Tor can't connect without it.
+     */
+    val torNote: StateFlow<TorNote?> =
+        combine(connection, torStatus, usesTor) { phone, status, uses ->
+                if (phone == Connection.Offline || !uses) null
+                else
+                    when (status) {
+                        is TorStatus.Starting -> TorNote.Connecting(status.percent)
+                        TorStatus.Failed -> TorNote.Failed
+                        TorStatus.Off,
+                        TorStatus.Ready -> null
+                    }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /**
+     * Tor's state for the mark Home shows while the wallet [usesTor], null while it doesn't: [TorStatus.Off] (not connected yet, or the
+     * phone offline, when Tor can't connect), starting, ready or failed.
+     */
+    val torMark: StateFlow<TorStatus?> =
+        combine(connection, torStatus, usesTor) { phone, status, uses ->
+                when {
+                    !uses -> null
+                    phone == Connection.Offline -> TorStatus.Off
+                    else -> status
+                }
+            }
+            .stateIn(scope, SharingStarted.Eagerly, null)
 
     /** [accountMints], without whether each answers. */
     private val mintsHeld: Flow<List<AccountMint>> =

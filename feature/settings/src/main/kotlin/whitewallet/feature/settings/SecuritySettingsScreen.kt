@@ -27,20 +27,22 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.WholeDuration
 import whitewallet.core.designsystem.pageLoaded
-import whitewallet.core.designsystem.torText
-import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppLockPolicy
 import whitewallet.core.wallet.AppPreferences
+import whitewallet.core.wallet.OfflineReason
 import whitewallet.core.wallet.Timings
 import whitewallet.core.wallet.Wallet
 
@@ -64,8 +66,12 @@ constructor(private val preferences: AppPreferences, defaults: AppDefaults, wall
     /** "Connect through Tor"; null until the setting is read. */
     val connectThroughTor: StateFlow<Boolean?> = torSwitch.on
 
-    /** How far Tor is while every connection goes through it. */
-    val torNote: StateFlow<TorNote?> = wallet.torNote
+    /** Tor's state under the switch, while it is on and the phone online ([securityTorStatus]). */
+    val torStatus: StateFlow<TorStatus?> =
+        combine(torSwitch.on, wallet.torStatus, wallet.offlineReason) { on, status, reason ->
+                securityTorStatus(on, status, phoneOffline = reason == OfflineReason.Phone)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setConnectThroughTor(enabled: Boolean) {
         // In effect at the tap, Tor starting with it; written to the store after.
@@ -77,7 +83,7 @@ constructor(private val preferences: AppPreferences, defaults: AppDefaults, wall
 fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewModel = hiltViewModel()) {
     val appLock by viewModel.appLock.collectAsStateWithLifecycle()
     val tor by viewModel.connectThroughTor.collectAsStateWithLifecycle()
-    val torNote by viewModel.torNote.collectAsStateWithLifecycle()
+    val torStatus by viewModel.torStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val available = DeviceAuth.isAvailable(context)
@@ -92,7 +98,7 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
         viewModel.relockAfterMillis,
         connectThroughTor = tor,
         onConnectThroughTor = viewModel::setConnectThroughTor,
-        torNote = torNote,
+        torStatus = torStatus,
     ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
@@ -103,6 +109,14 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
             onCancel = {},
         )
     }
+}
+
+/**
+ * What the Security page says about Tor under "Connect through Tor": Tor's state while the switch is [on], nothing while it is off (a
+ * Tor-only mint may run Tor, but the switch is about every connection) or the phone [phoneOffline] (Tor can't connect; Home says why).
+ */
+internal fun securityTorStatus(on: Boolean?, status: TorStatus, phoneOffline: Boolean): TorStatus? = status.takeIf {
+    on == true && !phoneOffline
 }
 
 /** The switch of "Connect through Tor", for tests. */
@@ -121,7 +135,7 @@ fun SecuritySettingsScreen(
     relockAfterMillis: Long = Timings().relockAfterMillis,
     connectThroughTor: Boolean? = null,
     onConnectThroughTor: (Boolean) -> Unit = {},
-    torNote: TorNote? = null,
+    torStatus: TorStatus? = null,
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -150,8 +164,15 @@ fun SecuritySettingsScreen(
                     supportingContent = {
                         Column {
                             Text(stringResource(R.string.security_tor_hint))
-                            // While it is on: how far Tor is, or that it didn't start (the next connection starts it again).
-                            torNote?.let { Text(torText(it)) }
+                            // While it is on: how far Tor is, that it carries the connections, or that it didn't start (the next
+                            // connection starts it again). Not running (nothing needed it yet): nothing.
+                            when (torStatus) {
+                                is TorStatus.Starting -> Text(stringResource(DesignR.string.tor_connecting, torStatus.percent))
+                                TorStatus.Ready -> Text(stringResource(DesignR.string.tor_connected))
+                                TorStatus.Failed -> Text(stringResource(DesignR.string.tor_failed))
+                                TorStatus.Off,
+                                null -> Unit
+                            }
                         }
                     },
                     trailingContent = {

@@ -31,6 +31,7 @@ import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.TorNote
 import whitewallet.core.model.isShared
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
@@ -63,6 +64,8 @@ data class HomeState(
     val tor: TorNote? = null,
     /** Every request goes through Tor ("Connect through Tor"): a mint not answering is said not to answer over Tor (it may block Tor). */
     val overTor: Boolean = false,
+    /** Tor's state for the top bar's mark while the wallet uses Tor (the switch on, or a Tor-only mint); null: no mark. */
+    val torMark: TorStatus? = null,
     /** The last refresh failed for another reason. */
     val refreshFailed: Boolean = false,
     /** A mint that now presents another signing key than the pinned one: the wallet stops working with it. */
@@ -365,6 +368,7 @@ class HomeViewModel(
         viewModelScope.launch { followConnection() }
         viewModelScope.launch { wallet.torNote.collect { tor -> status.update { it.copy(tor = tor) } } }
         viewModelScope.launch { wallet.everythingThroughTor.collect { over -> status.update { it.copy(overTor = over) } } }
+        viewModelScope.launch { wallet.torMark.collect { mark -> status.update { it.copy(torMark = mark) } } }
     }
 
     /**

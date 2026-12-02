@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -129,6 +130,7 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice
@@ -167,6 +169,8 @@ fun HomeRoute(
     onScanMints: () -> Unit = {},
     /** Opens the account's mints (Account → Your mints). */
     onOpenMints: () -> Unit = {},
+    /** Opens Security, where "Connect through Tor" is: the top bar's Tor mark. */
+    onOpenTor: () -> Unit = {},
     /** Opens a link in Claim (a received note only Lightning can bring in). */
     onClaim: (String) -> Unit = {},
     /** A link from outside (a deep link, shared text, an NFC tag) that the app can't use: said once, then [onUnreadableLinkShown]. */
@@ -213,9 +217,26 @@ fun HomeRoute(
         onAddMint = onAddMint,
         onScanMints = onScanMints,
         onOpenMints = onOpenMints,
+        onOpenTor = onOpenTor,
         unreadableLink = unreadableLink,
         onUnreadableLinkShown = onUnreadableLinkShown,
     )
+}
+
+/**
+ * Tor's state in the top bar: the onion as the other icons while connected, faint while not connected yet or connecting, in the error
+ * colour when it couldn't connect. Read aloud with its state.
+ */
+@Composable
+private fun TorMark(status: TorStatus, onClick: () -> Unit) {
+    val (description, tint) =
+        when (status) {
+            TorStatus.Ready -> R.string.home_tor_mark_ready to LocalContentColor.current
+            is TorStatus.Starting -> R.string.home_tor_mark_starting to LocalContentColor.current.copy(alpha = 0.5f)
+            TorStatus.Off -> R.string.home_tor_mark_off to LocalContentColor.current.copy(alpha = 0.5f)
+            TorStatus.Failed -> R.string.home_tor_mark_failed to MaterialTheme.colorScheme.error
+        }
+    IconButton(onClick = onClick) { Icon(painterResource(DesignR.drawable.ic_tor), stringResource(description), tint = tint) }
 }
 
 /** An entry of the top bar's menu: a page of the brand's own. */
@@ -271,6 +292,7 @@ fun HomeScreen(
     onOpenMints: () -> Unit = {},
     unreadableLink: Boolean = false,
     onUnreadableLinkShown: () -> Unit = {},
+    onOpenTor: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(HomeTab.Wallet) }
     val tab = saved.takeIf { it != HomeTab.Notes || notesTab != null } ?: HomeTab.Wallet
@@ -316,6 +338,8 @@ fun HomeScreen(
                     HomeTab.History -> stringResource(R.string.home_tab_history)
                 }
             val actions: @Composable () -> Unit = {
+                // While the wallet uses Tor, on every tab: whether it is connected, at a glance; it opens where Tor is switched.
+                state.torMark?.let { TorMark(it, onOpenTor) }
                 // Scanning is a step towards Send or Claim: a quiet icon on the wallet tab, so Send and Receive stand alone below.
                 if (tab == HomeTab.Wallet && onScan != null) {
                     IconButton(onClick = onScan) { Icon(painterResource(DesignR.drawable.ic_qr_scan), stringResource(R.string.home_scan)) }

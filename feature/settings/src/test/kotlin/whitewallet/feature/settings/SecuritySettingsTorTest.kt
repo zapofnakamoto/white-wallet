@@ -12,16 +12,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import whitewallet.core.designsystem.R as DesignR
-import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorStatus
 
 /** "Connect through Tor" on the Security page: one switch, and what it does. */
 @RunWith(RobolectricTestRunner::class)
 class SecuritySettingsTorTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(tor: Boolean?, note: TorNote? = null, onTor: (Boolean) -> Unit = {}) = compose.setContent {
+    private fun show(tor: Boolean?, status: TorStatus? = null, onTor: (Boolean) -> Unit = {}) = compose.setContent {
         SecuritySettingsScreen(
-            torNote = note,
+            torStatus = status,
             appLock = false,
             available = true,
             onBack = {},
@@ -61,13 +61,36 @@ class SecuritySettingsTorTest {
 
     @Test
     fun torStartingShowsPercent() {
-        show(tor = true, note = TorNote.Connecting(65))
+        show(tor = true, status = TorStatus.Starting(65))
         compose.onNodeWithText(text(DesignR.string.tor_connecting, 65)).assertExists()
     }
 
     @Test
+    fun torReadySaysConnected() {
+        show(tor = true, status = TorStatus.Ready)
+        compose.onNodeWithText(text(DesignR.string.tor_connected)).assertExists()
+    }
+
+    @Test
     fun torFailedSaysSo() {
-        show(tor = true, note = TorNote.Failed)
+        show(tor = true, status = TorStatus.Failed)
         compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+    }
+
+    @Test
+    fun theStatusShowsOnlyWhileTheSwitchIsOnAndThePhoneOnline() {
+        assertEquals(TorStatus.Ready, securityTorStatus(on = true, status = TorStatus.Ready, phoneOffline = false))
+        // Off: a Tor-only mint may run Tor, but this switch is about every connection.
+        assertEquals(null, securityTorStatus(on = false, status = TorStatus.Ready, phoneOffline = false))
+        assertEquals(null, securityTorStatus(on = null, status = TorStatus.Ready, phoneOffline = false))
+        // Offline: Tor can't connect; nothing to say here.
+        assertEquals(null, securityTorStatus(on = true, status = TorStatus.Failed, phoneOffline = true))
+    }
+
+    @Test
+    fun torNotRunningSaysNothing() {
+        show(tor = true, status = TorStatus.Off)
+        compose.onNodeWithText(text(DesignR.string.tor_connected)).assertDoesNotExist()
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertDoesNotExist()
     }
 }
