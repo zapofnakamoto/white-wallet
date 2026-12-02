@@ -11,6 +11,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -20,6 +21,7 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.RegisteredAddress
+import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.LookupMint.Companion.note
 import whitewallet.lnurlcash.Cp1
 import whitewallet.lnurlcash.client.LnurlcashClient
@@ -57,10 +59,22 @@ class ParallelRefreshTest {
             wallet.keys(accountId, host).pubkey(set, index).toHex()
     }
 
-    private suspend fun phone(home: LookupMint, requests: Requests, vararg others: LookupMint): Phone {
+    private suspend fun phone(home: LookupMint, requests: Requests, vararg others: LookupMint, throughTor: Boolean = false): Phone {
         val store = InMemoryWalletStore()
         val client = LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(requests.interceptor).build())
-        val wallet = Wallet(store, InMemorySeedStore(), client, now = { clock })
+        // Through Tor: every host needs it, and it is off, as before the first request of a refresh starts it.
+        val wallet =
+            if (throughTor) {
+                Wallet(
+                    store,
+                    InMemorySeedStore(),
+                    client,
+                    now = { clock },
+                    torStatus = MutableStateFlow(TorStatus.Off),
+                    torForEverything = MutableStateFlow(true),
+                    needsTor = { true },
+                )
+            } else Wallet(store, InMemorySeedStore(), client, now = { clock })
         val accountId = assertIs<CreateAccountResult.Created>(wallet.createAccount(home.host, "Main")).accountId
         for (other in others) assertIs<ConnectResult.Connected>(wallet.connectMint(other.host))
         return Phone(wallet, store, accountId)
@@ -193,6 +207,23 @@ class ParallelRefreshTest {
                     assertEquals(setOf(changed.host), phone.wallet.mintsWithChangedKey.first())
                     assertFalse(changed.host in phone.wallet.mintsNotAnswering.first())
                 }
+            }
+        }
+
+    @Test
+    fun `a changed signing key is found on the first refresh through Tor, while Tor is still off`() =
+        runBlocking<Unit> {
+            LookupMint().use { changed ->
+                val requests = Requests()
+                val phone = phone(changed, requests, throughTor = true)
+                phone.shares(changed.host)
+                val pinned = assertNotNull(phone.store.mint(changed.host))
+                phone.store.saveMint(pinned.copy(mintPubkey = "02" + "11".repeat(32)))
+                requests.byHost.clear()
+
+                // The refresh's own request starts Tor: its being off beforehand doesn't skip the key comparison.
+                assertEquals(setOf(changed.host), phone.wallet.refresh().keyChanged)
+                assertEquals(0, requests.lookups(changed.host), "none of the account's keys went there")
             }
         }
 
