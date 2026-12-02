@@ -1158,7 +1158,7 @@ private fun MintRow(
         WalletListItem(
             // The mark goes with the name: the row's actions slide in over both.
             leadingContent = { WalletMintMark(mint.host, mint.isHome, Modifier.alpha(nameAlpha)) },
-            headlineContent = { HostText(mint.host, Modifier.alpha(nameAlpha)) },
+            headlineContent = { HostText(mint.host, Modifier.alpha(nameAlpha), shortOnion = true) },
             // A signing key that doesn't match is said as everywhere: the warning, in the home row with its being home.
             supportingContent =
                 note?.let {

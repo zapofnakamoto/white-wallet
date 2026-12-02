@@ -421,7 +421,7 @@ fun AddressesScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             WalletMintMark(host, host == state.homeHost)
-                            HostText(host, style = MaterialTheme.typography.titleSmall)
+                            HostText(host, style = MaterialTheme.typography.titleSmall, shortOnion = true)
                         }
                     }
                     items(entries, key = { it.address.address }) { entry -> AddressCard(entry, state, actions) }
@@ -464,7 +464,7 @@ private fun AddressCard(entry: AddressEntry, state: AddressesState, actions: Add
     WalletCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AddressText(a.address, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                AddressText(a.address, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, shortOnion = true)
                 if (entry.primary) {
                     Text(
                         stringResource(R.string.addresses_primary),

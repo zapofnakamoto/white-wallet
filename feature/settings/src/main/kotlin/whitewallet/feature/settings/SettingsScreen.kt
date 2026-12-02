@@ -83,7 +83,9 @@ private fun Hub(
         SummaryRow(
             leading = { WalletAccountMark(name, state.accountPlace) },
             title = name,
-            summary = { state.address?.let { AddressText(it) } ?: Text(stringResource(R.string.settings_account_no_address)) },
+            summary = {
+                state.address?.let { AddressText(it, shortOnion = true) } ?: Text(stringResource(R.string.settings_account_no_address))
+            },
             extra =
                 state.lastPolicyRun?.stoppedEarly?.let { stringResource(R.string.settings_policy_stopped, it) }
                     ?: status.takeIf { color == MaterialTheme.colorScheme.error },

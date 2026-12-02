@@ -82,6 +82,33 @@ class HostTextTest {
     }
 
     @Test
+    fun anOnionNameIsWholeUnlessShortened() {
+        compose.setContent { HostText(onion) }
+        assertEquals("$onion\u00A0\u00B7\u00A0${label()}", shownText(onion))
+    }
+
+    @Test
+    fun aShortenedOnionNameIsFoundAsItselfAndReadShort() {
+        compose.setContent { HostText(onion, shortOnion = true) }
+        val short = "2gzyxa5ihm\u2026wid.onion"
+        compose.onNodeWithText(onion).assertExists()
+        compose.onNodeWithContentDescription("$short, ${label()}").assertExists()
+        assertEquals("$short\u00A0\u00B7\u00A0${label()}", shownText(onion))
+    }
+
+    @Test
+    fun onlyAnOnionNameIsShortened() {
+        val label = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid"
+        assertEquals("2gzyxa5ihm\u2026wid.onion", shortenedOnion("$label.onion"))
+        assertEquals("mint.2gzyxa5ihm\u2026wid.onion:8080", shortenedOnion("mint.$label.onion:8080"))
+        assertEquals("2GZYXA5IHM\u2026WID.ONION", shortenedOnion("${label.uppercase()}.ONION"))
+        assertEquals("mint.example.com", shortenedOnion("mint.example.com"))
+        // Not a v3 name (56 letters): left whole.
+        assertEquals("abcdef.onion", shortenedOnion("abcdef.onion"))
+        assertEquals("$label.onion.example.com", shortenedOnion("$label.onion.example.com"))
+    }
+
+    @Test
     fun aClearnetHostHasNoLabel() {
         compose.setContent { HostText("mint.example") }
         assertEquals(false, shownText("mint.example").endsWith(label()))
