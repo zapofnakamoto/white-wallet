@@ -70,6 +70,7 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.loadingPhase
 import whitewallet.core.designsystem.localTime
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.NoteState
 import whitewallet.core.wallet.AddressShare
 import whitewallet.core.wallet.DerivedKey
@@ -467,7 +468,7 @@ private fun IndexCard(state: DerivedKeysState, onRotateAll: () -> Unit, index: I
             state.health?.let { HealthText(it) }
             if (state.keyChanged) {
                 Text(
-                    stringResource(DesignR.string.mint_key_changed, state.host.orEmpty()),
+                    stringResource(DesignR.string.mint_key_changed, shortenedOnion(state.host.orEmpty())),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

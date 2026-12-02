@@ -28,6 +28,7 @@ import whitewallet.core.designsystem.WalletListIcon
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.walletName
 import whitewallet.core.wallet.AddressStatus
 
@@ -242,4 +243,4 @@ internal fun addressSummary(status: AddressStatus?): Pair<String?, Color> =
 /** Under Mints, wherever it is a row: the account in use's home mint, the first thing the page shows. */
 @Composable
 internal fun mintsSummary(homeHost: String?): String =
-    homeHost?.let { stringResource(R.string.addresses_home_mint, it) } ?: stringResource(R.string.settings_mints_no_home)
+    homeHost?.let { stringResource(R.string.addresses_home_mint, shortenedOnion(it)) } ?: stringResource(R.string.settings_mints_no_home)

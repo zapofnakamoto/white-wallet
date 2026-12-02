@@ -144,6 +144,7 @@ class PreviewsTest {
                 "MintDetailsKeyChangedPreview",
                 "MintsKeyChangedPreview",
                 "MintsHomeKeyChangedPreview",
+                "MintsOnionHomePreview",
                 "MintsNoHomePreview",
                 "AddressesProblemPreview",
                 "NotesSettingsCollectProblemPreview",

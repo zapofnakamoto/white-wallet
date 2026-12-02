@@ -34,6 +34,7 @@ import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 
 /**
  * Deletes the wallet from this device, following the Bitcoin Design Guide (Settings > Security): an explanation screen in plain language,
@@ -87,7 +88,9 @@ fun DeleteWalletScreen(
             if (state.accounts.size > 1) {
                 Text(stringResource(R.string.delete_accounts, state.accounts.joinToString(", ")), modifier = Modifier.fillMaxWidth())
             }
-            state.host?.let { host -> Text(stringResource(R.string.delete_funds, host), modifier = Modifier.fillMaxWidth()) }
+            state.host?.let { host ->
+                Text(stringResource(R.string.delete_funds, shortenedOnion(host)), modifier = Modifier.fillMaxWidth())
+            }
             state.address?.let { address ->
                 Text(stringResource(R.string.delete_address, address.address), modifier = Modifier.fillMaxWidth())
             }

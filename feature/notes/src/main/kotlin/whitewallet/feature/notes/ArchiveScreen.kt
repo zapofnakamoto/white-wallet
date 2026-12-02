@@ -51,6 +51,7 @@ import whitewallet.core.designsystem.WalletSnackbarHost
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.Note
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.wallet.ClaimResult
@@ -233,7 +234,7 @@ fun ArchiveScreen(state: ArchiveState, actions: ArchiveActions, onBack: () -> Un
                 is RetryOutcome.NoteBack -> stringResource(R.string.archive_note_back, formatAmount(outcome.amountMsat))
                 RetryOutcome.NoteStill -> stringResource(R.string.archive_note_still)
                 RetryOutcome.NoteNoAnswer -> stringResource(R.string.archive_note_no_answer)
-                is RetryOutcome.NoteKeyChanged -> stringResource(R.string.notes_key_changed, outcome.host)
+                is RetryOutcome.NoteKeyChanged -> stringResource(R.string.notes_key_changed, shortenedOnion(outcome.host))
                 RetryOutcome.NoteHandedOutAgain -> pluralStringResource(R.plurals.notes_checked_handed_out, 1, 1)
                 is RetryOutcome.NoteTakeBackRefused ->
                     listOfNotNull(

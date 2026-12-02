@@ -47,6 +47,7 @@ import whitewallet.core.designsystem.WalletSheet
 import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.model.HandedOut
@@ -86,7 +87,7 @@ internal fun NoteSheet(note: Note, state: NotesState, actions: NotesActions) {
                 certified = note.certificate != null,
             )
             Text(
-                stringResource(R.string.notes_sheet_where, note.host, recentTime(note.updatedAtMillis)),
+                stringResource(R.string.notes_sheet_where, shortenedOnion(note.host), recentTime(note.updatedAtMillis)),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (state.openTrusted) {
@@ -310,7 +311,9 @@ internal fun MoveDialog(d: NotesDialog.Move, state: NotesState, actions: NotesAc
                 val suggestions = state.knownHosts.filter { it != from && it != d.target }
                 if (suggestions.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.forEach { host -> WalletAssistChip(onClick = { actions.moveTarget(host) }, label = { Text(host) }) }
+                        suggestions.forEach { host ->
+                            WalletAssistChip(onClick = { actions.moveTarget(host) }, label = { Text(shortenedOnion(host)) })
+                        }
                     }
                 }
                 when {
