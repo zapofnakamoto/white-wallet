@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import whitewallet.core.designsystem.warmHostText
+import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.wallet.ReleaseNoteTracker
 
 @HiltAndroidApp
@@ -15,11 +16,13 @@ class WalletApplication : Application() {
     @Inject lateinit var events: WalletEventHub
     @Inject lateinit var network: NetworkSimulation
     @Inject lateinit var releaseNotes: ReleaseNoteTracker
+    @Inject lateinit var tor: TorLifecycle
 
     @Suppress("InjectDispatcher") // Started once with the process: nothing to swap the dispatcher for.
     override fun onCreate() {
         super.onCreate()
         network.start()
+        holdTorInForeground(tor)
         applyAppearance(this)
         SyncWorker.schedule(this)
         events.start()
