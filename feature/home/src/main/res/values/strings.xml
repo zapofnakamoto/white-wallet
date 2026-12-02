@@ -27,6 +27,9 @@
         <item quantity="one">%1$d mint isn\'t answering over Tor</item>
         <item quantity="other">%1$d mints aren\'t answering over Tor</item>
     </plurals>
+    <!-- Home's Tor mark, read out by a screen reader, while "Connect through Tor" is off and only mints reachable only through Tor use it.
+         %1$s: the mark's state (home_tor_mark_ready, …). -->
+    <string name="home_tor_mark_mints_only">%1$s, only for mints reachable only through Tor</string>
     <!-- The mints without a row of their own under the balance, as one row. %1$d: how many. -->
     <plurals name="home_more_mints">
         <item quantity="one">%1$d more mint</item>

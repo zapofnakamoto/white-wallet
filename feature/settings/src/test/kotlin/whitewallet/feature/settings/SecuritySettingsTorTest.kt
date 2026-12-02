@@ -19,17 +19,19 @@ import whitewallet.core.tor.TorStatus
 class SecuritySettingsTorTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(tor: Boolean?, status: TorStatus? = null, onTor: (Boolean) -> Unit = {}) = compose.setContent {
-        SecuritySettingsScreen(
-            torStatus = status,
-            appLock = false,
-            available = true,
-            onBack = {},
-            onAppLock = {},
-            connectThroughTor = tor,
-            onConnectThroughTor = onTor,
-        )
-    }
+    private fun show(tor: Boolean?, status: TorStatus? = null, torOnlyMints: Boolean = false, onTor: (Boolean) -> Unit = {}) =
+        compose.setContent {
+            SecuritySettingsScreen(
+                torStatus = status,
+                torOnlyMints = torOnlyMints,
+                appLock = false,
+                available = true,
+                onBack = {},
+                onAppLock = {},
+                connectThroughTor = tor,
+                onConnectThroughTor = onTor,
+            )
+        }
 
     @Test
     fun theSwitchSaysWhatItDoesAndThatTheFirstConnectionTakesAWhile() {
@@ -78,13 +80,27 @@ class SecuritySettingsTorTest {
     }
 
     @Test
-    fun theStatusShowsOnlyWhileTheSwitchIsOnAndThePhoneOnline() {
-        assertEquals(TorStatus.Ready, securityTorStatus(on = true, status = TorStatus.Ready, phoneOffline = false))
-        // Off: a Tor-only mint may run Tor, but this switch is about every connection.
-        assertEquals(null, securityTorStatus(on = false, status = TorStatus.Ready, phoneOffline = false))
-        assertEquals(null, securityTorStatus(on = null, status = TorStatus.Ready, phoneOffline = false))
+    fun theStatusShowsWhileTheWalletUsesTorAndThePhoneIsOnline() {
+        assertEquals(TorStatus.Ready, securityTorStatus(on = true, usesTor = true, status = TorStatus.Ready, phoneOffline = false))
+        // Off, with a Tor-only mint: Tor runs for that mint, and Home's mark leads here.
+        assertEquals(TorStatus.Ready, securityTorStatus(on = false, usesTor = true, status = TorStatus.Ready, phoneOffline = false))
+        assertEquals(null, securityTorStatus(on = false, usesTor = false, status = TorStatus.Ready, phoneOffline = false))
+        assertEquals(null, securityTorStatus(on = null, usesTor = false, status = TorStatus.Ready, phoneOffline = false))
         // Offline: Tor can't connect; nothing to say here.
-        assertEquals(null, securityTorStatus(on = true, status = TorStatus.Failed, phoneOffline = true))
+        assertEquals(null, securityTorStatus(on = true, usesTor = true, status = TorStatus.Failed, phoneOffline = true))
+    }
+
+    @Test
+    fun switchedOffWithATorOnlyMintSaysOnlyThoseGoThroughTor() {
+        show(tor = false, status = TorStatus.Ready, torOnlyMints = true)
+        compose.onNodeWithText(text(R.string.security_tor_mints_only)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.tor_connected)).assertExists()
+    }
+
+    @Test
+    fun switchedOnSaysNothingAboutTorOnlyMints() {
+        show(tor = true, status = TorStatus.Ready)
+        compose.onNodeWithText(text(R.string.security_tor_mints_only)).assertDoesNotExist()
     }
 
     @Test

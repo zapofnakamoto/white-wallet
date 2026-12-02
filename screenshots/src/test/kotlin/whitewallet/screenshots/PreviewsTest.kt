@@ -48,6 +48,7 @@ class PreviewsTest {
                 "DisplaySettingsPreview",
                 "SecuritySettingsPreview",
                 "SecurityTorConnectedPreview",
+                "SecurityTorMintsOnlyPreview",
                 "AboutPreview",
                 "DeveloperSettingsPreview",
                 "LocalRegtestPreview",

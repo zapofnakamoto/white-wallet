@@ -355,4 +355,6 @@
         <item quantity="one">Deine Anbieter kennen %d deiner Geldscheine nicht</item>
         <item quantity="other">Deine Anbieter kennen %d deiner Geldscheine nicht</item>
     </plurals>
+    <string name="home_tor_mark_mints_only">%1$s, nur für Anbieter, die nur über Tor erreichbar sind</string>
+    <string name="security_tor_mints_only">Anbieter, die nur über Tor erreichbar sind, verbinden sich trotzdem über Tor; alles andere direkt.</string>
 </resources>

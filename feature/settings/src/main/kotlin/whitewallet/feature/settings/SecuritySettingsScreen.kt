@@ -66,11 +66,19 @@ constructor(private val preferences: AppPreferences, defaults: AppDefaults, wall
     /** "Connect through Tor"; null until the setting is read. */
     val connectThroughTor: StateFlow<Boolean?> = torSwitch.on
 
-    /** Tor's state under the switch, while it is on and the phone online ([securityTorStatus]). */
+    /** Tor's state under the switch, while the wallet uses Tor and the phone is online ([securityTorStatus]). */
     val torStatus: StateFlow<TorStatus?> =
-        combine(torSwitch.on, wallet.torStatus, wallet.offlineReason) { on, status, reason ->
-                securityTorStatus(on, status, phoneOffline = reason == OfflineReason.Phone)
+        combine(torSwitch.on, wallet.usesTor, wallet.torStatus, wallet.offlineReason) { on, uses, status, reason ->
+                securityTorStatus(on, uses, status, phoneOffline = reason == OfflineReason.Phone)
             }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * The switch is off, yet a mint reachable only through Tor runs Tor (Home shows its mark): only that mint goes through it. Null until
+     * the switch is read.
+     */
+    val torOnlyMints: StateFlow<Boolean?> =
+        combine(torSwitch.on, wallet.usesTor) { on, uses -> on?.let { !it && uses } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setConnectThroughTor(enabled: Boolean) {
@@ -84,6 +92,7 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
     val appLock by viewModel.appLock.collectAsStateWithLifecycle()
     val tor by viewModel.connectThroughTor.collectAsStateWithLifecycle()
     val torStatus by viewModel.torStatus.collectAsStateWithLifecycle()
+    val torOnlyMints by viewModel.torOnlyMints.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val available = DeviceAuth.isAvailable(context)
@@ -91,14 +100,16 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
     val subtitle = stringResource(R.string.security_confirm)
     SecuritySettingsScreen(
         // Both settings at once: the page doesn't grow a row after it is drawn.
-        appLock.takeIf { tor != null },
+        appLock.takeIf { tor != null && torOnlyMints != null },
         available,
         onBack,
         viewModel.always,
         viewModel.relockAfterMillis,
-        connectThroughTor = tor,
+        // The Tor row with what it says under it at once: it doesn't grow a line after it is drawn.
+        connectThroughTor = tor.takeIf { torOnlyMints != null },
         onConnectThroughTor = viewModel::setConnectThroughTor,
         torStatus = torStatus,
+        torOnlyMints = torOnlyMints == true,
     ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
@@ -112,11 +123,12 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
 }
 
 /**
- * What the Security page says about Tor under "Connect through Tor": Tor's state while the switch is [on], nothing while it is off (a
- * Tor-only mint may run Tor, but the switch is about every connection) or the phone [phoneOffline] (Tor can't connect; Home says why).
+ * What the Security page says about Tor under "Connect through Tor": Tor's state while the switch is [on] or the wallet otherwise [usesTor]
+ * (a mint reachable only through Tor; Home's mark leads here), nothing while the phone is [phoneOffline] (Tor can't connect; Home says
+ * why).
  */
-internal fun securityTorStatus(on: Boolean?, status: TorStatus, phoneOffline: Boolean): TorStatus? = status.takeIf {
-    on == true && !phoneOffline
+internal fun securityTorStatus(on: Boolean?, usesTor: Boolean, status: TorStatus, phoneOffline: Boolean): TorStatus? = status.takeIf {
+    (on == true || usesTor) && !phoneOffline
 }
 
 /** The switch of "Connect through Tor", for tests. */
@@ -136,6 +148,8 @@ fun SecuritySettingsScreen(
     connectThroughTor: Boolean? = null,
     onConnectThroughTor: (Boolean) -> Unit = {},
     torStatus: TorStatus? = null,
+    /** The switch is off, but mints reachable only through Tor still go through it: said under the switch. */
+    torOnlyMints: Boolean = false,
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -164,7 +178,8 @@ fun SecuritySettingsScreen(
                     supportingContent = {
                         Column {
                             Text(stringResource(R.string.security_tor_hint))
-                            // While it is on: Tor's state on a line of its own, with the onion as on Home (Tor starts with the app,
+                            if (torOnlyMints) Text(stringResource(R.string.security_tor_mints_only), Modifier.padding(top = 8.dp))
+                            // While Tor is used: its state on a line of its own, with the onion as on Home (Tor starts with the app,
                             // so not connected means it stopped; the next connection starts it again).
                             torStatus?.let { TorStatusLine(it, Modifier.padding(top = 8.dp)) }
                         }

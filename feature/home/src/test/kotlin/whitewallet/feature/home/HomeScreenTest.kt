@@ -483,7 +483,7 @@ class HomeScreenTest {
         compose.setContent {
             HomeScreen(
                 "Wallet",
-                HomeState(activeAccountId = "a", torMark = mark),
+                HomeState(activeAccountId = "a", overTor = true, torMark = mark),
                 history = { emptyList() },
                 onSend = {},
                 onReceive = {},
@@ -502,6 +502,13 @@ class HomeScreenTest {
         }
         compose.onNodeWithContentDescription(text(R.string.home_tor_mark_failed)).performClick()
         assertEquals(1, opened)
+    }
+
+    @Test
+    fun theTorMarkSaysWhenOnlyTorOnlyMintsUseTor() {
+        show(HomeState(activeAccountId = "a", overTor = false, torMark = TorStatus.Ready))
+        val label = text(R.string.home_tor_mark_mints_only, text(R.string.home_tor_mark_ready))
+        compose.onNodeWithContentDescription(label).assertExists()
     }
 
     @Test

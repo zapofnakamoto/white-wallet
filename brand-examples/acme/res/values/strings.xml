@@ -354,4 +354,6 @@
         <item quantity="one">Your providers don\'t know %d of your banknotes</item>
         <item quantity="other">Your providers don\'t know %d of your banknotes</item>
     </plurals>
+    <string name="home_tor_mark_mints_only">%1$s, only for providers reachable only through Tor</string>
+    <string name="security_tor_mints_only">Providers only reachable through Tor still connect through Tor; everything else connects directly.</string>
 </resources>

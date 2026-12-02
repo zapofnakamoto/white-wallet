@@ -19,6 +19,7 @@
         <item quantity="one">%1$d Mint antwortet nicht über Tor</item>
         <item quantity="other">%1$d Mints antworten nicht über Tor</item>
     </plurals>
+    <string name="home_tor_mark_mints_only">%1$s, nur für Mints, die nur über Tor erreichbar sind</string>
     <plurals name="home_mints_silent_title">
         <item quantity="one">%1$d Mint antwortet nicht</item>
         <item quantity="other">%1$d Mints antworten nicht</item>
