@@ -5,6 +5,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -16,6 +17,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
+import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.wallet.Wallet
 
 /**
@@ -28,22 +30,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     @InstallIn(SingletonComponent::class)
     interface Deps {
         fun wallet(): Wallet
+
+        fun tor(): TorLifecycle
     }
 
-    @Suppress("TooGenericExceptionCaught") // Whatever stops a refresh, the next period tries again.
     override suspend fun doWork(): Result {
-        val wallet = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java).wallet()
+        val deps = EntryPointAccessors.fromApplication(applicationContext, Deps::class.java)
+        val wallet = deps.wallet()
         if (!wallet.isSetUp()) return Result.success()
-        return try {
-            wallet.refresh()
-            Result.success()
-        } catch (e: CancellationException) {
-            // WorkManager stopped the work: it runs again on its own.
-            throw e
-        } catch (e: Exception) {
-            // Offline, a mint down, a pinned key that changed: try again next period; the UI shows the details.
-            Result.retry()
-        }
+        return sync(deps.tor()) { wallet.refresh() }
     }
 
     companion object {
@@ -72,3 +67,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 }
+
+/**
+ * One background [refresh], holding Tor for all of it: a refresh that needs Tor starts it, and it stops a grace period after. Whatever
+ * stops a refresh (offline, a mint down, Tor that didn't start, a pinned key that changed), the next period tries again; the UI shows the
+ * details.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal suspend fun sync(tor: TorLifecycle, refresh: suspend () -> Unit): ListenableWorker.Result =
+    tor.hold().use {
+        try {
+            refresh()
+            ListenableWorker.Result.success()
+        } catch (e: CancellationException) {
+            // WorkManager stopped the work: it runs again on its own.
+            throw e
+        } catch (e: Exception) {
+            ListenableWorker.Result.retry()
+        }
+    }
