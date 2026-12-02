@@ -29,6 +29,7 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.isShared
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.AppDefaults
@@ -58,6 +59,8 @@ data class HomeState(
     val unresolved: Int = 0,
     /** The phone is offline now: what Home shows may be out of date until it's back, and no mint's silence says anything. */
     val offline: Boolean = false,
+    /** What Home says about Tor in place of the offline line, while every request goes through it and it isn't ready. */
+    val tor: TorNote? = null,
     /** The last refresh failed for another reason. */
     val refreshFailed: Boolean = false,
     /** A mint that now presents another signing key than the pinned one: the wallet stops working with it. */
@@ -358,6 +361,7 @@ class HomeViewModel(
             wallet.receivedNotes.collect { notes -> status.update { it.copy(received = ReceivedNote.shown(notes)) } }
         }
         viewModelScope.launch { followConnection() }
+        viewModelScope.launch { wallet.torNote.collect { tor -> status.update { it.copy(tor = tor) } } }
     }
 
     /**

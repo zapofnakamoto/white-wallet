@@ -10,8 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.IncomingLink
@@ -84,6 +86,8 @@ data class SendState(
     val limitMsat: Long? = null,
     /** The phone is offline: nothing can be paid, and the screen says so before the user tries. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while what is paid (or pays) waits for it. */
+    val tor: TorNote? = null,
     /** The mint the user picked to pay from; null leaves it to the wallet (see the payment order in Settings). */
     val from: String? = null,
     /** The mints the account can pay from, home first; then those holding money whose signing key doesn't match. */
@@ -143,9 +147,16 @@ constructor(
                 if (recheck) check()
             }
         }
+        viewModelScope.launch { followTor() }
         // Opened from a link, shared text or NFC tag: check it right away.
         savedState.get<String>("input")?.takeIf { it.isNotBlank() }?.let(::onScanned)
     }
+
+    /** What the screen says about Tor for what is paid and the mint paying: every request's Tor, or an onion host's own. */
+    private suspend fun followTor() =
+        wallet.torNoteFollowing(_state.map { listOf(wallet.linkHost(it.input), it.payingHost) }).collect { tor ->
+            _state.update { it.copy(tor = tor) }
+        }
 
     fun onInputChange(value: String) = _state.update { it.copy(input = value, problem = null) }
 

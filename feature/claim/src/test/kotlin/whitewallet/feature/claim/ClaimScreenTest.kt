@@ -35,6 +35,7 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.UnclaimedReason
 import whitewallet.core.wallet.ClaimFailure
 import whitewallet.core.wallet.ClaimPreview
@@ -379,16 +380,17 @@ class ClaimScreenTest {
 
     private val link = ready.link
 
-    private fun showKeep(preview: ClaimPreview, onKeep: () -> Unit = {}, offline: Boolean = false) = compose.setContent {
-        ClaimScreen(
-            ClaimState(input = "x", preview = preview, offline = offline),
-            onBack = {},
-            onInputChange = {},
-            onCheck = {},
-            onClaim = {},
-            onKeep = onKeep,
-        )
-    }
+    private fun showKeep(preview: ClaimPreview, onKeep: () -> Unit = {}, offline: Boolean = false, tor: TorNote? = null) =
+        compose.setContent {
+            ClaimScreen(
+                ClaimState(input = "x", preview = preview, offline = offline, tor = tor),
+                onBack = {},
+                onInputChange = {},
+                onCheck = {},
+                onClaim = {},
+                onKeep = onKeep,
+            )
+        }
 
     @Test
     fun aNoteOpenedOfflineCanBeKept() {
@@ -580,6 +582,35 @@ class ClaimScreenTest {
     fun withoutAHomeMintThePickerOpensAtOnce() {
         showMelt(melt(target = null, mints = listOf("a.example", "b.example")))
         compose.onNodeWithText(text(R.string.claim_melt_into_title)).assertExists()
+    }
+
+    @Test
+    fun notAnsweringOverTorWording() {
+        showMelt(melt(problem = MeltProblem.MintUnreachable), state = ClaimState(overTor = true))
+        compose.onNodeWithText(text(DesignR.string.mint_no_answer_over_tor, "home.example")).performScrollTo().assertExists()
+        compose.onNodeWithText(text(DesignR.string.mint_not_answering, "home.example")).assertDoesNotExist()
+    }
+
+    @Test
+    fun claimWaitsForTorWithItsPercent() {
+        show(ClaimState(input = "x", busy = true, tor = TorNote.Connecting(45)))
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 45)).assertExists()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        // The note waits for Tor, not for the phone's connection.
+        showKeep(ClaimPreview.Offline(link, 5_000_000, 5_000_000), onKeep = {}, offline = true, tor = TorNote.Connecting(60))
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 60)).assertExists()
+        compose.onNodeWithText(text(R.string.claim_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Checking again is the way to try again: it starts Tor again.
+        show(ClaimState(input = "x", preview = ClaimPreview.OfflineLink, tor = TorNote.Failed))
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.claim_check)).performScrollTo().assertIsEnabled()
     }
 
     @Test

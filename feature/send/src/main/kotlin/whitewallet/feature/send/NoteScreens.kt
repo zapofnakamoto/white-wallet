@@ -56,6 +56,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -82,6 +83,7 @@ import whitewallet.core.designsystem.SecureScreen
 import whitewallet.core.designsystem.SensitiveClipboard
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCircularProgress
 import whitewallet.core.designsystem.WalletDialog
@@ -96,7 +98,9 @@ import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.printBitmap
 import whitewallet.core.designsystem.recentTime
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.designsystem.torText
 import whitewallet.core.model.ACTIVITY_COMMENT_MAX
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.isCommentSpace
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.CreateNoteResult
@@ -123,6 +127,8 @@ data class CreateNoteState(
     val createdId: String? = null,
     /** The phone is offline: a note is made at its mint, so none can be now. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while the mint making it waits for it. */
+    val tor: TorNote? = null,
     /** The mint the user picked to make it from; null leaves it to the wallet. */
     val from: String? = null,
     /** The mints it can be made from, home first; then those holding money whose signing key doesn't match. */
@@ -164,6 +170,9 @@ class CreateNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
             wallet.followOffline { offline, back ->
                 _state.update { it.copy(offline = offline, problem = it.problem.takeUnless { back && it == PayProblem.Unreachable }) }
             }
+        }
+        viewModelScope.launch {
+            wallet.torNoteFollowing(_state.map { listOf(it.payingHost) }).collect { tor -> _state.update { it.copy(tor = tor) } }
         }
     }
 
@@ -323,7 +332,9 @@ fun CreateNoteScreen(
                 }
                 null -> Unit
             }
-            if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
+            // Making it is the way to try again: it starts Tor again.
+            if (state.tor != null) TorLine(state.tor, onRetry = null)
+            else if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
             Text(
                 stringResource(R.string.note_bearer_warning),
                 style = MaterialTheme.typography.bodySmall,
@@ -345,6 +356,8 @@ data class SharedNoteUiState(
     val canPrint: Boolean = false,
     /** The phone is offline: the note can't be taken back now. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while the note's mint waits for it. */
+    val tor: TorNote? = null,
     /** The user's comment as in the field: read once with the note, then what the user types (saved as they pause, see the view model). */
     val comment: String = "",
 )
@@ -376,6 +389,9 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
                     it.copy(offline = offline, takenBack = it.takenBack.takeUnless { back && unreachable })
                 }
             }
+        }
+        viewModelScope.launch {
+            wallet.torNoteFollowing(_state.map { listOf(it.note?.host) }).collect { tor -> _state.update { it.copy(tor = tor) } }
         }
         viewModelScope.launch {
             val note = wallet.sharedNote(id)
@@ -503,7 +519,7 @@ fun SharedNoteScreen(
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.note_title), onBack) }) { padding ->
         // A take back on this visit ends on its own screen, as one from the note's link does; a note opened later says how it ended below.
         state.takenBack?.let {
-            TakeBackEnded(it, state.offline, onBack, onReclaim, Modifier.padding(padding))
+            TakeBackEnded(it, state.offline, state.tor, onBack, onReclaim, Modifier.padding(padding))
             return@Scaffold
         }
         ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
@@ -591,7 +607,8 @@ fun SharedNoteScreen(
                                 }
                             }
                         }
-                        if (state.offline) Text(stringResource(R.string.note_reclaim_offline), textAlign = TextAlign.Center)
+                        if (state.tor != null) TorLine(state.tor, onRetry = null)
+                        else if (state.offline) Text(stringResource(R.string.note_reclaim_offline), textAlign = TextAlign.Center)
                         WalletButton(kind = ButtonKind.Text, onClick = onAskReclaim, enabled = !state.reclaiming && !state.offline) {
                             Text(stringResource(R.string.note_reclaim))
                         }
@@ -735,7 +752,14 @@ private fun sharedNoteStatus(note: SharedNote): WalletStatus =
  * the result screen. Only a refused or unanswered take back can be tried again.
  */
 @Composable
-private fun TakeBackEnded(result: ReclaimResult, offline: Boolean, onDone: () -> Unit, onTryAgain: () -> Unit, modifier: Modifier) {
+private fun TakeBackEnded(
+    result: ReclaimResult,
+    offline: Boolean,
+    tor: TorNote?,
+    onDone: () -> Unit,
+    onTryAgain: () -> Unit,
+    modifier: Modifier,
+) {
     val done = SuccessAction(stringResource(DesignR.string.done), onDone)
     if (result is ReclaimResult.Reclaimed) {
         SuccessScreen(
@@ -774,7 +798,7 @@ private fun TakeBackEnded(result: ReclaimResult, offline: Boolean, onDone: () ->
                     listOfNotNull(
                         ownClaimReason(result.problem, result.mintMessage),
                         // Offline, another try can't work: said instead of offered.
-                        stringResource(R.string.note_reclaim_offline).takeIf { offline },
+                        tor?.let { torText(it) } ?: stringResource(R.string.note_reclaim_offline).takeIf { offline },
                         result.mintMessage?.let { stringResource(DesignR.string.mint_message, it) },
                     ),
                 )

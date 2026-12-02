@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.brand.ProblemKind
@@ -54,6 +55,7 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCheckbox
 import whitewallet.core.designsystem.WalletLinearProgress
@@ -61,6 +63,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.ConnectResult
 import whitewallet.core.wallet.MintKeyChangedException
@@ -125,6 +128,8 @@ data class MoneyMoveState(
     val canAddMint: Boolean = false,
     /** The phone is offline: nothing can be asked or moved, and the page says so before the user tries. */
     val offline: Boolean = false,
+    /** What the page says about Tor: while every request goes through it, or while the mints moved between wait for it. */
+    val tor: TorNote? = null,
     /** What the account holds on each of [targets], said where one is picked. */
     val held: Map<String, Long> = emptyMap(),
     /** Of [targets], those that didn't answer the last time the wallet asked, and those whose signing key doesn't match (not picked). */
@@ -183,6 +188,9 @@ class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private
                     it.copy(offline = offline, error = it.error.takeUnless { (offline || back) && it == MoneyMoveError.Network })
                 }
             }
+        }
+        viewModelScope.launch {
+            wallet.torNoteFollowing(_state.map { listOf(it.from, it.target) }).collect { tor -> _state.update { it.copy(tor = tor) } }
         }
         viewModelScope.launch {
             combine(wallet.accountMints, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Triple).collect { (mints, silent, changed)
@@ -409,7 +417,9 @@ private fun PickContent(state: MoneyMoveState, actions: MoneyMoveActions) {
     var picking by rememberSaveable(state.target == null) { mutableStateOf(state.target == null) }
     TargetLine(state, picking, { picking = it }, actions.onTarget)
     state.error?.let { ErrorText(it) }
-    if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
+    // Going on is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
     if (state.target == null)
         WalletButton(kind = ButtonKind.Secondary, onClick = { picking = true }) { Text(stringResource(DesignR.string.mint_choice_choose)) }
     else PrimaryButton(stringResource(R.string.money_continue), actions.onReview, enabled = state.canContinue, busy = state.busy)
@@ -489,7 +499,9 @@ private fun ReviewContent(preview: MovePreview, state: MoneyMoveState, actions: 
             style = MaterialTheme.typography.titleSmall,
         )
     val moving = state.chosenMsat
-    if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
+    // Going on is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
     when {
         !state.changingHome ->
             PrimaryButton(

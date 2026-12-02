@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import whitewallet.core.designsystem.MINT_KEY_WARNING_TAG
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.InvoiceRequest
 import whitewallet.core.wallet.InvoiceStatus
 import whitewallet.core.wallet.NoHome
@@ -256,6 +257,30 @@ class ReceiveScreenTest {
         compose.onNodeWithText(text(R.string.receive_hint)).assertDoesNotExist()
         compose.onNodeWithText(text(DesignR.string.details)).performScrollTo().performClick()
         assertEquals(listOf("home.example"), opened)
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        compose.setContent {
+            ReceiveScreen(
+                ReceiveState(address = null, amountText = "21", offline = true, tor = TorNote.Connecting(15)),
+                onBack = {},
+                onClaim = {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 15)).assertExists()
+        compose.onNodeWithText(text(R.string.receive_invoice_offline)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.receive_invoice_create)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Making the invoice is the way to try again: it starts Tor again.
+        compose.setContent {
+            ReceiveScreen(ReceiveState(address = null, amountText = "21", tor = TorNote.Failed), onBack = {}, onClaim = {})
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.receive_invoice_create)).assertIsEnabled()
     }
 
     @Test

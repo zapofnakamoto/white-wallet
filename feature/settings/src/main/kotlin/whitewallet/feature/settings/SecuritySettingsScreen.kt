@@ -35,13 +35,17 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.WholeDuration
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.torText
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppLockPolicy
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.Timings
+import whitewallet.core.wallet.Wallet
 
 @HiltViewModel
-class SecuritySettingsViewModel @Inject constructor(private val preferences: AppPreferences, defaults: AppDefaults) : ViewModel() {
+class SecuritySettingsViewModel @Inject constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet) :
+    ViewModel() {
     /** Null until the setting is read. */
     val appLock: StateFlow<Boolean?> =
         preferences.appLock.map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -58,6 +62,9 @@ class SecuritySettingsViewModel @Inject constructor(private val preferences: App
     val connectThroughTor: StateFlow<Boolean?> =
         preferences.connectThroughTor.map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** How far Tor is while every connection goes through it. */
+    val torNote: StateFlow<TorNote?> = wallet.torNote
+
     fun setConnectThroughTor(enabled: Boolean) {
         viewModelScope.launch { preferences.setConnectThroughTor(enabled) }
     }
@@ -67,6 +74,7 @@ class SecuritySettingsViewModel @Inject constructor(private val preferences: App
 fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewModel = hiltViewModel()) {
     val appLock by viewModel.appLock.collectAsStateWithLifecycle()
     val tor by viewModel.connectThroughTor.collectAsStateWithLifecycle()
+    val torNote by viewModel.torNote.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val available = DeviceAuth.isAvailable(context)
@@ -81,6 +89,7 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
         viewModel.relockAfterMillis,
         connectThroughTor = tor,
         onConnectThroughTor = viewModel::setConnectThroughTor,
+        torNote = torNote,
     ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
@@ -109,6 +118,7 @@ fun SecuritySettingsScreen(
     relockAfterMillis: Long = Timings().relockAfterMillis,
     connectThroughTor: Boolean? = null,
     onConnectThroughTor: (Boolean) -> Unit = {},
+    torNote: TorNote? = null,
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -134,7 +144,13 @@ fun SecuritySettingsScreen(
                 HorizontalDivider()
                 WalletListItem(
                     headlineContent = { Text(stringResource(R.string.security_tor)) },
-                    supportingContent = { Text(stringResource(R.string.security_tor_hint)) },
+                    supportingContent = {
+                        Column {
+                            Text(stringResource(R.string.security_tor_hint))
+                            // While it is on: how far Tor is, or that it didn't start (the next connection starts it again).
+                            torNote?.let { Text(torText(it)) }
+                        }
+                    },
                     trailingContent = {
                         WalletSwitch(
                             checked = connectThroughTor,

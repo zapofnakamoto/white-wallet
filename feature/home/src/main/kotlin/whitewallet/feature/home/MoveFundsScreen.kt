@@ -124,7 +124,7 @@ fun MoveFundsScreen(
         val toWallet = state.targets.firstOrNull { it.account.id == state.targetId }?.let { walletLabel(state, it.account.walletId) } ?: ""
         // Only part of the money can move (a mint isn't answering, say): nothing moves until the user chooses to move that part or
         // cancel. Drawn over the result screen too, as another try there can end in the same question.
-        state.partial?.let { PartialDialog(it, fromName, toWallet, onConfirmPartial, onCancelPartial) }
+        state.partial?.let { PartialDialog(it, fromName, toWallet, state.overTor, onConfirmPartial, onCancelPartial) }
         // Not all of it moved, or some waits: on the result screen, with what waits, what stayed and why, and another try where it helps.
         state.result?.let { result ->
             val stayed = result.stayed
@@ -159,7 +159,7 @@ fun MoveFundsScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                StayedReasons(stayed, toWallet, TextAlign.Center)
+                StayedReasons(stayed, toWallet, TextAlign.Center, state.overTor)
                 // A signing key the mint changed stays so until the user looked at the mint: its page is this wallet's. (A key the other
                 // wallet differs on is looked at there, as the reason says: only the wallet in use shows its mints.)
                 stayed
@@ -295,10 +295,11 @@ private fun WaitingLines(pending: List<MovePending>, style: TextStyle) {
 
 /** Why money stayed (or would stay), a line per mint. [toWallet] is the wallet it was to go to, by its name. */
 @Composable
-private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: TextAlign) {
+private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: TextAlign, overTor: Boolean) {
     val lines = stayed.map {
         when (it.reason) {
-            StayReason.Unreachable -> stringResource(DesignR.string.mint_not_answering, it.host)
+            StayReason.Unreachable ->
+                stringResource(if (overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering, it.host)
             StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, it.host)
             StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, it.host, toWallet)
             StayReason.Refused -> stringResource(R.string.move_stayed_refused, it.host)
@@ -312,6 +313,7 @@ private fun PartialDialog(
     check: MoveCheck,
     fromName: String,
     toWallet: String,
+    overTor: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -321,7 +323,7 @@ private fun PartialDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.move_partial_body, formatAmount(check.stayed.sumOf { it.amountMsat }), fromName))
-                StayedReasons(check.stayed, toWallet, TextAlign.Start)
+                StayedReasons(check.stayed, toWallet, TextAlign.Start, overTor)
             }
         },
         confirmButton = {

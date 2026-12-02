@@ -338,7 +338,7 @@
     <string name="security_no_screen_lock">Set up a screen lock on your phone first.</string>
     <string name="security_confirm">Confirm it\'s you</string>
     <string name="security_tor">Connect through Tor</string>
-    <string name="security_tor_hint">Sends all connections through Tor, so mints and payees don\'t see where you are. The first connection can take a while.</string>
+    <string name="security_tor_hint">Sends all connections through Tor, so no one you connect to sees where you are. The first connection can take a while.</string>
     <string name="security_encrypted">Your wallet\'s data is always encrypted on this device, and your recovery phrase is protected by the phone\'s secure hardware.</string>
 
     <string name="about_title">About</string>

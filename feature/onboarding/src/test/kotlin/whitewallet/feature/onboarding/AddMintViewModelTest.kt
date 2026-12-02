@@ -1,5 +1,6 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -13,6 +14,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -96,7 +98,14 @@ class AddMintViewModelTest {
 
     @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    /** The page under test: its work is stopped before Main is reset, as the page following its state never ends by itself. */
+    private var screen: AddMintViewModel? = null
+
+    @AfterTest
+    fun resetMain() {
+        screen?.viewModelScope?.cancel()
+        Dispatchers.resetMain()
+    }
 
     private fun askedOf(host: String): Int = asked[host]?.get() ?: 0
 
@@ -109,6 +118,7 @@ class AddMintViewModelTest {
     private suspend fun picker(): AddMintViewModel {
         assertTrue(wallet.createWallet("Main") is CreateAccountResult.Created)
         val screen = AddMintViewModel(wallet, AppDefaults(listOf(first, other), allowMintChange = true), AppPreferences.InMemory())
+        this.screen = screen
         screen.init(setup = false)
         screen.await { it.loaded }
         return screen

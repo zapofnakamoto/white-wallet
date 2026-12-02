@@ -103,6 +103,7 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ReceivedNoteActions
 import whitewallet.core.designsystem.ReceivedNoteRow
 import whitewallet.core.designsystem.ReleaseNotesSheet
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletAccountButton
 import whitewallet.core.designsystem.WalletActivityIcon
 import whitewallet.core.designsystem.WalletButton
@@ -735,7 +736,9 @@ private fun WalletTab(
             }
             // What Home shows may be out of date: say why. Offline, Home updates by itself once the phone is back, so there's nothing to
             // try; a refresh that failed otherwise can be tried again.
-            if (state.offline) Text(stringResource(R.string.home_offline), textAlign = TextAlign.Center)
+            // Tor starting goes on by itself; Tor that didn't start is started again by a refresh.
+            if (state.tor != null) TorLine(state.tor, onRetry = onRefresh.takeUnless { state.refreshing })
+            else if (state.offline) Text(stringResource(R.string.home_offline), textAlign = TextAlign.Center)
             else if (state.refreshFailed) {
                 Text(stringResource(R.string.home_update_failed), textAlign = TextAlign.Center)
                 WalletButton(kind = ButtonKind.Text, onClick = onRefresh, enabled = !state.refreshing) {

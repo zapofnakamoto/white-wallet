@@ -52,6 +52,7 @@ import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice
@@ -1152,6 +1153,33 @@ class HomeScreenTest {
         compose.onNodeWithText(text(DesignR.string.received_unconfirmed, "₿1,000")).assertExists()
         compose.onNodeWithText(text(DesignR.string.received_locked)).assertExists()
         compose.onNodeWithText(text(DesignR.string.received_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                offline = true,
+                tor = TorNote.Connecting(40),
+                mints = listOf(mint("home.example", 5_000, home = true)),
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 40)).assertExists()
+        compose.onNodeWithText(text(R.string.home_offline)).assertDoesNotExist()
+        compose.onAllNodesWithText(text(DesignR.string.try_again)).assertCountEquals(0)
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        var refreshed = 0
+        show(
+            HomeState(activeAccountId = "a", tor = TorNote.Failed, mints = listOf(mint("home.example", 5_000, home = true))),
+            onRefresh = { refreshed++ },
+        )
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.try_again)).performClick()
+        assertEquals(1, refreshed)
     }
 
     @Test
