@@ -187,4 +187,8 @@
     <string name="notes_detail_separator">" · "</string>
     <!-- A mint the user trusts, said wherever mints are listed -->
     <string name="notes_trusted">Trusted</string>
+    <string name="tor_connecting">Connecting to Tor… %1$d%%</string>
+    <string name="tor_failed">Couldn\'t connect to Tor.</string>
+    <string name="tor_only">Only reachable through Tor.</string>
+    <string name="mint_no_answer_over_tor">%1$s doesn\'t answer over Tor. Try again later.</string>
 </resources>
