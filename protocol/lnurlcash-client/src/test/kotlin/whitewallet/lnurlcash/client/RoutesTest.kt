@@ -1,0 +1,106 @@
+@file:OptIn(RevealsNoteSecret::class)
+
+package whitewallet.lnurlcash.client
+
+import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.Dns
+import whitewallet.lnurlcash.RevealsNoteSecret
+import whitewallet.lnurlcash.protocol.MutationType
+
+class RoutesTest {
+    private val ok = """{"status":"OK","tag":"withdrawRequest","callback":"http://x/cb","k1":"00","minWithdrawable":1,"maxWithdrawable":1}"""
+
+    private fun socksTo(proxy: FakeSocks5) =
+        object : Routes {
+            override suspend fun <T> withRoute(host: String, send: suspend (Route) -> T): T =
+                send(Route.Socks("127.0.0.1", proxy.port, connectTimeoutMillis = 5_000, readTimeoutMillis = 5_000))
+        }
+
+    private val alwaysDirect =
+        object : Routes {
+            override suspend fun <T> withRoute(host: String, send: suspend (Route) -> T): T = send(Route.Direct)
+        }
+
+    @Test
+    fun onionRefusedWithoutSocks() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.start()
+                val refused = assertFailsWith<RouteRefused> { LnurlcashClient().get("http://mintxyz.onion:${server.port}/w") }
+                assertEquals(RouteRefused.Reason.OnionNeedsTor, refused.reason)
+                assertEquals(0, server.requestCount)
+            }
+        }
+
+    @Test
+    fun mutateOnionRefusedBeforeSending() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.start()
+                assertFailsWith<RouteRefused> {
+                    LnurlcashClient().mutate(MutationType.Rotate, "http://mintxyz.onion:${server.port}/w/cb?k1=a&p1=cp1z")
+                }
+                assertEquals(0, server.requestCount)
+            }
+        }
+
+    @Test
+    fun socksGetsNameUnresolved() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse(body = ok))
+                server.start()
+                FakeSocks5(server.port).use { proxy ->
+                    LnurlcashClient(routes = socksTo(proxy)).get("http://mintxyz.onion/w")
+                    assertEquals(listOf(FakeSocks5.Connect(3, "mintxyz.onion", 80)), proxy.connects)
+                    assertEquals(1, server.requestCount)
+                }
+            }
+        }
+
+    @Test
+    fun clearnetThroughSocksWhenRouted() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse(body = ok))
+                server.start()
+                FakeSocks5(server.port).use { proxy ->
+                    LnurlcashClient(routes = socksTo(proxy)).get("http://localhost:${server.port}/w")
+                    assertEquals(listOf(FakeSocks5.Connect(3, "localhost", server.port)), proxy.connects)
+                }
+            }
+        }
+
+    @Test
+    fun noOnionDnsBackstop() =
+        runBlocking<Unit> {
+            val asked = AtomicInteger()
+            val recording = Dns { host -> asked.incrementAndGet().let { listOf(InetAddress.getLoopbackAddress()) } }
+            val client = LnurlcashClient(LnurlcashClient.defaultHttpClient().newBuilder().dns(recording).build(), routes = alwaysDirect)
+            assertFailsWith<java.io.IOException> { client.get("http://mintxyz.onion/w") }
+            assertEquals(0, asked.get(), "no onion name for the resolver")
+        }
+
+    @Test
+    fun interceptorsKeptOnSocksClient() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse(body = ok))
+                server.start()
+                FakeSocks5(server.port).use { proxy ->
+                    val seen = AtomicInteger()
+                    val http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor { seen.incrementAndGet(); it.proceed(it.request()) }.build()
+                    LnurlcashClient(http, routes = socksTo(proxy)).get("http://mintxyz.onion/w")
+                    assertTrue(seen.get() >= 1)
+                }
+            }
+        }
+}
