@@ -2,6 +2,7 @@ package whitewallet.lnurl
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -179,5 +180,15 @@ class LnurlTest {
         assertEquals("pending", e.reason)
         assertIs<LnurlResponse.Ok>(LnurlResponse.parse("""{"status":"OK"}"""))
         assertNull(LnurlResponse.parse("not json"))
+    }
+
+    @Test
+    fun onionSpellings() {
+        for (host in listOf("mint.onion", "MINT.ONION", "mint.onion.", "mint.onion:80", "abc.mint.onion")) {
+            assertTrue(Lnurl.isOnion(host), host)
+        }
+        for (host in listOf("onion", "mint.onion.example.com", "mintonion", "mint.onion..", "", ".onion")) {
+            assertFalse(Lnurl.isOnion(host), host)
+        }
     }
 }
