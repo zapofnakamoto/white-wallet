@@ -107,6 +107,24 @@ class LnurlTest {
     }
 
     @Test
+    fun `a host with a Unicode look-alike of a URL delimiter doesn't resolve`() {
+        // Fullwidth / ? # @ : turn into the ASCII ones in an A-label: the link would be fetched from the host before them.
+        for (authority in
+            listOf(
+                "evil.example／.good.example",
+                "evil.example？.good.example",
+                "evil.example＃.good.example",
+                "good.example＠evil.example",
+                "evil.example：443.good.example",
+                "evil.example＼.good.example",
+                "bücher.example／.good.example",
+            )) {
+            assertNull(Lnurl.resolve("https://$authority/w"), authority)
+            assertNull(Lnurl.resolve("lnurlw://$authority/w?k1=ab"), authority)
+        }
+    }
+
+    @Test
     fun `mint addresses`() {
         // A mint address is a Lightning Address or an LNURL that resolves to a pay URL, never a raw note URL.
         for (c in resolution.objects("mint")) {

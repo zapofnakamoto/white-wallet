@@ -10,6 +10,7 @@ public object Lnurl {
     private val LUD17_SCHEMES = setOf("lnurlw", "lnurlp", "lnurlc", "keyauth")
     private val ADDRESS = Regex("^([a-z0-9\\-_.+]+)@([a-z0-9\\-.]+(:[0-9]{1,5})?)$", RegexOption.IGNORE_CASE)
     private val SCHEME_AUTHORITY = Regex("^([A-Za-z][A-Za-z0-9+.-]*://)([^/?#]*)(.*)$", RegexOption.DOT_MATCHES_ALL)
+    private const val IDN_FLAGS = IDN.ALLOW_UNASSIGNED or IDN.USE_STD3_ASCII_RULES
     private val WELL_KNOWN_LNURLP = Regex("^(https?://[^/]+)/\\.well-known/lnurlp/([^/?#]+)$")
 
     /** A canonical dotted-decimal IPv4 address in 127.0.0.0/8: four octets 0–255, no leading zeros. */
@@ -98,7 +99,7 @@ public object Lnurl {
 
     /**
      * [value] with a Unicode host name in its A-label (punycode) form, which `java.net.URI` reads as a host and LUD-25 names the mint by;
-     * anything else as it is.
+     * anything else as it is: a host that has no A-label form among them, which then doesn't resolve.
      */
     private fun asciiHost(value: String): String {
         val (scheme, authority, rest) = SCHEME_AUTHORITY.matchEntire(value)?.destructured ?: return value
@@ -106,7 +107,8 @@ public object Lnurl {
         val userinfo = authority.substringBeforeLast('@', "")
         val hostPort = authority.substringAfterLast('@')
         val port = hostPort.substringAfter(':', "")
-        val host = runCatching { IDN.toASCII(hostPort.substringBefore(':'), IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return value
+        // Letters, digits and hyphens only (STD3): a fullwidth / ? # @ or : would turn into the ASCII one and end the host early.
+        val host = runCatching { IDN.toASCII(hostPort.substringBefore(':'), IDN_FLAGS) }.getOrNull() ?: return value
         return scheme + userinfo.let { if (it.isEmpty()) "" else "$it@" } + host + port.let { if (it.isEmpty()) "" else ":$it" } + rest
     }
 
