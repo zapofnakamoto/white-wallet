@@ -53,7 +53,7 @@ import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.TorNote
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.model.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice

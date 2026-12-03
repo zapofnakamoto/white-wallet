@@ -66,6 +66,7 @@ import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.ConnectResult
 import whitewallet.core.wallet.MintKeyChangedException
@@ -174,7 +175,9 @@ data class MoneyMoveState(
 }
 
 @HiltViewModel
-class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private val defaults: AppDefaults) : ViewModel() {
+class MoneyMoveViewModel
+@Inject
+constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     private val _state = MutableStateFlow(MoneyMoveState(loaded = false))
     val state: StateFlow<MoneyMoveState> = _state
     private var initialized = false
@@ -192,7 +195,7 @@ class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private
             }
         }
         viewModelScope.launch {
-            wallet.torNoteFollowing(_state.map { listOf(it.from, it.target) }).collect { tor -> _state.update { it.copy(tor = tor) } }
+            tor.noteFollowing(_state.map { listOf(it.from, it.target) }).collect { note -> _state.update { it.copy(tor = note) } }
         }
         viewModelScope.launch {
             combine(wallet.accountMints, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Triple).collect { (mints, silent, changed)

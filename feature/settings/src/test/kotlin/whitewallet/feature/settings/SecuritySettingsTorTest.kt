@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import whitewallet.core.designsystem.R as DesignR
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.model.TorStatus
 
 /** "Connect through Tor" on the Security page: one switch, and what it does. */
 @RunWith(RobolectricTestRunner::class)

@@ -46,8 +46,9 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.model.TorStatus
 import whitewallet.core.tor.SocksAddress
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.Wallet
@@ -64,7 +65,9 @@ data class DeveloperSettingsState(
 )
 
 @HiltViewModel
-class DeveloperSettingsViewModel @Inject constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet) :
+class DeveloperSettingsViewModel
+@Inject
+constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet, private val tor: TorReach = TorReach.none()) :
     ViewModel() {
     /** The developer limit, starting from the brand's until changed here. */
     private val brandLimit = defaults.maxAddresses.coerceIn(1, MAX_ADDRESSES)
@@ -84,7 +87,7 @@ class DeveloperSettingsViewModel @Inject constructor(private val preferences: Ap
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Where the app's Tor stands, for the proxy field. */
-    val torStatus: StateFlow<TorStatus> = wallet.torStatus
+    val torStatus: StateFlow<TorStatus> = tor.status
 
     fun setTorProxy(proxy: String) {
         viewModelScope.launch { preferences.setTorProxy(proxy.ifBlank { null }) }

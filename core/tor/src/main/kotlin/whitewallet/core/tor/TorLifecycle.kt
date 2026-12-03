@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import whitewallet.core.model.TorStatus
 
 /**
  * When Tor runs. It starts when a request needs it ([socks]), or while the app is open and the wallet uses it ([startWhileUsed]), and runs
@@ -207,6 +208,8 @@ class TorLifecycle(
             endGrace()
             try {
                 withContext(NonCancellable) { engine.stop() }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // Stopped or not, nothing is sent through it anymore.
             }

@@ -25,6 +25,7 @@ import whitewallet.core.model.NoteState
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.TorNote
 import whitewallet.core.model.isShared
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.ManualStrategy
@@ -332,6 +333,7 @@ constructor(
     private val preferences: AppPreferences,
     defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     // Opened from a Home alert: on the page of what needs the user, from the first frame.
     private val ui =
@@ -383,7 +385,7 @@ constructor(
      */
     private data class Reach(val offline: Boolean, val tor: TorNote?, val notAnswering: Set<String>, val keyChanged: Set<String>)
 
-    private val reach = combine(wallet.offline, wallet.torNote, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Reach)
+    private val reach = combine(wallet.offline, tor.note, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Reach)
 
     val state: StateFlow<NotesState> =
         combine(wallet.notes, wallet.receivedNotes, context, ui, reach) { notes, received, c, u, (offline, tor, notAnswering, keyChanged) ->

@@ -34,6 +34,7 @@ import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
 import whitewallet.core.wallet.OnboardResult
+import whitewallet.core.wallet.Reachability
 import whitewallet.core.wallet.RestoreResult
 import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
@@ -108,7 +109,7 @@ class AddMintViewModelTest {
             InMemorySeedStore(),
             LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(answers).build()),
             policies = NotePolicies.InMemory(ManualStrategy.ID),
-            connection = connection,
+            reach = Reachability.of(connection),
         )
 
     private val main = TestMain(Dispatchers.Default)

@@ -85,15 +85,6 @@ class TorRoutesTest {
     }
 
     @Test
-    fun needsTor() = runTest {
-        val routes = routes(FakeTorEngine())
-        assertTrue(routes.needsTor("mint.onion"))
-        assertFalse(routes.needsTor("example.com"))
-        everything.value = true
-        assertTrue(routes.needsTor("example.com"))
-    }
-
-    @Test
     fun waitsForTheSettingBeforeSendingDirect() = runTest {
         everything.value = null
         val routes = routes(FakeTorEngine())

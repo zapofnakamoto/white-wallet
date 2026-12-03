@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -32,7 +31,6 @@ import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
 import whitewallet.core.wallet.AppDefaults
-import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.Wallet
@@ -71,7 +69,6 @@ class SharedNoteViewModelTest {
                     LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(Interceptor { throw IOException("no answer") }).build(),
                 io = dispatcher,
             ),
-            connection = MutableStateFlow(Connection.Online),
             scope = background,
             compute = dispatcher,
         )

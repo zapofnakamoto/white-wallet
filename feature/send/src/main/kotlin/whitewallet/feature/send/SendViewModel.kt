@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.IncomingLink
@@ -125,6 +126,7 @@ constructor(
     private val faucet: RegtestFaucet,
     defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     // Opened from a mint (Home's mint row, its page): paid from there.
     private val opened = savedState.get<String>("from")?.takeIf { it.isNotBlank() }
@@ -154,8 +156,8 @@ constructor(
 
     /** What the screen says about Tor for what is paid and the mint paying: every request's Tor, or an onion host's own. */
     private suspend fun followTor() =
-        wallet.torNoteFollowing(_state.map { listOf(wallet.linkHost(it.input), it.payingHost) }).collect { tor ->
-            _state.update { it.copy(tor = tor) }
+        tor.noteFollowing(_state.map { listOf(wallet.linkHost(it.input), it.payingHost) }).collect { note ->
+            _state.update { it.copy(tor = note) }
         }
 
     fun onInputChange(value: String) = _state.update { it.copy(input = value, problem = null) }

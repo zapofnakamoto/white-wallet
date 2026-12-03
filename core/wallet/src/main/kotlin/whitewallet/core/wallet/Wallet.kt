@@ -57,11 +57,9 @@ import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.model.SetupStep
-import whitewallet.core.model.TorNote
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
 import whitewallet.core.model.isShared
-import whitewallet.core.tor.TorStatus
 import whitewallet.lnurl.Lnurl
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.ServiceRoot
@@ -109,14 +107,8 @@ class Wallet(
      * needs a network).
      */
     private val onWaitingForNetwork: () -> Unit = {},
-    /** The phone's network connection, kept up to date: offline, a mint that doesn't answer says nothing about the mint. */
-    val connection: StateFlow<Connection> = MutableStateFlow(Connection.Online),
-    /** Where the app's Tor stands (see [offlineReason], [silenceCounts]); Off for a wallet without Tor. */
-    val torStatus: StateFlow<TorStatus> = MutableStateFlow(TorStatus.Off),
-    /** Whether every request goes through Tor ("Connect through Tor"); null until the setting is read. */
-    private val torForEverything: StateFlow<Boolean?> = MutableStateFlow(false),
-    /** Whether a request to a host goes through Tor now: an onion host always, every host while [torForEverything]. */
-    private val needsTor: (host: String) -> Boolean = { false },
+    /** Whether the mints can be reached now, and what a mint's silence says: the phone's connection, unless the app adds to it (Tor). */
+    private val reach: Reachability = Reachability.of(),
     /** How long [pay] waits for a melt's payment to settle before reporting it as pending (brand `sync.paymentWait`). */
     payWaitMillis: Long = 30_000L,
     /** How long a received note its mint refuses is tried again before it counts as refused (brand `notes.received.giveUpAfter`). */
@@ -237,6 +229,10 @@ class Wallet(
         return (presented?.toHex() != pinned).also { sawKey(walletId, host, it) }
     }
 
+    /** The phone's network connection ([Reachability.connection]). */
+    val connection: StateFlow<Connection>
+        get() = reach.connection
+
     /**
      * Whether the phone is offline, one state for every screen: they say so before the user tries what needs a connection, and ask again
      * what couldn't be asked when it turns false. Back on a network, it stays true until the network is found to reach the internet
@@ -246,10 +242,10 @@ class Wallet(
      */
     val offline: StateFlow<Boolean> =
         // Read once: the state starts from it, and the wait applies if the network comes before the state is first followed.
-        reasonNow().blocks().let { atStart ->
+        blocked().let { atStart ->
             channelFlow {
                     var wasOffline = atStart
-                    combine(connection, torStatus, torForEverything) { _, _, _ -> reasonNow().blocks() }
+                    combine(connection, reach.preparing) { _, _ -> blocked() }
                         .distinctUntilChanged()
                         .collectLatest { nowOffline ->
                             val back = wasOffline && !nowOffline
@@ -275,69 +271,14 @@ class Wallet(
         }
     }
 
-    /**
-     * Why the wallet can't reach its mints now, for the screens to say, or null when it can: the phone's connection first, then Tor while
-     * every request goes through it. Only [OfflineReason.Phone] and [OfflineReason.TorStarting] make the wallet [offline]: a failed Tor is
-     * tried again by the next request, and a Tor not started yet is started by it.
-     */
-    val offlineReason: StateFlow<OfflineReason?> =
-        combine(connection, torStatus, torForEverything) { _, _, _ -> reasonNow() }.stateIn(scope, SharingStarted.Eagerly, reasonNow())
-
-    private fun reasonNow(): OfflineReason? =
-        when {
-            connection.value == Connection.Offline -> OfflineReason.Phone
-            torForEverything.value != true -> null
-            else ->
-                when (val tor = torStatus.value) {
-                    is TorStatus.Starting -> OfflineReason.TorStarting(tor.percent)
-                    TorStatus.Failed -> OfflineReason.TorFailed
-                    TorStatus.Off,
-                    TorStatus.Ready -> null
-                }
-        }
-
-    /**
-     * What an action reaching [hosts] says while it waits for Tor: [torNote] while every request goes through Tor, and an onion host waits
-     * for Tor with the switch off too. Null while Tor is ready or off (the request starts it), while the phone is offline (its own line
-     * says so), or, with the switch off, when no host is reached through Tor.
-     */
-    fun torNoteFor(vararg hosts: String?): Flow<TorNote?> =
-        combine(connection, torStatus, torForEverything) { phone, status, everything ->
-                // With the switch on every request waits for Tor, a screen's that knows no host yet too.
-                if (phone == Connection.Offline || (everything != true && hosts.filterNotNull().none(needsTor))) null
-                else
-                    when (status) {
-                        is TorStatus.Starting -> TorNote.Connecting(status.percent)
-                        TorStatus.Failed -> TorNote.Failed
-                        TorStatus.Off,
-                        TorStatus.Ready -> null
-                    }
-            }
-            .distinctUntilChanged()
-
-    /** [torNoteFor] the hosts a screen reaches now, as they change (what is typed, the mint picked). */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun torNoteFollowing(hosts: Flow<List<String?>>): Flow<TorNote?> =
-        hosts.distinctUntilChanged().flatMapLatest { torNoteFor(*it.toTypedArray()) }.distinctUntilChanged()
+    /** Nothing can be asked now: the phone has no connection, or the way to the mints is still being set up. */
+    private fun blocked(): Boolean = connection.value == Connection.Offline || reach.preparing.value
 
     /** The host a payment link, Lightning address or note link reaches, or null for what isn't one (an invoice). */
     fun linkHost(link: String): String? = Lnurl.resolve(link)?.let(Lnurl::host)
 
-    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor (it may block Tor). */
-    val everythingThroughTor: StateFlow<Boolean> =
-        torForEverything.map { it == true }.stateIn(scope, SharingStarted.Eagerly, torForEverything.value == true)
-
-    /** Whether [host] is a Tor-only mint (an onion service): reached only through Tor, which starts by itself for it. */
-    fun torOnly(host: String): Boolean = Lnurl.isOnion(host)
-
-    private fun OfflineReason?.blocks(): Boolean = this == OfflineReason.Phone || this is OfflineReason.TorStarting
-
-    /**
-     * Whether [host] not answering now is told as such: only over a network known to reach the internet ([Connection.Online]), and for a
-     * host reached through Tor only once Tor is ready.
-     */
-    internal fun silenceCounts(host: String): Boolean =
-        connection.value == Connection.Online && !(needsTor(host) && torStatus.value != TorStatus.Ready)
+    /** Whether [host] not answering now is told as such ([Reachability.silenceCounts]). */
+    internal fun silenceCounts(host: String): Boolean = reach.silenceCounts(host)
 
     /**
      * [host] answered, or ([answered] false) didn't: kept for [mintsNotAnswering]. No answer is only counted over a network known to reach
@@ -1042,47 +983,6 @@ class Wallet(
             }
             .distinctUntilChanged()
 
-    /**
-     * The active wallet uses Tor: "Connect through Tor" is on, or one of its mints is Tor-only ([torOnly]), reached through Tor whatever
-     * the switch says.
-     */
-    val usesTor: StateFlow<Boolean> =
-        combine(torForEverything, mints.map { all -> all.any { torOnly(it.host) } }.distinctUntilChanged()) { everything, torOnlyMint ->
-                everything == true || torOnlyMint
-            }
-            .stateIn(scope, SharingStarted.Eagerly, torForEverything.value == true)
-
-    /**
-     * What the screens say about Tor where they say the phone is offline, while the wallet [usesTor] and Tor isn't ready: how far it is, or
-     * that it didn't start. Nothing while the phone is offline: its own line says so, and Tor can't connect without it.
-     */
-    val torNote: StateFlow<TorNote?> =
-        combine(connection, torStatus, usesTor) { phone, status, uses ->
-                if (phone == Connection.Offline || !uses) null
-                else
-                    when (status) {
-                        is TorStatus.Starting -> TorNote.Connecting(status.percent)
-                        TorStatus.Failed -> TorNote.Failed
-                        TorStatus.Off,
-                        TorStatus.Ready -> null
-                    }
-            }
-            .stateIn(scope, SharingStarted.Eagerly, null)
-
-    /**
-     * Tor's state for the mark Home shows while the wallet [usesTor], null while it doesn't: [TorStatus.Off] (not connected yet, or the
-     * phone offline, when Tor can't connect), starting, ready or failed.
-     */
-    val torMark: StateFlow<TorStatus?> =
-        combine(connection, torStatus, usesTor) { phone, status, uses ->
-                when {
-                    !uses -> null
-                    phone == Connection.Offline -> TorStatus.Off
-                    else -> status
-                }
-            }
-            .stateIn(scope, SharingStarted.Eagerly, null)
-
     /** [accountMints], without whether each answers. */
     private val mintsHeld: Flow<List<AccountMint>> =
         combine(homeHost, notes, ofActive(emptyList(), store::addresses), trustedHosts(), unknownAnsweredAt) {
@@ -1720,11 +1620,14 @@ class Wallet(
         run: LookupRun,
         since: Long,
     ): RefreshResult {
-        // Without a network known to reach the internet, no answer would say anything: asking would only wait. A mint whose key didn't
-        // match is asked on each refresh, as it gets nothing else: once its key matches again, it is used again.
+        // Without a network known to reach the internet, no answer would say anything: asking would only wait. What else stands between
+        // the app and a mint doesn't hold the question back (a Tor not started yet is started by it): only whether silence counts then
+        // ([heardFrom]). A mint whose key didn't match is asked on each refresh, as it gets nothing else: once its key matches again, it
+        // is used again.
+        val asking = connection.value == Connection.Online
         val before = trust.changedKeys(walletId).first()
         hosts
-            .filter { silenceCounts(it) && ((walletId to it) !in keysCompared.value || it in before) }
+            .filter { asking && ((walletId to it) !in keysCompared.value || it in before) }
             .forEach { askMint(walletId, it, compare = true) }
         var result = RefreshResult(0, 0)
         for (ask in asks) {
@@ -1736,7 +1639,7 @@ class Wallet(
             }
         }
         pinged
-            .filter { silenceCounts(it) && it in hosts && (mintAnswers.value[it]?.atMillis ?: -1) < since }
+            .filter { asking && it in hosts && (mintAnswers.value[it]?.atMillis ?: -1) < since }
             .forEach { askMint(walletId, it, compare = false) }
         return result
     }

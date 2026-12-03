@@ -12,9 +12,9 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.model.Mint
 import whitewallet.core.model.RegisteredAddress
+import whitewallet.core.model.TorStatus
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
-import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.AddressEntry
 import whitewallet.core.wallet.AddressStatus
 import whitewallet.core.wallet.Collected

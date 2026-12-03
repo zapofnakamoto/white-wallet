@@ -130,7 +130,7 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.model.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice

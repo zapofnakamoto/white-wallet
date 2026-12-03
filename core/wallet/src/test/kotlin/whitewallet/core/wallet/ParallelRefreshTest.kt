@@ -12,6 +12,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -21,7 +22,6 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.RegisteredAddress
-import whitewallet.core.tor.TorStatus
 import whitewallet.core.wallet.LookupMint.Companion.note
 import whitewallet.lnurlcash.Cp1
 import whitewallet.lnurlcash.client.LnurlcashClient
@@ -50,7 +50,7 @@ class ParallelRefreshTest {
         fun lookups(host: String): Int = byHost[host].orEmpty().count { it == "/w" }
     }
 
-    private class Phone(val wallet: Wallet, val store: InMemoryWalletStore, val accountId: String) {
+    private class Phone(val wallet: Wallet, val store: InMemoryWalletStore, val accountId: String, val seeds: InMemorySeedStore) {
         /** Hands out [count] shares of [accountId] on [host]'s domain, as for addresses the phone doesn't know the names of. */
         suspend fun shares(host: String, count: Long = 1, accountId: String = this.accountId) =
             store.setKeyIndex(accountId, spendDomain(host), KeyCounter.Shares, count)
@@ -59,25 +59,28 @@ class ParallelRefreshTest {
             wallet.keys(accountId, host).pubkey(set, index).toHex()
     }
 
+    /** A phone with a connection, where no mint's silence counts yet: as while Tor, which every request goes through, isn't ready. */
+    private object NothingReadyYet : Reachability {
+        override val connection: StateFlow<Connection> = MutableStateFlow(Connection.Online)
+        override val preparing: StateFlow<Boolean> = MutableStateFlow(false)
+
+        override fun silenceCounts(host: String): Boolean = false
+    }
+
+    private fun httpWith(requests: Requests) = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(requests.interceptor).build()
+
     private suspend fun phone(home: LookupMint, requests: Requests, vararg others: LookupMint, throughTor: Boolean = false): Phone {
         val store = InMemoryWalletStore()
-        val client = LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(requests.interceptor).build())
+        val seeds = InMemorySeedStore()
+        val client = LnurlcashClient(http = httpWith(requests))
         // Through Tor: every host needs it, and it is off, as before the first request of a refresh starts it.
         val wallet =
             if (throughTor) {
-                Wallet(
-                    store,
-                    InMemorySeedStore(),
-                    client,
-                    now = { clock },
-                    torStatus = MutableStateFlow(TorStatus.Off),
-                    torForEverything = MutableStateFlow(true),
-                    needsTor = { true },
-                )
-            } else Wallet(store, InMemorySeedStore(), client, now = { clock })
+                Wallet(store, seeds, client, now = { clock }, reach = NothingReadyYet)
+            } else Wallet(store, seeds, client, now = { clock })
         val accountId = assertIs<CreateAccountResult.Created>(wallet.createAccount(home.host, "Main")).accountId
         for (other in others) assertIs<ConnectResult.Connected>(wallet.connectMint(other.host))
-        return Phone(wallet, store, accountId)
+        return Phone(wallet, store, accountId, seeds)
     }
 
     @Test
@@ -224,6 +227,24 @@ class ParallelRefreshTest {
                 // The refresh's own request starts Tor: its being off beforehand doesn't skip the key comparison.
                 assertEquals(setOf(changed.host), phone.wallet.refresh().keyChanged)
                 assertEquals(0, requests.lookups(changed.host), "none of the account's keys went there")
+            }
+        }
+
+    @Test
+    fun `a mint is asked whether it is there on a refresh through Tor, while Tor is still off`() =
+        runBlocking<Unit> {
+            LookupMint().use { mint ->
+                val requests = Requests()
+                val phone = phone(mint, requests)
+                // The app starts again, as for a background sync: nothing is known of the mint yet, and Tor isn't running.
+                val later =
+                    Wallet(phone.store, phone.seeds, LnurlcashClient(http = httpWith(requests)), now = { clock }, reach = NothingReadyYet)
+                requests.byHost.clear()
+
+                later.refresh()
+                // The request itself starts Tor: only the mint's silence wouldn't count until Tor is ready.
+                assertTrue(requests.byHost[mint.host].orEmpty().isNotEmpty(), "${mint.host} was asked")
+                assertTrue(later.mintKeyCompared(mint.host))
             }
         }
 

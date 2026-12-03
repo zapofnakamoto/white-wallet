@@ -1,4 +1,4 @@
-package whitewallet.core.tor
+package whitewallet.core.model
 
 /** Where the app's Tor stands, for the screens: nothing runs until a request needs it. */
 sealed interface TorStatus {

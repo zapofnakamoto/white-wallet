@@ -25,10 +25,10 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:brand-api"))
     api(project(":protocol:lnurlcash-client"))
-    // TorStatus: the wallet reads Tor's state for its offline reason and for mints that don't answer.
-    api(project(":core:tor"))
     testRuntimeOnly(libs.secp256k1.jni.jvm)
     testImplementation(project(":protocol:lnurlcash-testkit"))
+    // The app's routes, for the regtest test through an onion mint (RegtestTorTest).
+    testImplementation(project(":core:tor"))
     testImplementation(libs.kotlinx.coroutines.test)
     // TestMain: Dispatchers.Main for the features' view model tests.
     testFixturesImplementation(libs.kotlinx.coroutines.test)

@@ -73,6 +73,42 @@ class SettingsScreensTest {
     }
 
     @Test
+    fun aMintsWebsiteOpensInTheBrowser() {
+        compose.setContent {
+            MintDetailsScreen(MintDetailsState(details(MintDetails.Reachability.Reachable), loading = false), onBack = {}, onRefresh = {})
+        }
+        compose.onNodeWithText("https://mint.example").assertExists()
+        compose.onNodeWithText(text(R.string.mint_open)).assertExists()
+    }
+
+    @Test
+    fun aMintReachedThroughTorShowsItsWebsiteWithNoWayToOpenItOutsideTor() {
+        compose.setContent {
+            MintDetailsScreen(
+                MintDetailsState(details(MintDetails.Reachability.Reachable), loading = false, throughTor = true),
+                onBack = {},
+                onRefresh = {},
+            )
+        }
+        // The browser doesn't use the app's Tor: the address is there to read, the app doesn't open it.
+        compose.onNodeWithText("https://mint.example").assertExists()
+        compose.onNodeWithText(text(R.string.mint_open)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTorOnlyMintsWebsiteIsShownAsItIsReached() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        compose.setContent {
+            MintDetailsScreen(
+                MintDetailsState(details(MintDetails.Reachability.Reachable).copy(host = onion), loading = false, throughTor = true),
+                onBack = {},
+                onRefresh = {},
+            )
+        }
+        compose.onNodeWithText("http://$onion").assertExists()
+    }
+
+    @Test
     fun aMintsPageSendsFromItAndReceivesOnIt() {
         val sent = mutableListOf<String>()
         val received = mutableListOf<String>()

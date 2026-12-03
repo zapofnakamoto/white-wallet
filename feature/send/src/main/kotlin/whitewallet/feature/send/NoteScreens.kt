@@ -102,6 +102,7 @@ import whitewallet.core.designsystem.torText
 import whitewallet.core.model.ACTIVITY_COMMENT_MAX
 import whitewallet.core.model.TorNote
 import whitewallet.core.model.isCommentSpace
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.CreateNoteResult
 import whitewallet.core.wallet.NoteAction
@@ -151,7 +152,9 @@ data class CreateNoteState(
 }
 
 @HiltViewModel
-class CreateNoteViewModel @Inject constructor(private val wallet: Wallet, savedState: SavedStateHandle) : ViewModel() {
+class CreateNoteViewModel
+@Inject
+constructor(private val wallet: Wallet, savedState: SavedStateHandle, private val tor: TorReach = TorReach.none()) : ViewModel() {
     // Opened from Send for a mint: made from there.
     private val _state = MutableStateFlow(CreateNoteState(from = savedState.get<String>("from")?.takeIf { it.isNotBlank() }))
     val state: StateFlow<CreateNoteState> = _state
@@ -172,7 +175,7 @@ class CreateNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
             }
         }
         viewModelScope.launch {
-            wallet.torNoteFollowing(_state.map { listOf(it.payingHost) }).collect { tor -> _state.update { it.copy(tor = tor) } }
+            tor.noteFollowing(_state.map { listOf(it.payingHost) }).collect { note -> _state.update { it.copy(tor = note) } }
         }
     }
 
@@ -363,7 +366,9 @@ data class SharedNoteUiState(
 )
 
 @HiltViewModel
-class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedState: SavedStateHandle, defaults: AppDefaults) :
+class SharedNoteViewModel
+@Inject
+constructor(private val wallet: Wallet, savedState: SavedStateHandle, defaults: AppDefaults, private val tor: TorReach = TorReach.none()) :
     ViewModel() {
     private val pollMillis = defaults.timings.sharedNotePollMillis
 
@@ -391,7 +396,7 @@ class SharedNoteViewModel @Inject constructor(private val wallet: Wallet, savedS
             }
         }
         viewModelScope.launch {
-            wallet.torNoteFollowing(_state.map { listOf(it.note?.host) }).collect { tor -> _state.update { it.copy(tor = tor) } }
+            tor.noteFollowing(_state.map { listOf(it.note?.host) }).collect { note -> _state.update { it.copy(tor = note) } }
         }
         viewModelScope.launch {
             val note = wallet.sharedNote(id)

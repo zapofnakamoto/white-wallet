@@ -35,6 +35,7 @@ import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
+import whitewallet.core.wallet.Reachability
 import whitewallet.core.wallet.Wallet
 import whitewallet.core.wallet.WalletSettings
 import whitewallet.lnurlcash.client.LnurlcashClient
@@ -66,7 +67,7 @@ class HomeViewModelTest {
             store,
             InMemorySeedStore(),
             LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(mints).build(), io = dispatcher),
-            connection = connection,
+            reach = Reachability.of(connection),
             scope = background,
             compute = dispatcher,
         )

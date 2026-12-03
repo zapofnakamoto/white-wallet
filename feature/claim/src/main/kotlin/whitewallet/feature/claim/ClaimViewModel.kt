@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.ClaimPreview
 import whitewallet.core.wallet.ClaimResult
 import whitewallet.core.wallet.FaucetState
@@ -87,8 +88,14 @@ data class ClaimState(
 internal const val FAUCET_SATS = 1_000L
 
 @HiltViewModel
-class ClaimViewModel @Inject constructor(private val wallet: Wallet, private val faucet: RegtestFaucet, savedState: SavedStateHandle) :
-    ViewModel() {
+class ClaimViewModel
+@Inject
+constructor(
+    private val wallet: Wallet,
+    private val faucet: RegtestFaucet,
+    savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
+) : ViewModel() {
     private val _state = MutableStateFlow(ClaimState(loaded = false))
     val state: StateFlow<ClaimState> = _state
 
@@ -112,11 +119,10 @@ class ClaimViewModel @Inject constructor(private val wallet: Wallet, private val
             }
         }
         viewModelScope.launch {
-            wallet
-                .torNoteFollowing(_state.map { listOf(wallet.linkHost(it.input), (it.preview as? ClaimPreview.Melt)?.target, it.home) })
-                .collect { tor -> _state.update { it.copy(tor = tor) } }
+            tor.noteFollowing(_state.map { listOf(wallet.linkHost(it.input), (it.preview as? ClaimPreview.Melt)?.target, it.home) })
+                .collect { note -> _state.update { it.copy(tor = note) } }
         }
-        viewModelScope.launch { wallet.everythingThroughTor.collect { over -> _state.update { it.copy(overTor = over) } } }
+        viewModelScope.launch { tor.everything.collect { over -> _state.update { it.copy(overTor = over) } } }
         // Opened from a link, shared text or NFC tag: check it right away.
         savedState
             .get<String>("input")

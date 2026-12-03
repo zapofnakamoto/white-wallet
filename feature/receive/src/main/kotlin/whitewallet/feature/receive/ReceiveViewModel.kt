@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AddressStatus
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.Connection
@@ -103,7 +104,7 @@ data class ReceiveState(
     val keyChecking: Set<String> = emptySet(),
     /** The phone is offline: no invoice can be made, and the amount form says so before the user tries. */
     val offline: Boolean = false,
-    /** What the screen says about Tor in place of the offline line, while the mint received on waits for it ([Wallet.torNoteFor]). */
+    /** What the screen says about Tor in place of the offline line, while the mint received on waits for it ([TorReach.noteFor]). */
     val tor: TorNote? = null,
     /** The mint the user picked to receive on; null leaves it to the wallet (the address it offers first, else the home mint). */
     val on: String? = null,
@@ -191,6 +192,7 @@ constructor(
     private val faucet: RegtestFaucet,
     private val defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     private val timings = defaults.timings
     private val received = MutableStateFlow(Arrivals())
@@ -238,7 +240,7 @@ constructor(
             }
             .combine(wallet.offline) { state, offline -> state.copy(offline = offline) }
             // The mint received on: a Tor-only one waits for Tor with the switch off too.
-            .flatMapLatest { state -> wallet.torNoteFor(state.receivingHost).map { state.copy(tor = it) } }
+            .flatMapLatest { state -> tor.noteFor(state.receivingHost).map { state.copy(tor = it) } }
             .combine(checking) { state, asking -> asking?.let { state.copy(keyChecking = it) } ?: state.copy(loaded = false) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReceiveState(loaded = false))
 

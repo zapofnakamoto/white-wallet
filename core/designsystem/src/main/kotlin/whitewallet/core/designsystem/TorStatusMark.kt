@@ -22,7 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import whitewallet.brand.ui.LocalReduceMotion
 import whitewallet.brand.ui.walletColors
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.model.TorStatus
 
 /** Faded: Tor connecting (where motion is reduced) or not connected. */
 private const val FADED = 0.5f

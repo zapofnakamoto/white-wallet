@@ -21,9 +21,6 @@ class TorRoutes(
     private val connectTimeoutMillis: Long,
     private val readTimeoutMillis: Long,
 ) : Routes {
-    /** Whether a request to [host] goes through Tor now (also while the setting isn't read yet). */
-    fun needsTor(host: String): Boolean = forEverything.value != false || Lnurl.isOnion(host)
-
     override suspend fun <T> withRoute(host: String, send: suspend (Route) -> T): T {
         // Never direct on a guess: before the setting is read, the request waits for it.
         val everything = forEverything.filterNotNull().first()

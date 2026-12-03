@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.AccountSummary
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.MintKeyChangedException
 import whitewallet.core.wallet.MoveCheck
@@ -79,7 +80,9 @@ private data class Input(
 )
 
 @HiltViewModel
-class MoveFundsViewModel @Inject constructor(private val wallet: Wallet, private val defaults: AppDefaults) : ViewModel() {
+class MoveFundsViewModel
+@Inject
+constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     private val input = MutableStateFlow(Input())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,7 +104,7 @@ class MoveFundsViewModel @Inject constructor(private val wallet: Wallet, private
                     partial = i.partial,
                 )
             }
-            .combine(wallet.everythingThroughTor) { s, over -> s.copy(overTor = over) }
+            .combine(tor.everything) { s, over -> s.copy(overTor = over) }
             .mapLatest { s -> s.copy(addsMints = s.targetId?.let { wallet.moveAddsMints(it, s.amountMsat) }.orEmpty()) }
             // no-flash: without the account it moves from (null here), the screen draws nothing.
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoveFundsState())

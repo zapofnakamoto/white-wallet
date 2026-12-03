@@ -30,8 +30,9 @@ import whitewallet.core.model.Activity
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.TorNote
+import whitewallet.core.model.TorStatus
 import whitewallet.core.model.isShared
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
@@ -246,13 +247,15 @@ class HomeViewModel(
     private val clock: () -> Long,
     /** Where rows are mapped, off the main thread. */
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     @Inject
     constructor(
         wallet: Wallet,
         preferences: AppPreferences,
         defaults: AppDefaults,
-    ) : this(wallet, preferences, defaults, System::currentTimeMillis)
+        tor: TorReach,
+    ) : this(wallet, preferences, defaults, System::currentTimeMillis, tor = tor)
 
     private val status =
         MutableStateFlow(
@@ -366,9 +369,9 @@ class HomeViewModel(
             wallet.receivedNotes.collect { notes -> status.update { it.copy(received = ReceivedNote.shown(notes)) } }
         }
         viewModelScope.launch { followConnection() }
-        viewModelScope.launch { wallet.torNote.collect { tor -> status.update { it.copy(tor = tor) } } }
-        viewModelScope.launch { wallet.everythingThroughTor.collect { over -> status.update { it.copy(overTor = over) } } }
-        viewModelScope.launch { wallet.torMark.collect { mark -> status.update { it.copy(torMark = mark) } } }
+        viewModelScope.launch { tor.note.collect { note -> status.update { it.copy(tor = note) } } }
+        viewModelScope.launch { tor.everything.collect { over -> status.update { it.copy(overTor = over) } } }
+        viewModelScope.launch { tor.mark.collect { mark -> status.update { it.copy(torMark = mark) } } }
     }
 
     /**

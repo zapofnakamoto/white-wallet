@@ -14,11 +14,19 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   they would say you're offline, and "Couldn't connect to Tor" with a way to try again when it didn't start. A mint that
   doesn't answer then is said not to answer over Tor (some block it). The app's Tor runs while the app is open and stops
   a few minutes after you leave it; background sync starts it within its own time limit.
+- Through Tor, each mint is reached over connections of its own, so one mint's side of Tor doesn't see the others, and
+  another wallet in use starts with fresh ones: a mint both wallets use doesn't see them come the same way.
+- A mint reached through Tor (a Tor-only mint, or any while "Connect through Tor" is on) shows its website on its page
+  without "Open": a browser would open it outside Tor.
 - A "Tor" label after a Tor-only mint's name, and a warning where such a mint becomes your home mint or its Lightning
   address is shown: most wallets can't pay an address that is only reachable through Tor.
 - For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
   `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
   `security_tor_hint`; none names the mint or the note.
+- For developers: the wallet asks how its mints are reached through `Reachability` (`core:wallet`), which replaces
+  `Wallet`'s `connection` parameter (`Reachability.of(connection)` for the phone's connection alone). Tor answers it
+  from its own module (`TorReach` in `core:tor`), which also holds what the screens say about Tor; `core:wallet` and
+  `core:designsystem` don't depend on `core:tor`.
 - For developers: Developer options → Tor proxy (a SOCKS proxy instead of the app's own Tor) and Tor's state; the
   regtest stack has a Tor-only mint (`mint4`, through its SOCKS proxy on 127.0.0.1:8119, or on the real Tor network with
   `up --tor`).

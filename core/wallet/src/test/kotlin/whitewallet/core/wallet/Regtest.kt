@@ -209,7 +209,7 @@ internal object Regtest {
                 now = now,
                 receivedGiveUpMillis = receivedGiveUpMillis,
                 settings = settings,
-                connection = connection,
+                reach = Reachability.of(connection),
             )
         val wallet = start()
         val name = name()

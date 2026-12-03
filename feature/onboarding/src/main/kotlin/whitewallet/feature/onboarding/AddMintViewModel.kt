@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.SetupStep
 import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AbandonResult
 import whitewallet.core.wallet.AddressPolicy
 import whitewallet.core.wallet.AppDefaults
@@ -135,7 +136,12 @@ val MintPreview.Ready.keyDiffers: Boolean
 @HiltViewModel
 class AddMintViewModel
 @Inject
-constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val preferences: AppPreferences) : ViewModel() {
+constructor(
+    private val wallet: Wallet,
+    private val defaults: AppDefaults,
+    private val preferences: AppPreferences,
+    private val tor: TorReach = TorReach.none(),
+) : ViewModel() {
     private val _state = MutableStateFlow(AddMintState(loaded = false))
     val state: StateFlow<AddMintState> = _state
     private var initialized = false
@@ -197,7 +203,7 @@ constructor(private val wallet: Wallet, private val defaults: AppDefaults, priva
         _state
             .map { it.preview?.host ?: it.host }
             .distinctUntilChanged()
-            .flatMapLatest { host -> wallet.torNoteFor(host).map { wallet.torOnly(host) to it } }
+            .flatMapLatest { host -> tor.noteFor(host).map { tor.torOnly(host) to it } }
             .collect { (torOnly, tor) -> _state.update { it.copy(tor = tor, torOnly = torOnly) } }
 
     /** Picking a mint from the list is acting on it: it is asked at once what it is, so its problem shows before going on. */

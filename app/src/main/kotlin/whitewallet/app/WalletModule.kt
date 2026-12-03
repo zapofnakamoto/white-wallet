@@ -12,10 +12,17 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import whitewallet.brand.NoteStrategy
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.tor.TorLifecycle
+import whitewallet.core.tor.TorReach
 import whitewallet.core.tor.TorRoutes
 import whitewallet.core.wallet.AddressChecks
 import whitewallet.core.wallet.AddressFeeChoice
@@ -73,6 +80,28 @@ object WalletModule {
             routes = routes,
         )
 
+    /**
+     * How the mints are reached: the phone's connection and the app's Tor. The wallet asks it, and it reads the wallet's mints: lazily, as
+     * each is built with the other.
+     */
+    @Provides
+    @Singleton
+    @Suppress("InjectDispatcher") // Followed for as long as the process runs.
+    fun torReach(
+        @ApplicationContext context: Context,
+        connection: ConnectionState,
+        tor: TorLifecycle,
+        routes: TorRoutes,
+        wallet: dagger.Lazy<Wallet>,
+    ): TorReach =
+        TorReach(
+            context.connection(connection),
+            tor.status,
+            routes.forEverything,
+            mintHosts = flow { emitAll(wallet.get().mints.map { all -> all.map { it.host } }) },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        )
+
     @Provides
     @Singleton
     fun wallet(
@@ -85,8 +114,7 @@ object WalletModule {
         trust: MintTrustStore,
         addressChecks: AddressChecks,
         connection: ConnectionState,
-        tor: TorLifecycle,
-        routes: TorRoutes,
+        reach: TorReach,
     ): Wallet =
         Wallet(
             store,
@@ -109,10 +137,7 @@ object WalletModule {
                     BuildConfig.COLLECT_RETRY_MILLIS,
                 ),
             onWaitingForNetwork = { SyncWorker.scheduleOnce(context) },
-            connection = context.connection(connection),
-            torStatus = tor.status,
-            torForEverything = routes.forEverything,
-            needsTor = routes::needsTor,
+            reach = reach,
             payWaitMillis = BuildConfig.SYNC_PAYMENT_WAIT_MILLIS,
             receivedGiveUpMillis = BuildConfig.RECEIVED_GIVE_UP_MILLIS,
         )

@@ -37,20 +37,26 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.WholeDuration
 import whitewallet.core.designsystem.pageLoaded
-import whitewallet.core.tor.TorStatus
+import whitewallet.core.model.TorStatus
+import whitewallet.core.tor.TorReach
 import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppLockPolicy
 import whitewallet.core.wallet.AppPreferences
-import whitewallet.core.wallet.OfflineReason
+import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.Timings
 import whitewallet.core.wallet.Wallet
 
 @HiltViewModel
 class SecuritySettingsViewModel
 @Inject
-constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet, private val torSwitch: TorSwitch) :
-    ViewModel() {
+constructor(
+    private val preferences: AppPreferences,
+    defaults: AppDefaults,
+    wallet: Wallet,
+    private val torSwitch: TorSwitch,
+    private val tor: TorReach = TorReach.none(),
+) : ViewModel() {
     /** Null until the setting is read. */
     val appLock: StateFlow<Boolean?> =
         preferences.appLock.map<Boolean, Boolean?> { it }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -68,8 +74,8 @@ constructor(private val preferences: AppPreferences, defaults: AppDefaults, wall
 
     /** Tor's state under the switch, while the wallet uses Tor and the phone is online ([securityTorStatus]). */
     val torStatus: StateFlow<TorStatus?> =
-        combine(torSwitch.on, wallet.usesTor, wallet.torStatus, wallet.offlineReason) { on, uses, status, reason ->
-                securityTorStatus(on, uses, status, phoneOffline = reason == OfflineReason.Phone)
+        combine(torSwitch.on, tor.uses, tor.status, tor.connection) { on, uses, status, phone ->
+                securityTorStatus(on, uses, status, phoneOffline = phone == Connection.Offline)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -78,7 +84,7 @@ constructor(private val preferences: AppPreferences, defaults: AppDefaults, wall
      * the switch is read.
      */
     val torOnlyMints: StateFlow<Boolean?> =
-        combine(torSwitch.on, wallet.usesTor) { on, uses -> on?.let { !it && uses } }
+        combine(torSwitch.on, tor.uses) { on, uses -> on?.let { !it && uses } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setConnectThroughTor(enabled: Boolean) {
