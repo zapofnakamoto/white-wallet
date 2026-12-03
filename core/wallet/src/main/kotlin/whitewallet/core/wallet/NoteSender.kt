@@ -213,7 +213,7 @@ internal class NoteSender(private val wallet: Wallet) {
                 it.accountId == accountId && it.state == NoteState.Outstanding && it.kind == NoteKind.KeyPath && it.index != null
             } ?: return ShareNoteResult.NotShareable
         val state =
-            when (check(note)) {
+            when (check(note, beforeHandover = true)) {
                 Check.Waiting,
                 Check.InUse -> NoteState.Shared
                 Check.Offline -> NoteState.SharedUnconfirmed
@@ -495,15 +495,16 @@ internal class NoteSender(private val wallet: Wallet) {
 
     /**
      * Looks [note] up by `p`, never with its spend: burned (`already in use`) means spent (recorded as such); there confirms it. A spent
-     * note in the mint's own words proves nothing: a refusal, like any other.
+     * note in the mint's own words proves nothing: a refusal, like any other. Only [beforeHandover] does the note take the certificate of
+     * the answer ([recertified]): a note already handed out keeps the one in its link, whatever the mint signs since.
      */
-    private suspend fun check(note: Note): Check {
+    private suspend fun check(note: Note, beforeHandover: Boolean = false): Check {
         val known = wallet.mintOf(note.accountId, note.host) ?: return Check.NoMint
         // A mint whose key doesn't match can't tell: its answers about a link carry no key.
         val mint = KeyCheckedMint.of(wallet, known) ?: return Check.KeyChanged
         try {
             val info = Pinning.lookup(wallet, mint, ByteVector32(note.id))
-            return confirmed(recertified(note, info), Check.Waiting)
+            return confirmed(if (beforeHandover) recertified(note, info) else note, Check.Waiting)
         } catch (e: NoteLookupError) {
             when {
                 e.burned || e.burnedOrPending -> Unit
@@ -528,8 +529,9 @@ internal class NoteSender(private val wallet: Wallet) {
 
     /**
      * [note] with the certificate [info] carries, stored, when it certifies the note at its amount for the pinned key and is another than
-     * the one it has: a link handed out after this carries the mint's latest word (fd80cdd: a sender SHOULD fetch a fresh one before a
-     * handover). Otherwise [note] as it is.
+     * the one it has: the link handed out after this carries the mint's latest word (fd80cdd: a sender SHOULD fetch a fresh one before a
+     * handover). Otherwise [note] as it is. Never for a note already handed out: a mint may sign a new certificate on every lookup, and the
+     * link, with its QR code, would change under whoever is scanning it.
      */
     private suspend fun recertified(note: Note, info: NoteInfo): Note {
         val fresh = info.certificate?.takeIf { it.amountMsat == note.amountMsat } ?: return note
