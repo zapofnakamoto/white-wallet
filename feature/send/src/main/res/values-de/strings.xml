@@ -67,6 +67,7 @@
     <string name="send_problem_no_funds">Es gibt noch nichts zu senden.</string>
     <string name="send_problem_too_much">Das ist mehr, als du senden kannst.</string>
     <string name="send_problem_not_exact">Dieser Betrag lässt sich aus deinem Guthaben nicht bilden.</string>
+    <string name="send_problem_not_whole_sats">Diese Rechnung verlangt den Bruchteil eines Sats. Das lässt sich aus deinem Guthaben nicht bezahlen.</string>
     <string name="send_problem_below_minimum">Der Betrag liegt unter dem, was der Empfänger annimmt.</string>
     <string name="send_problem_above_maximum">Der Betrag liegt über dem, was der Empfänger annimmt.</string>
 

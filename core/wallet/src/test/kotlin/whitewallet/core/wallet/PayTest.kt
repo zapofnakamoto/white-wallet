@@ -93,6 +93,17 @@ class PayTest {
         }
 
     @Test
+    fun `an invoice that isn't whole sats and that no note is worth says so`() =
+        withMint("--baseFeeMsat=1000") {
+            fund(30, 20)
+            // Far below what the notes can pay: only a split would make it, and a split's amount is whole sats.
+            val preview = ready(TestInvoices.invoice(12_345))
+            assertEquals(PayQuote.Invalid(PayProblem.NotWholeSats), wallet.quotePayment(preview, 12_345))
+            assertEquals(PayResult.Failed(PayProblem.NotWholeSats), wallet.pay(preview, 12_345))
+            assertEquals(50_000, balance(), "nothing touched")
+        }
+
+    @Test
     fun `an amount the notes can't make exactly says what can be paid`() =
         withMint("--baseFeeMsat=1000") {
             fund(30, 20)

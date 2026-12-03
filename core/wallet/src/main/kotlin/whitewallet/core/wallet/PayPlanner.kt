@@ -41,6 +41,20 @@ internal object PayPlanner {
         return null
     }
 
+    /**
+     * Why [plan] found none for [amountMsat] from one mint's [notes]: more than all of them; a fraction of a sat, which only a split could
+     * make and a split's amount never has; or between the most a split leaves change for and all of them.
+     */
+    fun noPlan(notes: List<Note>, amountMsat: Long, baseFeeMsat: Long): PayQuote {
+        val all = max(notes, baseFeeMsat)
+        val withChange = maxWithChange(notes, baseFeeMsat)
+        return when {
+            amountMsat > all -> PayQuote.Invalid(PayProblem.TooMuch, all)
+            amountMsat <= withChange && !Requests.isWholeSats(amountMsat) -> PayQuote.Invalid(PayProblem.NotWholeSats)
+            else -> PayQuote.Unreachable(withChange, all)
+        }
+    }
+
     /** The most these notes can pay in one payment: all of them merged. */
     fun max(notes: List<Note>, baseFeeMsat: Long): Long =
         if (notes.isEmpty()) 0 else notes.sumOf { it.amountMsat } + (notes.size - 1) * baseFeeMsat

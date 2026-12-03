@@ -257,6 +257,7 @@ internal fun problemKind(problem: PayProblem): ProblemKind =
         PayProblem.InvoiceMismatch,
         PayProblem.OwnAddress,
         PayProblem.NotExact,
+        PayProblem.NotWholeSats,
         PayProblem.BelowMinimum,
         PayProblem.AboveMaximum,
         PayProblem.Refused,
@@ -496,6 +497,7 @@ private fun QuoteText(quote: PayQuote?) {
                     PayProblem.OwnAddress,
                     PayProblem.NoFunds,
                     PayProblem.NotExact,
+                    PayProblem.NotWholeSats,
                     PayProblem.Refused,
                     PayProblem.OwnMintInvoice,
                     PayProblem.InvoiceUsed,
@@ -590,6 +592,7 @@ internal fun problemText(problem: PayProblem, host: String? = null): String =
                 PayProblem.NoFunds -> R.string.send_problem_no_funds
                 PayProblem.TooMuch -> R.string.send_problem_too_much
                 PayProblem.NotExact -> R.string.send_problem_not_exact
+                PayProblem.NotWholeSats -> R.string.send_problem_not_whole_sats
                 PayProblem.BelowMinimum -> R.string.send_problem_below_minimum
                 PayProblem.AboveMaximum -> R.string.send_problem_above_maximum
                 PayProblem.Refused -> R.string.send_problem_refused

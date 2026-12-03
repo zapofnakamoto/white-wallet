@@ -157,9 +157,7 @@ internal class NoteSender(private val wallet: Wallet) {
                 ?: return PayQuote.Invalid(
                     if (candidates(accountId, from, keyChanged = true).isEmpty()) PayProblem.NoFunds else PayProblem.KeyChanged
                 )
-        val all = PayPlanner.max(notes, baseFee(accountId, host))
-        return if (amountMsat > all) PayQuote.Invalid(PayProblem.TooMuch, all)
-        else PayQuote.Unreachable(PayPlanner.maxWithChange(notes, baseFee(accountId, host)), all)
+        return PayPlanner.noPlan(notes, amountMsat, baseFee(accountId, host))
     }
 
     suspend fun create(amountMsat: Long, from: String? = null): CreateNoteResult {

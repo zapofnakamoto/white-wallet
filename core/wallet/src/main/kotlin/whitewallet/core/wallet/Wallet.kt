@@ -1379,6 +1379,7 @@ class Wallet(
                     PayProblem.NoFunds,
                     PayProblem.TooMuch,
                     PayProblem.NotExact,
+                    PayProblem.NotWholeSats,
                     PayProblem.BelowMinimum,
                     PayProblem.AboveMaximum,
                     PayProblem.Refused,

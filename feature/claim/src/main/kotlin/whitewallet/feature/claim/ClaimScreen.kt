@@ -669,6 +669,7 @@ private fun ownClaimReason(problem: PayProblem, mintMessage: String?): String? =
         PayProblem.NoFunds,
         PayProblem.TooMuch,
         PayProblem.NotExact,
+        PayProblem.NotWholeSats,
         PayProblem.BelowMinimum,
         PayProblem.AboveMaximum,
         PayProblem.OwnMintInvoice,

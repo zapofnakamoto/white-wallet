@@ -77,6 +77,7 @@
     <string name="send_problem_no_funds">There\'s nothing to send yet.</string>
     <string name="send_problem_too_much">That\'s more than you can send.</string>
     <string name="send_problem_not_exact">This amount can\'t be made from your balance.</string>
+    <string name="send_problem_not_whole_sats">This invoice asks for a fraction of a sat, which can\'t be paid from your balance.</string>
     <string name="send_problem_below_minimum">The amount is below what the recipient accepts.</string>
     <string name="send_problem_above_maximum">The amount is above what the recipient accepts.</string>
 
