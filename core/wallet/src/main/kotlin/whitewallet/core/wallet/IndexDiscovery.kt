@@ -55,7 +55,7 @@ internal class LookupRun(
     /**
      * After [host] answered `rate limited`: waits ([WalletSettings.scanRateLimitedFirstWaitMillis], doubling each time up to
      * [WalletSettings.scanRateLimitedLongestWaitMillis]) and is true, for the key to be asked again; false, without waiting, if the run
-     * isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint.
+     * isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint since its last answer ([answered]).
      */
     suspend fun waitFor(host: String): Boolean {
         if (!patient) return false
@@ -68,6 +68,15 @@ internal class LookupRun(
         waited[host] = before + wait
         nextWait[host] = (wait * 2).coerceAtMost(settings.scanRateLimitedLongestWaitMillis)
         return true
+    }
+
+    /**
+     * [host] answered a lookup: the next `rate limited` starts a new stretch, waited for from the first wait on. A long scan at a mint that
+     * limits it again and again goes on for as long as the mint answers in between.
+     */
+    fun answered(host: String) {
+        nextWait -= host
+        waited -= host
     }
 }
 
@@ -142,6 +151,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                     run.oneAtATime(host)
                     break
                 }
+                if (probe !is KeyProbe.Failed) run.answered(host)
                 checked++
                 onProbe(index, probe)
                 when (probe) {
@@ -207,6 +217,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                     run.oneAtATime(mint.host)
                     break
                 }
+                run.answered(mint.host)
                 onProbe(probe)
                 next++
             }

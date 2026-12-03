@@ -66,6 +66,18 @@ class RateLimitedScanTest {
         }
 
     @Test
+    fun `a scan finishes at a mint that answers rate limited again and again, as long as it answers in between`() =
+        runBlocking<Unit> {
+            LookupMint().use { mint ->
+                // The most it may wait is for one stretch of `rate limited`, not for the whole scan: four waits in a row use it up.
+                val (wallet, _) = wallet(mint, settings.copy(scanRateLimitedMaxWaitMillis = 100))
+                mint.rateLimitedEvery.set(2)
+                assertEquals(emptyList(), wallet.scan().stoppedAt, "finished")
+                assertTrue(mint.rateLimited.get() > 4, "rate limited more often than one stretch may be: ${mint.rateLimited.get()}")
+            }
+        }
+
+    @Test
     fun `a refresh doesn't wait for a mint that answers rate limited`() =
         runBlocking<Unit> {
             LookupMint().use { mint ->

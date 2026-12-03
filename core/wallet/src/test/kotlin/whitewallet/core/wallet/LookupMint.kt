@@ -28,6 +28,9 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
     val rateLimitedAfter = AtomicInteger(0)
     /** Lookups by `p` to answer `rate limited` (LUD-26 "Recovery") once [rateLimitedAfter] ran out. */
     val rateLimitedFor = AtomicInteger(0)
+    /** Above 0: one `rate limited` after every so many lookups by `p` it answered, for as long as it is asked. */
+    val rateLimitedEvery = AtomicInteger(0)
+    private val answeredSinceLimited = AtomicInteger()
     /** Lookups by `p` it answered `rate limited`. */
     val rateLimited = AtomicInteger()
     @Volatile var callback = error("pending")
@@ -57,6 +60,11 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
                             if (q != null) lookupsAsked.incrementAndGet()
                             if (q != null && rateLimitedAfter.getAndUpdate { maxOf(0, it - 1) } == 0 && rateLimitedFor.get() > 0) {
                                 rateLimitedFor.decrementAndGet()
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
+                            val every = rateLimitedEvery.get()
+                            if (q != null && every > 0 && answeredSinceLimited.getAndUpdate { if (it >= every) 0 else it + 1 } >= every) {
                                 rateLimited.incrementAndGet()
                                 return MockResponse(body = error("rate limited"))
                             }
