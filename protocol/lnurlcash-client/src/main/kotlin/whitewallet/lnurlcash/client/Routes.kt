@@ -3,6 +3,8 @@ package whitewallet.lnurlcash.client
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import okhttp3.Dns
 import whitewallet.lnurl.Lnurl
 
@@ -42,6 +44,18 @@ public interface Routes {
                 }
             }
     }
+}
+
+/**
+ * What one piece of work that asks many times in a row (a refresh, a scan) has learned about its routes, carried in its coroutine context:
+ * a route that couldn't be set up for one request ([unavailable]) isn't set up again for the next ones, which are refused at once. The next
+ * piece of work tries again.
+ */
+public class RouteMemory : AbstractCoroutineContextElement(RouteMemory) {
+    /** The route that needs setting up (Tor) couldn't be: nothing more goes that way in this piece of work. */
+    @Volatile public var unavailable: Boolean = false
+
+    public companion object Key : CoroutineContext.Key<RouteMemory>
 }
 
 /** No route to [host]: nothing was sent. */

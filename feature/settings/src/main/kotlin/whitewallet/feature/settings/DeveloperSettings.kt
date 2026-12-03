@@ -51,7 +51,6 @@ import whitewallet.core.tor.SocksAddress
 import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
-import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.NetworkConditions
 
 /** A page that is only reachable while developer mode is on. Registered by the app module. */
@@ -67,8 +66,7 @@ data class DeveloperSettingsState(
 @HiltViewModel
 class DeveloperSettingsViewModel
 @Inject
-constructor(private val preferences: AppPreferences, defaults: AppDefaults, wallet: Wallet, private val tor: TorReach = TorReach.none()) :
-    ViewModel() {
+constructor(private val preferences: AppPreferences, defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     /** The developer limit, starting from the brand's until changed here. */
     private val brandLimit = defaults.maxAddresses.coerceIn(1, MAX_ADDRESSES)
 

@@ -107,8 +107,9 @@ public class LnurlcashClient(
      * kept connection would tell a host more than a new one: after "Connect through Tor" is switched on, or for another wallet. A request
      * on its way keeps its connection.
      */
-    public fun dropConnections() {
-        http.connectionPool.evictAll()
+    public suspend fun dropConnections() {
+        // Closing a pooled TLS connection writes to it: never on the caller's thread, which may be Android's main thread.
+        withContext(io) { http.connectionPool.evictAll() }
     }
 
     /**
@@ -224,8 +225,7 @@ public class LnurlcashClient(
     private suspend fun readOnce(request: Request): HttpResult =
         execute(request).let {
             if (it !is HttpResult.TransportFailure) return it
-            // Closing a pooled TLS connection writes to it: never on the caller's thread, which may be Android's main thread.
-            withContext(io) { http.connectionPool.evictAll() }
+            dropConnections()
             execute(request, fresh = true)
         }
 

@@ -1,5 +1,6 @@
 package whitewallet.core.tor
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 
@@ -16,6 +17,10 @@ class FakeTorEngine(
     var stopThrows: Boolean = false,
     /** How long [stop] takes. */
     var stopMillis: Long = 0,
+    /** [stop] and [newIdentity] never return: Tor's process hangs. */
+    var commandsHang: Boolean = false,
+    /** [start] ends in a cancellation of the engine's own, not of whoever asked. */
+    var cancels: Boolean = false,
 ) : TorEngine {
     var lastProgress: ((Int) -> Unit)? = null
     private var onStopped: () -> Unit = {}
@@ -36,17 +41,20 @@ class FakeTorEngine(
             delay(1_000)
         }
         if (hangs) CompletableDeferred<Unit>().await()
+        if (cancels) throw CancellationException("the engine gave up")
         if (throws) throw IllegalStateException("tor didn't start")
         return SocksAddress("127.0.0.1", 9050)
     }
 
     override suspend fun stop() {
         delay(stopMillis)
+        if (commandsHang) CompletableDeferred<Unit>().await()
         stops++
         if (stopThrows) throw IllegalStateException("tor didn't stop")
     }
 
     override suspend fun newIdentity() {
+        if (commandsHang) CompletableDeferred<Unit>().await()
         identities++
     }
 

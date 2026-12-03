@@ -6,6 +6,7 @@ import fr.acinq.bitcoin.PublicKey
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,7 @@ import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.ServiceRoot
 import whitewallet.lnurlcash.Spend
 import whitewallet.lnurlcash.client.LnurlcashClient
+import whitewallet.lnurlcash.client.RouteMemory
 import whitewallet.lnurlcash.protocol.NoteLink
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.spendDomain
@@ -233,6 +235,9 @@ class Wallet(
     val connection: StateFlow<Connection>
         get() = reach.connection
 
+    /** How often the phone has come back with a way to the mints: counted before [offline] says so. */
+    private val returns = AtomicInteger(0)
+
     /**
      * Whether the phone is offline, one state for every screen: they say so before the user tries what needs a connection, and ask again
      * what couldn't be asked when it turns false. Back on a network, it stays true until the network is found to reach the internet
@@ -252,6 +257,8 @@ class Wallet(
                             wasOffline = nowOffline
                             if (back)
                                 withTimeoutOrNull(settings.backOnlineVerifiedWaitMillis) { connection.first { it == Connection.Online } }
+                            // No longer offline, yet not back, after a set-up that left no way to the mints.
+                            if (back && !reach.preparationFailed()) returns.incrementAndGet()
                             send(nowOffline)
                         }
                 }
@@ -261,13 +268,17 @@ class Wallet(
     /**
      * Follows [offline] for a screen: [onChange] gets each value, and whether the phone just came back (`back`), when what couldn't be
      * asked is asked again and what failed for being offline is no longer said. One collector for both, so the screen has taken back
-     * "offline" before it acts on the return.
+     * "offline" before it acts on the return. Not back: no longer offline because the way to the mints couldn't be set up
+     * ([Reachability.preparationFailed]). Asking again by itself would only set it up again; the user's own next try does.
      */
     suspend fun followOffline(onChange: suspend (offline: Boolean, back: Boolean) -> Unit) {
         var wasOffline: Boolean? = null
+        var seen = returns.get()
         offline.collect { nowOffline ->
-            onChange(nowOffline, wasOffline == true && !nowOffline)
+            val now = returns.get()
+            onChange(nowOffline, wasOffline == true && !nowOffline && now != seen)
             wasOffline = nowOffline
+            seen = now
         }
     }
 
@@ -829,6 +840,17 @@ class Wallet(
 
     suspend fun switchAccount(accountId: String) = locked {
         checkNotNull(store.account(accountId)) { "unknown account" }
+        activate(accountId)
+    }
+
+    /**
+     * Makes [accountId] the account in use (null: none). If that puts another wallet in use than [from] (the one in use now), nothing of
+     * [from]'s way to the mints is left for it first ([Reachability.anotherWallet]): the new wallet's first request already goes out apart.
+     */
+    internal suspend fun activate(accountId: String?, from: String? = null) {
+        val last = from ?: store.currentAccountId()?.let { walletOf(it) }
+        val next = accountId?.let { walletOf(it) }
+        if (last != null && next != null && last != next) reach.anotherWallet()
         store.setActiveAccount(accountId)
     }
 
@@ -1813,7 +1835,7 @@ class Wallet(
         }
         val remaining = store.accounts.first().map { it.account.id }
         val next = prefer?.takeIf { it in remaining } ?: remaining.firstOrNull()
-        store.setActiveAccount(next)
+        activate(next, from = walletId)
         return next != null
     }
 
@@ -1973,14 +1995,15 @@ class Wallet(
 
     /**
      * Runs [block] under the wallet's lock, off the caller's thread: an entry point that asks mints, works out keys or checks signatures is
-     * safe to call from the main thread ([compute]).
+     * safe to call from the main thread ([compute]). One piece of work for the routes ([RouteMemory]): a way to the mints that couldn't be
+     * set up for one of its requests isn't set up again for each of the next.
      */
-    private suspend fun <T> locked(block: suspend () -> T): T = withContext(compute) { lock.withLock { block() } }
+    private suspend fun <T> locked(block: suspend () -> T): T = withContext(compute + RouteMemory()) { lock.withLock { block() } }
 
     /**
      * Runs [block] off the caller's thread, like [locked] without the lock: for what only reads, or asks a mint without changing anything.
      */
-    private suspend fun <T> offMain(block: suspend () -> T): T = withContext(compute) { block() }
+    private suspend fun <T> offMain(block: suspend () -> T): T = withContext(compute + RouteMemory()) { block() }
 
     internal suspend fun activeId(): String = checkNotNull(store.currentAccountId()) { "no active account" }
 

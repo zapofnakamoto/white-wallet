@@ -6,7 +6,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -22,7 +25,7 @@ class TorSwitchTest {
     private val devProxy = MutableStateFlow<SocksAddress?>(null)
 
     private fun TestScope.tor(engine: TorEngine) =
-        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000)
+        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
 
     private var dropped = 0
 
@@ -34,6 +37,7 @@ class TorSwitchTest {
         val switch = switch(tor(FakeTorEngine()))
         runCurrent()
         switch.set(true)
+        runCurrent()
         assertEquals(1, dropped)
     }
 
@@ -84,8 +88,7 @@ class TorSwitchTest {
             )
         val routes = TorRoutes(tor, switch.on, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
         runCurrent()
-        backgroundScope.launch { switch.set(true) }
-        runCurrent()
+        switch.set(true)
         assertEquals(true, switch.on.value)
         val route = backgroundScope.launch { assertEquals(Route.Socks::class, routes.withRoute("mint.example") { it }::class) }
         advanceTimeBy(3_000)
@@ -138,5 +141,57 @@ class TorSwitchTest {
         stored.value = false
         runCurrent()
         assertEquals(false, switch.on.value)
+    }
+
+    @Test
+    fun offThenOnQuicklyStaysOnWhileTheFirstWriteLands() = runTest {
+        stored.value = true
+        // A store slow to write: each write lands when let through.
+        val writes = Channel<Unit>(Channel.UNLIMITED)
+        val switch =
+            switch(
+                tor(FakeTorEngine()),
+                save = {
+                    writes.receive()
+                    stored.value = it
+                },
+            )
+        runCurrent()
+        switch.set(false)
+        switch.set(true)
+        assertEquals(true, switch.on.value)
+        writes.send(Unit)
+        runCurrent()
+        assertEquals(false, stored.value, "the first tap is written")
+        assertEquals(true, switch.on.value, "what the store holds meanwhile is older than the last tap")
+        writes.send(Unit)
+        runCurrent()
+        assertEquals(true, stored.value)
+        assertEquals(true, switch.on.value)
+    }
+
+    @Test
+    fun aTapIsWrittenWhateverBecomesOfTheScreen() = runTest {
+        val switch = switch(tor(FakeTorEngine()))
+        runCurrent()
+        // The screen's own scope, gone right after the tap.
+        val screen = launch(start = CoroutineStart.UNDISPATCHED) { switch.set(true) }
+        screen.cancel()
+        runCurrent()
+        assertEquals(true, stored.value)
+    }
+
+    @Test
+    fun theAppsTorIsNotStartedBeforeTheDevelopersProxyIsRead() = runTest {
+        val engine = FakeTorEngine()
+        val unread = MutableSharedFlow<SocksAddress?>()
+        val switch = TorSwitch(stored, { stored.value = it }, tor(engine), unread, backgroundScope)
+        runCurrent()
+        switch.set(true)
+        advanceTimeBy(3_000)
+        assertEquals(0, engine.starts)
+        unread.emit(SocksAddress("127.0.0.1", 8119))
+        advanceTimeBy(3_000)
+        assertEquals(0, engine.starts, "the proxy stands in")
     }
 }

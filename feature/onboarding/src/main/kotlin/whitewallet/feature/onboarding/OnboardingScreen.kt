@@ -161,7 +161,10 @@ fun OnboardingScreen(
                     OnboardingMode.Setup -> stringResource(R.string.setup_address_body, shortenedOnion(state.host))
                     OnboardingMode.ChangeAddress -> stringResource(R.string.onboarding_change_body, shortenedOnion(state.host))
                     OnboardingMode.AddAddress ->
-                        stringResource(if (state.firstAddress) R.string.onboarding_first_body else R.string.onboarding_add_body, state.host)
+                        stringResource(
+                            if (state.firstAddress) R.string.onboarding_first_body else R.string.onboarding_add_body,
+                            shortenedOnion(state.host),
+                        )
                     OnboardingMode.AddAddressElsewhere -> stringResource(R.string.onboarding_add_elsewhere_body)
                 },
                 textAlign = TextAlign.Center,

@@ -20,7 +20,9 @@ MINT3_PORT=8113
 HS="$DIR/tor/hs"
 MINT4_HOST="$(cat "$HS/hostname" 2>/dev/null || true)"
 MINT4_URL="http://$MINT4_HOST"
-export MINT4_ONION="$MINT4_HOST"
+# Before the first `up` here there is no name yet, and compose refuses an empty one for every command (down, status, logs
+# of a stack from before the Tor-only mint too): a name that goes nowhere stands in until `up` makes the real one.
+export MINT4_ONION="${MINT4_HOST:-not-made-yet.onion}"
 SOCKS_PORT=8119
 SOCKS=(--socks5-hostname "127.0.0.1:$SOCKS_PORT")
 FAUCET_PORT=8110

@@ -7,7 +7,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,13 +28,15 @@ import whitewallet.core.model.TorStatus
  * while anything holds it ([hold]: the app in the foreground, a background sync, each request on it); [stopAfterMillis] after the last hold
  * closes, it stops. A request on Tor holds it, so Tor never stops under a request that may have landed. A start that takes longer than
  * [startWaitMillis] fails: requests that need Tor are refused until the next one starts it again. A Tor that ends by itself is Off:
- * requests start it again, and a mint's silence meanwhile isn't the mint's.
+ * requests start it again, and a mint's silence meanwhile isn't the mint's. A Tor that doesn't answer a command (stop, new circuits) within
+ * [answerWaitMillis] is taken as not having heard it: nothing here waits for Tor without an end.
  */
 class TorLifecycle(
     private val engine: TorEngine,
     private val scope: CoroutineScope,
     private val startWaitMillis: Long,
     private val stopAfterMillis: Long,
+    private val answerWaitMillis: Long,
 ) {
     private val state = MutableStateFlow<TorStatus>(TorStatus.Off)
     val status: StateFlow<TorStatus> = state.asStateFlow()
@@ -53,7 +56,8 @@ class TorLifecycle(
         /** Tor of [run] ended by itself. */
         class Died(val run: Int) : Event
 
-        data object NewIdentity : Event
+        /** New circuits are asked for: [done] once Tor took it, or isn't running. */
+        class NewIdentity(val done: CompletableDeferred<Unit>) : Event
 
         /** The grace period [grace] is over. */
         class GraceOver(val grace: Int) : Event
@@ -90,25 +94,10 @@ class TorLifecycle(
 
     /**
      * New circuits for what is sent from now on, if Tor runs: what was sent before and what comes next don't share one. A Tor that isn't
-     * running has none to share.
+     * running has none to share. Returns once Tor took it (or didn't answer in time): what is sent after doesn't go out before it.
      */
-    fun newIdentity() {
-        events.trySend(Event.NewIdentity)
-    }
-
-    /**
-     * A new identity whenever another wallet becomes the one in use ([activeWallet], its id), and none of the connections kept open
-     * ([dropConnections]): a mint both wallets use doesn't see them come over one circuit or one connection. Runs until cancelled.
-     */
-    suspend fun newIdentityPerWallet(activeWallet: Flow<String?>, dropConnections: () -> Unit) {
-        var last: String? = null
-        activeWallet.filterNotNull().distinctUntilChanged().collect { wallet ->
-            if (last != null) {
-                dropConnections()
-                newIdentity()
-            }
-            last = wallet
-        }
+    suspend fun newIdentity() {
+        CompletableDeferred<Unit>().also { events.trySend(Event.NewIdentity(it)) }.await()
     }
 
     /** Keeps Tor running (it doesn't start it) until closed. */
@@ -144,7 +133,10 @@ class TorLifecycle(
                     is Event.Needed -> needed(event.answer)
                     is Event.Started -> if (event.run == run && starting != null) started(event.address)
                     is Event.Died -> if (event.run == run) died()
-                    Event.NewIdentity -> if (address != null) newIdentity()
+                    is Event.NewIdentity -> {
+                        if (address != null) asked { engine.newIdentity() }
+                        event.done.complete(Unit)
+                    }
                     is Event.GraceOver -> if (event.grace == grace && holds == 0 && address != null) stop(TorStatus.Off)
                 }
             }
@@ -165,7 +157,9 @@ class TorLifecycle(
             starting = scope.launch { events.trySend(Event.Started(thisRun, startEngine(thisRun))) }
         }
 
-        @Suppress("TooGenericExceptionCaught") // An engine that fails is a start that didn't finish: Failed, the next request tries again.
+        // An engine that fails is a start that didn't finish: Failed, the next request tries again. So is one that cancels by itself,
+        // which mustn't end this start without a word (whoever waits would wait forever): ensureActive passes this start's own end on.
+        @Suppress("TooGenericExceptionCaught", "SuspendFunSwallowedCancellation")
         private suspend fun startEngine(thisRun: Int): SocksAddress? =
             try {
                 withTimeoutOrNull(startWaitMillis) {
@@ -177,8 +171,10 @@ class TorLifecycle(
                         onStopped = { events.trySend(Event.Died(thisRun)) },
                     )
                 }
-            } catch (e: CancellationException) {
-                throw e
+            } catch (_: CancellationException) {
+                // This start's own end goes on; an engine that cancels by itself is a start that didn't finish.
+                currentCoroutineContext().ensureActive()
+                null
             } catch (_: Exception) {
                 null
             }
@@ -198,7 +194,6 @@ class TorLifecycle(
         }
 
         /** Tor is stopped, whatever it was doing, and stands at [status]; whoever waited for it gets nothing. */
-        @Suppress("TooGenericExceptionCaught") // A stop that fails leaves nothing to do: Tor is taken as stopped either way.
         private suspend fun stop(status: TorStatus) {
             // A start still going no longer counts: its answer is of an earlier run.
             run++
@@ -206,27 +201,28 @@ class TorLifecycle(
             starting = null
             address = null
             endGrace()
-            try {
-                withContext(NonCancellable) { engine.stop() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Stopped or not, nothing is sent through it anymore.
-            }
+            // Stopped or not, nothing is sent through it anymore.
+            withContext(NonCancellable) { asked { engine.stop() } }
             state.value = status
             answer(null)
         }
 
-        @Suppress("TooGenericExceptionCaught") // Tor not taking it changes nothing here: the circuits stay as they were.
-        private suspend fun newIdentity() {
+        /**
+         * Asks the engine for something that changes nothing here if it fails, for at most [answerWaitMillis]: a Tor that hangs, fails or
+         * cancels by itself doesn't keep the events after it waiting. Whether it answered.
+         */
+        // Whatever the engine throws, what is decided here stands. A cancellation of the engine's own mustn't end the worker, which
+        // would leave every later request waiting: ensureActive passes the worker's own end on.
+        @Suppress("TooGenericExceptionCaught", "SuspendFunSwallowedCancellation")
+        private suspend fun asked(ask: suspend () -> Unit): Boolean =
             try {
-                engine.newIdentity()
-            } catch (e: CancellationException) {
-                throw e
+                withTimeoutOrNull(answerWaitMillis) { ask() } != null
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                false
             } catch (_: Exception) {
-                // Asked, not promised.
+                false
             }
-        }
 
         private fun answer(at: SocksAddress?) {
             waiting.forEach { it.complete(at) }

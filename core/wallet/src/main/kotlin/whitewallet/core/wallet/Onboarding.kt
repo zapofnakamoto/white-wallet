@@ -216,7 +216,7 @@ internal class Onboarding(private val wallet: Wallet) {
         wallet.store.saveWallet(WalletRecord(id, null, wallet.now(), setupStep = SetupStep.Mint, activeBeforeSetup = before))
         wallet.createSeed(id)
         wallet.store.saveAccount(Account(id, name, wallet.now()))
-        wallet.store.setActiveAccount(id)
+        wallet.activate(id)
         return CreateAccountResult.Created(id)
     }
 
@@ -237,7 +237,7 @@ internal class Onboarding(private val wallet: Wallet) {
             wallet.store.deleteAccount(account.id)
             return it
         }
-        wallet.store.setActiveAccount(account.id)
+        wallet.activate(account.id)
         return CreateAccountResult.Created(account.id)
     }
 
@@ -535,7 +535,7 @@ internal class Onboarding(private val wallet: Wallet) {
             wallet.store.setKeyIndex(accountId, spendDomain(host), KeyCounter.Shares, share + 1)
         }
         if (primary || wallet.store.currentPrimaryAddress(accountId) == null) wallet.store.setPrimaryAddress(accountId, name, host)
-        if (activate) wallet.store.setActiveAccount(accountId)
+        if (activate) wallet.activate(accountId)
         wallet.setAddressStatus(accountId, address.address, if (confirmed) AddressStatus.Ours else AddressStatus.Unconfirmed)
         return OnboardResult.Ready(address, confirmed)
     }

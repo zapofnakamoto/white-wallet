@@ -19,7 +19,7 @@ import whitewallet.core.model.TorStatus
 
 class TorLifecycleTest {
     private fun TestScope.tor(engine: TorEngine) =
-        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000)
+        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
 
     @Test
     fun startsOnDemandAndReportsProgress() = runTest {
@@ -273,24 +273,37 @@ class TorLifecycleTest {
     }
 
     @Test
-    fun anotherWalletGetsANewIdentityAndNoConnectionOfTheLast() = runTest {
+    fun aTorThatDoesNotStopKeepsNothingWaiting() = runTest {
+        val engine = FakeTorEngine(hangs = true, commandsHang = true)
+        val tor = tor(engine)
+        // The start wait, then the wait for a stop that never returns: an answer still comes.
+        assertNull(tor.socks())
+        assertEquals(TorStatus.Failed, tor.status.value)
+        engine.hangs = false
+        engine.commandsHang = false
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.hold().use { tor.socks() }, "the next request is taken")
+    }
+
+    @Test
+    fun aTorThatDoesNotAnswerANewIdentityKeepsNothingWaiting() = runTest {
         val engine = FakeTorEngine()
         val tor = tor(engine)
         val hold = tor.hold()
         tor.socks()
-        val wallet = MutableStateFlow<String?>(null)
-        var dropped = 0
-        backgroundScope.launch { tor.newIdentityPerWallet(wallet) { dropped++ } }
-        runCurrent()
-        // The wallet the app opens with: nothing came before it.
-        wallet.value = "a"
-        runCurrent()
+        engine.commandsHang = true
+        tor.newIdentity()
         assertEquals(0, engine.identities)
-        assertEquals(0, dropped)
-        wallet.value = "b"
-        runCurrent()
-        assertEquals(1, engine.identities)
-        assertEquals(1, dropped)
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks(), "requests go on")
         hold.close()
+    }
+
+    @Test
+    fun anEngineCancellingByItselfIsAStartThatFailed() = runTest {
+        val engine = FakeTorEngine(cancels = true)
+        val tor = tor(engine)
+        assertNull(tor.socks(), "answered, not left waiting")
+        assertEquals(TorStatus.Failed, tor.status.value)
+        engine.cancels = false
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.hold().use { tor.socks() })
     }
 }

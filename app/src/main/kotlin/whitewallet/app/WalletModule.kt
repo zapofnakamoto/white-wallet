@@ -93,6 +93,7 @@ object WalletModule {
         tor: TorLifecycle,
         routes: TorRoutes,
         wallet: dagger.Lazy<Wallet>,
+        client: LnurlcashClient,
     ): TorReach =
         TorReach(
             context.connection(connection),
@@ -100,6 +101,11 @@ object WalletModule {
             routes.forEverything,
             mintHosts = flow { emitAll(wallet.get().mints.map { all -> all.map { it.host } }) },
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            // Before another wallet is the one in use: the wallet waits for both, so its first request already goes out apart.
+            forAnotherWallet = {
+                client.dropConnections()
+                tor.newIdentity()
+            },
         )
 
     @Provides

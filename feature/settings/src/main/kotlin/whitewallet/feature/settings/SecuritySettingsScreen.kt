@@ -48,7 +48,6 @@ import whitewallet.core.wallet.AppLockPolicy
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.Timings
-import whitewallet.core.wallet.Wallet
 
 @HiltViewModel
 class SecuritySettingsViewModel
@@ -56,7 +55,6 @@ class SecuritySettingsViewModel
 constructor(
     private val preferences: AppPreferences,
     defaults: AppDefaults,
-    wallet: Wallet,
     private val torSwitch: TorSwitch,
     private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
@@ -102,8 +100,8 @@ constructor(
     }
 
     fun setConnectThroughTor(enabled: Boolean) {
-        // In effect at the tap, Tor starting with it; written to the store after.
-        viewModelScope.launch { torSwitch.set(enabled) }
+        // In effect at the tap, Tor starting with it; written to the store after, also if this page is left meanwhile.
+        torSwitch.set(enabled)
     }
 }
 

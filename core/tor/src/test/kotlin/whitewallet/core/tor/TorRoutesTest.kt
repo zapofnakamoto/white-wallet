@@ -10,12 +10,16 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import whitewallet.lnurlcash.client.Route
+import whitewallet.lnurlcash.client.RouteMemory
 import whitewallet.lnurlcash.client.RouteRefused
 
 class TorRoutesTest {
@@ -23,8 +27,10 @@ class TorRoutesTest {
     private val devProxy = MutableStateFlow<SocksAddress?>(null)
     private val socks = Route.Socks("127.0.0.1", 9050, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
 
-    private fun TestScope.routes(engine: FakeTorEngine, tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000)) =
-        TorRoutes(tor, everything, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
+    private fun TestScope.routes(
+        engine: FakeTorEngine,
+        tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000),
+    ) = TorRoutes(tor, everything, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
 
     @Test
     fun clearnetDirectWhenSwitchOff() = runTest {
@@ -81,6 +87,37 @@ class TorRoutesTest {
         val engine = FakeTorEngine()
         devProxy.value = SocksAddress("10.0.2.2", 9050)
         assertEquals(Route.Socks("10.0.2.2", 9050, 60_000, 60_000), routes(engine).withRoute("mint.onion") { it })
+        assertEquals(0, engine.starts)
+    }
+
+    @Test
+    fun torThatDidNotStartIsNotStartedAgainForTheSameWork() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val routes = routes(engine)
+        // One piece of work asking three times in a row: the start is waited for once.
+        withContext(RouteMemory()) {
+            repeat(3) { assertFailsWith<RouteRefused> { routes.withRoute("mint.onion") {} } }
+        }
+        assertEquals(1, engine.starts)
+        assertEquals(120_000, currentTime)
+        // The next piece of work tries again.
+        engine.hangs = false
+        assertEquals(socks, withContext(RouteMemory()) { routes.withRoute("mint.onion") { it } })
+        assertEquals(2, engine.starts)
+    }
+
+    @Test
+    fun waitsForTheDevelopersProxySettingBeforeStartingTor() = runTest {
+        val engine = FakeTorEngine()
+        val unread = MutableSharedFlow<SocksAddress?>(replay = 1)
+        val tor = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000)
+        val routes = TorRoutes(tor, everything, unread, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
+        val next = async { routes.withRoute("mint.onion") { it } }
+        advanceTimeBy(3_000)
+        assertFalse(next.isCompleted)
+        assertEquals(0, engine.starts, "the app's Tor isn't started on a guess")
+        unread.emit(SocksAddress("10.0.2.2", 9050))
+        assertEquals(Route.Socks("10.0.2.2", 9050, 60_000, 60_000), next.await())
         assertEquals(0, engine.starts)
     }
 

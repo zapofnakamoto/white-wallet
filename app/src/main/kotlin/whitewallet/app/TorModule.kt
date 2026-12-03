@@ -10,9 +10,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import whitewallet.core.tor.SocksAddress
 import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorRoutes
@@ -37,6 +35,7 @@ object TorModule {
             scope,
             startWaitMillis = settings.torStartWaitMillis,
             stopAfterMillis = settings.torStopAfterBackgroundMillis,
+            answerWaitMillis = settings.torAnswerWaitMillis,
         )
 
     @Provides
@@ -49,9 +48,8 @@ object TorModule {
             // A developer's SOCKS proxy, only in a debug build with developer mode on.
             devProxy =
                 combine(preferences.developerMode, preferences.torProxy) { developer, proxy ->
-                        proxy?.takeIf { developer && BuildConfig.DEBUG }?.let(SocksAddress::parse)
-                    }
-                    .stateIn(scope, SharingStarted.Eagerly, null),
+                    proxy?.takeIf { developer && BuildConfig.DEBUG }?.let(SocksAddress::parse)
+                },
             scope = scope,
             // Lazy: the client is built on these routes.
             dropConnections = { client.get().dropConnections() },

@@ -357,8 +357,15 @@ private fun LastRun(state: NotesSettingsState) {
         run.collected.forEach { c ->
             Text(
                 if (c.pending) stringResource(R.string.notes_collect_pending, shortenedOnion(c.host))
-                else if (c.feeMsat <= 0) stringResource(R.string.notes_collect_moved_no_fee, formatAmount(c.arrivedMsat), c.host)
-                else stringResource(R.string.notes_collect_moved, formatAmount(c.arrivedMsat), c.host, formatAmount(c.feeMsat)),
+                else if (c.feeMsat <= 0)
+                    stringResource(R.string.notes_collect_moved_no_fee, formatAmount(c.arrivedMsat), shortenedOnion(c.host))
+                else
+                    stringResource(
+                        R.string.notes_collect_moved,
+                        formatAmount(c.arrivedMsat),
+                        shortenedOnion(c.host),
+                        formatAmount(c.feeMsat),
+                    ),
                 style = small,
             )
         }

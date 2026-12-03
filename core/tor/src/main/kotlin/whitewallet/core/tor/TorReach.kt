@@ -33,6 +33,8 @@ class TorReach(
     /** The hosts of the mints of the wallet in use. */
     mintHosts: Flow<List<String>>,
     scope: CoroutineScope,
+    /** Leaves nothing of the wallet in use for the next one: no connection kept open, new circuits from Tor. */
+    private val forAnotherWallet: suspend () -> Unit = {},
 ) : Reachability {
     /** Whether a request to [host] goes through Tor now: an onion host always, every host while "Connect through Tor" isn't known off. */
     private fun needsTor(host: String): Boolean = forEverything.value != false || Lnurl.isOnion(host)
@@ -46,6 +48,12 @@ class TorReach(
 
     private fun preparingNow(): Boolean =
         connection.value != Connection.Offline && forEverything.value == true && status.value is TorStatus.Starting
+
+    /** Every request goes through Tor, and Tor didn't start: asking again now would start it again, as only the user's own try does. */
+    override fun preparationFailed(): Boolean = forEverything.value == true && status.value == TorStatus.Failed
+
+    /** A mint both wallets use doesn't see them come over one circuit or one connection. */
+    override suspend fun anotherWallet() = forAnotherWallet()
 
     /** Only over a network known to reach the internet, and for a host reached through Tor only once Tor is ready. */
     override fun silenceCounts(host: String): Boolean =

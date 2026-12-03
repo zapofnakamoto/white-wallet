@@ -55,7 +55,7 @@ internal class Restore(private val wallet: Wallet) {
         // The user had the phrase written down; no need to ask them to back it up again.
         wallet.seeds.setBackupVerified(accountId)
         wallet.store.saveAccount(Account(accountId, accountName, wallet.now()))
-        wallet.store.setActiveAccount(accountId)
+        wallet.activate(accountId)
         return RestoreResult.Restored(accountId)
     }
 

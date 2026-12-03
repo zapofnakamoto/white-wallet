@@ -20,6 +20,8 @@ class ReachabilityTest {
     private val phone = MutableStateFlow(Connection.Online)
     private val settingUp = MutableStateFlow(false)
     private var counts = true
+    private var failed = false
+    private var otherWallets = 0
 
     private val reach =
         object : Reachability {
@@ -27,6 +29,12 @@ class ReachabilityTest {
             override val preparing: StateFlow<Boolean> = settingUp
 
             override fun silenceCounts(host: String): Boolean = counts
+
+            override fun preparationFailed(): Boolean = failed
+
+            override suspend fun anotherWallet() {
+                otherWallets++
+            }
         }
 
     private fun TestScope.wallet() =
@@ -51,6 +59,40 @@ class ReachabilityTest {
         settingUp.value = false
         runCurrent()
         assertEquals(listOf(false, true), backs)
+    }
+
+    @Test
+    fun notBackWhenTheWayCouldNotBeSetUp() = runTest {
+        settingUp.value = true
+        val wallet = wallet()
+        val told = mutableListOf<Pair<Boolean, Boolean>>()
+        backgroundScope.launch { wallet.followOffline { offline, back -> told += offline to back } }
+        runCurrent()
+        failed = true
+        settingUp.value = false
+        runCurrent()
+        // No longer offline, but nothing is asked again by itself: that would only set it up again.
+        assertEquals(listOf(true to false, false to false), told)
+        // The user's own try sets it up, and this time it is there.
+        settingUp.value = true
+        runCurrent()
+        failed = false
+        settingUp.value = false
+        runCurrent()
+        assertEquals(listOf(true to false, false to false, true to false, false to true), told)
+    }
+
+    @Test
+    fun anotherWalletIsToldBeforeItIsTheOneInUse() = runTest {
+        val wallet = wallet()
+        val first = (wallet.createWallet("One") as CreateAccountResult.Created).accountId
+        assertEquals(0, otherWallets, "nothing came before the first")
+        wallet.createWallet("Two")
+        assertEquals(1, otherWallets)
+        wallet.switchAccount(first)
+        assertEquals(2, otherWallets)
+        wallet.switchAccount(first)
+        assertEquals(2, otherWallets, "the same wallet again")
     }
 
     @Test

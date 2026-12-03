@@ -248,10 +248,11 @@ Ideas and follow-ups noted for later. Not a plan: each item still needs its own 
     state (unknown, waiting, handed out, many notes). Examples to show it: Acme as a pile of bills, a second one as a
     map. Asked for by a developer on 2026-11-23; after the new default notes view, which is built first.
 28. **Tor: SOCKS credentials, so wallets (and accounts) never share a circuit.** Through Tor each mint has circuits of
-   its own (`IsolateDestAddr`, `KmpTorEngine`), and another wallet in use drops the connections kept open and asks
-   Tor for a new identity (`TorLifecycle.newIdentityPerWallet`). That is best effort: a request on its way keeps
-   its connection, and Tor grants a new identity only every ten seconds or so, so around a wallet switch a mint
-   both wallets use can still see them come the same way. Tor keeps apart whatever connects to its SOCKS port with
+   its own (`IsolateDestAddr`, `KmpTorEngine`), and before another wallet is the one in use the wallet drops the
+   connections kept open and asks Tor for a new identity, waiting for both (`Wallet.activate`,
+   `Reachability.anotherWallet`). That is best effort: a request on its way keeps its connection, and Tor grants a
+   new identity only every ten seconds or so, so around a wallet switch a mint both wallets use can still see them
+   come the same way. Tor keeps apart whatever connects to its SOCKS port with
    different usernames and passwords (`IsolateSOCKSAuth`, on by default; kmp-tor needs nothing): a label per wallet
    and mint, or per account and mint, would separate them at all times. Open: OkHttp sends no SOCKS credentials and
    Java's `Authenticator` is one for the whole app and doesn't see the destination, so this needs a thread-local

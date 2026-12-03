@@ -664,8 +664,15 @@ private fun OutcomeContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, act
                     val amount = formatAmount(m.amountMsat)
                     when (val r = m.result) {
                         is MintMoveResult.Moved ->
-                            if (r.feeMsat <= 0) stringResource(R.string.money_result_moved_no_fee, formatAmount(r.arrivedMsat), m.host)
-                            else stringResource(R.string.money_result_moved, formatAmount(r.arrivedMsat), m.host, formatAmount(r.feeMsat))
+                            if (r.feeMsat <= 0)
+                                stringResource(R.string.money_result_moved_no_fee, formatAmount(r.arrivedMsat), shortenedOnion(m.host))
+                            else
+                                stringResource(
+                                    R.string.money_result_moved,
+                                    formatAmount(r.arrivedMsat),
+                                    shortenedOnion(m.host),
+                                    formatAmount(r.feeMsat),
+                                )
                         MintMoveResult.Pending -> stringResource(R.string.money_result_pending, amount, shortenedOnion(m.host))
                         is MintMoveResult.Failed ->
                             stringResource(R.string.money_result_failed, amount, shortenedOnion(m.host), reason(r.problem))

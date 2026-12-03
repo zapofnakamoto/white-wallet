@@ -224,4 +224,22 @@ class TorReachTest {
         assertNull(reach.mark.value)
         assertTrue(reach.silenceCounts("mint.example"))
     }
+
+    @Test
+    fun aTorThatFailedForEveryRequestIsAPreparationThatFailed() = runTest {
+        val reach = reach()
+        everything.value = true
+        tor.value = TorStatus.Starting(40)
+        runCurrent()
+        assertFalse(reach.preparationFailed())
+        tor.value = TorStatus.Failed
+        runCurrent()
+        assertTrue(reach.preparationFailed(), "not offline anymore, and not back")
+        tor.value = TorStatus.Ready
+        assertFalse(reach.preparationFailed())
+        // With the switch off, only an onion mint's requests wait for Tor: the wallet was never offline for it.
+        everything.value = false
+        tor.value = TorStatus.Failed
+        assertFalse(reach.preparationFailed())
+    }
 }

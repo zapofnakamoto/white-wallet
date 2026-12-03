@@ -300,7 +300,10 @@ private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: Tex
     val lines = stayed.map {
         when (it.reason) {
             StayReason.Unreachable ->
-                stringResource(if (overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering, it.host)
+                stringResource(
+                    if (overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering,
+                    shortenedOnion(it.host),
+                )
             StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, shortenedOnion(it.host))
             StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, shortenedOnion(it.host), toWallet)
             StayReason.Refused -> stringResource(R.string.move_stayed_refused, shortenedOnion(it.host))

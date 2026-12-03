@@ -17,6 +17,18 @@ interface Reachability {
      */
     val preparing: StateFlow<Boolean>
 
+    /**
+     * Whether the set-up [preparing] spoke of ended without a way to the mints. The wallet is no longer offline then, but it hasn't come
+     * back either: what waited isn't asked again by itself, as that would only set the way up again, and fail again.
+     */
+    fun preparationFailed(): Boolean = false
+
+    /**
+     * Another wallet is about to be the one in use: nothing of the last one's way to the mints (a connection kept open, a Tor circuit) is
+     * left for it, so a mint both use can't tell they are on one phone. Returns once that is so.
+     */
+    suspend fun anotherWallet() {}
+
     /** Whether [host] not answering now says something about [host]: only when a request could have reached it. */
     fun silenceCounts(host: String): Boolean
 
