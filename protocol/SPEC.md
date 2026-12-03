@@ -24,7 +24,7 @@ What the wallet still reads as `92e430f` has it, and why. All of it goes once ln
 |---|---|---|---|
 | `cs1` of 65 bytes (`r ‖ s ‖ recovery-id`) over `LNURLcash:<domain>:<amount>:<hex(Q)>` | 69 bytes, `‖ u32 t`, message `… ‖ ":" ‖ t` | `Spec92e430f`, `Cs1.decode` (by size), `Certificates.message` | lnurl-mint 0.13.1 signs so, and notes stored before carry such certificates |
 | A lookup of a burned note answers `already in use`, of a pending one `pending` | Both answered as a `withdrawRequest` worth 0 | `Answers92e430f.burnedAtLookup`, `NoteLookupError.burned`, `RejectionKind.Pending` | lnurl-mint 0.13.1 answers so |
-| A mint payRequest without `mintPubkey` | Required there | `MintingPayRequest.mintPubkey` (null), `LnurlcashClient.mintKey` (the key from the discovery) | lnurl-mint 0.13.1 publishes the key only in its withdraw discovery |
+| A mint payRequest without `mintPubkey` | Required there | `MintingPayRequest.mintPubkey` (null), `LnurlcashClient.mintKey` (then the key from the discovery, asked only then) | lnurl-mint 0.13.1 publishes the key only in its withdraw discovery |
 | A note lookup without `payLink` | Required | `NoteInfo.payLink` (null) | lnurl-mint 0.13.1 sends none; the wallet tells a note from a voucher by its `k1` anyway |
 | Free reasons for an unknown or burned note (lnurl-mint's sentences) | `unknown note`, `already in use` exactly | `RejectionKind.fromReason` | lnurl-mint 0.13.1's wording. Matching is loose (any case, optional full stop) until the spec is final |
 
@@ -77,7 +77,7 @@ The `Regtest*Test` classes in `core/wallet` run against **`lnurlcash/lnurl-mint`
 | A sender fetches a fresh certificate before a handover | `NoteToolsTest.a whole note handed out carries the certificate of the mint's answer just before` |
 | A timelocked note: `Q` from its control block, the script refuses a time before `T` | `SpecVectorsTest.a timelocked note` |
 | BIP-386 descriptors name the paths derivation takes | `SpecVectorsTest.descriptors name the paths derivation takes` |
-| `mintPubkey` on the mint payRequest and the withdraw discovery; the wallet refuses a mint without a valid one | `MintKeyTest`, `ProtocolVectorsTest.minting pay requests` |
+| `mintPubkey` on the mint payRequest, else on the withdraw discovery (asked only if the payRequest names none); the wallet refuses a mint without a valid one | `MintKeyTest`, `ProtocolVectorsTest.minting pay requests` |
 | A split's `amount` is whole sats; the mint credits `value_in + (#in − #out) × base_fee_msat` | `ProtocolVectorsTest.fd80cdd fees`, `PayPlannerTest`, `NotesTest` |
 | Every operation of LUD-25's transcript, as built and as read | `TranscriptTest` |
 | LUD-26 derivation: root from the domain without port, accounts `S/a'`, wallet `S/a'/0/i`, change `S/a'/1/i`, shares `S/a'/2/n'/i`; watch-only from a 65-byte `cx1` | `SpecVectorsTest.derivation`, `ConformancePart2Test.branches`, `NoteKeysTest` |

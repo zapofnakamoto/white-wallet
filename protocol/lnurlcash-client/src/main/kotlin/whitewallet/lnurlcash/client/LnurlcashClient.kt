@@ -128,31 +128,13 @@ public class LnurlcashClient(
         WithdrawDiscovery.from(mintGet(Requests.serviceWithdrawDiscoveryUrl(host)))
 
     /**
-     * The signing key the mint at [host] presents: its withdraw discovery's `mintPubkey`, as the reference mints publish it; where the
-     * discovery isn't served or names none, the `mintPubkey` of its mint payRequest ([pay], if the caller has it, else asked), which
-     * fd80cdd requires while making the discovery a MAY. Both there and different: no key, which a pinned mint reads as a changed one.
-     * Throws [IOException] when the mint can't be reached, [ProtocolViolation] when the discovery isn't the mint's answer and the
-     * payRequest names no key (a mint on 92e430f shows its key only on the discovery, so that is no answer about its key).
+     * The signing key the mint at [host] presents: the `mintPubkey` of its mint payRequest ([pay], if the caller has it, else asked), where
+     * fd80cdd requires it. Only where that names none, its withdraw discovery's, which fd80cdd makes a MAY: a mint on 92e430f, as the
+     * reference mints, shows its key only there. Throws [IOException] when the mint can't be reached, [ProtocolViolation] when the
+     * payRequest names no key and the discovery isn't the mint's answer (that is no answer about its key).
      */
-    public suspend fun mintKey(host: String, pay: MintingPayRequest? = null): PresentedKey {
-        var unread: ProtocolViolation? = null
-        val discovered =
-            try {
-                withdrawDiscovery(host).mintPubkey
-            } catch (e: ProtocolViolation) {
-                unread = e
-                null
-            }
-        val fromPay = (pay ?: servicePayRequest(host)).mintPubkey
-        if (fromPay == null && unread != null) throw unread
-        return PresentedKey(
-            when {
-                discovered == null -> fromPay
-                fromPay == null || fromPay == discovered -> discovered
-                else -> null
-            }
-        )
-    }
+    public suspend fun mintKey(host: String, pay: MintingPayRequest? = null): PresentedKey =
+        PresentedKey((pay ?: servicePayRequest(host)).mintPubkey ?: withdrawDiscovery(host).mintPubkey)
 
     /** Looks a note up by its output key without disclosing the spend. Throws NoteLookupError if unknown or spent. */
     public suspend fun lookup(withdrawUrl: String, q: ByteVector32): NoteInfo =

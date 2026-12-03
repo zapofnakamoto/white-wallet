@@ -203,7 +203,7 @@ class Wallet(
 
     /**
      * Whether [host]'s signing key matches the one [walletId] pinned: an answer that carries no key, such as a note in use, is only taken
-     * from a mint whose key matches. Asked (its discovery and its payRequest) unless it matched earlier this app session; without an
+     * from a mint whose key matches. Asked (its payRequest, else its discovery) unless it matched earlier this app session; without an
      * answer, as last compared.
      */
     internal suspend fun keyMatches(walletId: String, host: String): Boolean {
