@@ -79,6 +79,7 @@ internal class NoteMutator(private val wallet: Wallet) {
         outputs: List<OutputSpec>,
         splitMsat: Long? = null,
     ): MutationResult {
+        require(outputs.size == if (splitMsat == null) 1 else 2) { "one output, or a split's two" }
         val known = wallet.mintOf(fromId, host) ?: return MutationResult.Unreachable("unknown host $host")
         val mint = KeyCheckedMint.of(wallet, known) ?: return MutationResult.Unreachable(MINT_KEY_CHANGED, keyChanged = true)
         val domain = spendDomain(host)
@@ -376,10 +377,7 @@ internal class NoteMutator(private val wallet: Wallet) {
     ): List<Long> {
         val fee = wallet.mintOf(accountId, host)?.feeBaseMsat?.let { MintFee(it, 0) }
         val total = MintFee.outputsMsat(fee, inputMsat, inputs, outputs)
-        return when {
-            outputs == 1 -> listOf(total)
-            outputs == 2 && splitMsat != null -> listOf(splitMsat, (total - splitMsat).coerceAtLeast(0))
-            else -> List(outputs) { 0L }
-        }
+        // One output, or a split's two ([mutate] sends nothing else): never a note at 0, which would be out of the balance.
+        return if (splitMsat == null) listOf(total) else listOf(splitMsat, (total - splitMsat).coerceAtLeast(0))
     }
 }
