@@ -41,7 +41,7 @@ internal class Restore(private val wallet: Wallet) {
     private val discovery = IndexDiscovery(wallet)
     private val onboarding = Onboarding(wallet)
 
-    suspend fun restore(phrase: String, host: String?, accountName: String): RestoreResult {
+    suspend fun restore(phrase: String, host: String?, accountName: String, onProgress: (ScanProgress) -> Unit = {}): RestoreResult {
         val words =
             when (val check = RecoveryPhrase.check(phrase)) {
                 is PhraseCheck.Valid -> check.words
@@ -94,7 +94,15 @@ internal class Restore(private val wallet: Wallet) {
                 }
             }
         }
-        (h?.let { scanMint(accountId, it, LookupRun(wallet.settings, patient = true)) } as? WalletScan.Failed)?.let {
+        var shown = ScanProgress(emptyList())
+        val run = LookupRun(wallet.settings, patient = true) { onProgress(shown.copy(mintAskedToWait = true)) }
+        val scan = h?.let { host ->
+            scanMint(accountId, host, run) {
+                shown = it
+                onProgress(it)
+            }
+        }
+        (scan as? WalletScan.Failed)?.let {
             return failed(it.failure)
         }
         wallet.store.setActiveAccount(accountId)

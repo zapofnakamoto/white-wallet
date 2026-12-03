@@ -203,7 +203,8 @@ class Wallet(
 
     /**
      * Whether [host]'s signing key matches the one [walletId] pinned: an answer that carries no key, such as a note in use, is only taken
-     * from a mint whose key matches. Asked (one request) unless it matched earlier this app session; without an answer, as last compared.
+     * from a mint whose key matches. Asked (one request) unless it matched earlier this app session; without an
+     * answer, as last compared.
      */
     internal suspend fun keyMatches(walletId: String, host: String): Boolean {
         val pinned = store.mint(walletId, host)?.mintPubkey ?: return true
@@ -641,11 +642,15 @@ class Wallet(
     /**
      * Recovers a wallet from its recovery phrase and makes its first account active (see [Restore]), at the start of its setup: without
      * [host] only the phrase comes in ([SetupStep.Mint]), and adding a mint ([addMint]) finds what it holds there; with [host], what it
-     * holds there is found now ([SetupStep.Address]). No address comes back by itself: [claimAddress] accepts one it already owns.
+     * holds there is found now ([SetupStep.Address]), which [onProgress] follows: a mint that asks the scan to wait among it. No address
+     * comes back by itself: [claimAddress] accepts one it already owns.
      */
-    suspend fun restore(phrase: String, host: String?, accountName: String): RestoreResult = locked {
-        restorer.restore(phrase, host, accountName)
-    }
+    suspend fun restore(
+        phrase: String,
+        host: String?,
+        accountName: String,
+        onProgress: (ScanProgress) -> Unit = {},
+    ): RestoreResult = locked { restorer.restore(phrase, host, accountName, onProgress) }
 
     /** The active account's BIP-39 recovery phrase. Only for the backup screen; never log or persist it elsewhere. */
     suspend fun recoveryPhrase(): List<String> = checkNotNull(seeds.load(walletOf(activeId()))) { "account has no seed" }
@@ -1132,9 +1137,10 @@ class Wallet(
      * Connects to a mint the user names (pinning its key; with [expectedKey], only that one, as [previewMint] showed it), so it can be
      * trusted before any note from it arrives, and finds what every account of the active wallet already holds there, as a restore does;
      * accounts the phone didn't have are created, and looked for on the wallet's other mints too, with the accounts after them
-     * ([Restore.scanMints]). [onProgress] follows the scan of this mint. A wallet created on this phone and still in its setup has nothing
-     * there yet, so its scan counts as done. A scan that stops is [ConnectResult.Failed]: the mint stays with what was found and says its
-     * scan isn't finished ([unscannedMints]), until [scan] gets through. Runs to its end if the screen that asked is left.
+     * ([Restore.scanMints]). [onProgress] follows the scan of this mint, and says when any of them asks it to wait. A wallet created on
+     * this phone and still in its setup has nothing there yet, so its scan counts as done. A scan that stops is [ConnectResult.Failed]: the
+     * mint stays with what was found and says its scan isn't finished ([unscannedMints]), until [scan] gets through. Runs to its end if the
+     * screen that asked is left.
      */
     suspend fun addMint(host: String, expectedKey: String? = null, onProgress: (ScanProgress) -> Unit = {}): ConnectResult =
         withContext(NonCancellable) {
@@ -1151,7 +1157,14 @@ class Wallet(
                     return@locked connected
                 }
                 // The other mints are looked at again for the accounts found here; how that goes shows on each of them, not here.
-                val failed = restorer.scanMints(walletId, listOf(h)) { host, progress -> if (host == h) onProgress(progress) }[h]
+                // But for one that asks to wait: the user is waiting here.
+                var shown = ScanProgress(emptyList())
+                val failed =
+                    restorer
+                        .scanMints(walletId, listOf(h)) { host, progress ->
+                            if (host == h) shown = progress
+                            onProgress(shown.copy(mintAskedToWait = progress.mintAskedToWait))
+                        }[h]
                 if (failed == null) connected else ConnectResult.Failed(failed)
             }
         }

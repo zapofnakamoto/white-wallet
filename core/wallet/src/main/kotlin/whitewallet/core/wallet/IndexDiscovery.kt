@@ -35,7 +35,8 @@ data class IndexHealth(val next: Long, val highestUsed: Long, val lastVerifiedAt
  * mint isn't. Nothing is kept: the next run tries them at once again.
  *
  * A mint may rate-limit a scan (`rate limited`, LUD-26 "Recovery"). A [patient] run, a scan the user waits for, then waits ([waitFor]) and
- * asks that key again, one at a time; [onWaiting] is told the mint before each wait. Any other run stops that mint there, as for no answer.
+ * asks that key again, one at a time; [onWaiting] is told the mint before each wait. Any other run takes it as no answer: that key again,
+ * alone, and one at a time from there.
  */
 internal class LookupRun(
     private val settings: WalletSettings,
@@ -141,11 +142,8 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                         // Nothing more is asked of this mint until its key matches.
                         return DiscoveryResult(kept(), checked, imported, MINT_KEY_CHANGED, refused = true, keyChanged = true)
                     }
-                // Rate limited: that key again, after a wait, if the run waits.
-                if (probe is KeyProbe.Failed && probe.rateLimited) {
-                    if (run.waitFor(host)) break
-                    return DiscoveryResult(kept(), checked, imported, probe.reason)
-                }
+                // Rate limited: that key again, after a wait, if the run waits. If not, as any lookup that got no answer.
+                if (probe is KeyProbe.Failed && probe.rateLimited && run.waitFor(host)) break
                 // One of several lookups failed, perhaps one too many for the mint: that key again, alone, before giving up.
                 if (probe is KeyProbe.Failed && atOnce > 1) {
                     run.oneAtATime(host)
@@ -208,10 +206,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                     } catch (e: MintKeyChangedException) {
                         return false
                     }
-                if (probe is KeyProbe.Failed && probe.rateLimited) {
-                    if (run.waitFor(mint.host)) break
-                    return false
-                }
+                if (probe is KeyProbe.Failed && probe.rateLimited && run.waitFor(mint.host)) break
                 if (probe is KeyProbe.Failed) {
                     if (atOnce == 1) return false
                     run.oneAtATime(mint.host)

@@ -31,6 +31,8 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
     /** Above 0: one `rate limited` after every so many lookups by `p` it answered, for as long as it is asked. */
     val rateLimitedEvery = AtomicInteger(0)
     private val answeredSinceLimited = AtomicInteger()
+    /** Note keys (hex) whose first lookup it answers `rate limited`. */
+    val rateLimitedOnce: MutableSet<String> = ConcurrentHashMap.newKeySet()
     /** Lookups by `p` it answered `rate limited`. */
     val rateLimited = AtomicInteger()
     @Volatile var callback = error("pending")
@@ -60,6 +62,10 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
                             if (q != null) lookupsAsked.incrementAndGet()
                             if (q != null && rateLimitedAfter.getAndUpdate { maxOf(0, it - 1) } == 0 && rateLimitedFor.get() > 0) {
                                 rateLimitedFor.decrementAndGet()
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
+                            if (q != null && rateLimitedOnce.remove(q)) {
                                 rateLimited.incrementAndGet()
                                 return MockResponse(body = error("rate limited"))
                             }
