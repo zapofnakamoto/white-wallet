@@ -260,6 +260,10 @@ sealed interface NotesDialog {
 
         val amountMsat: Long?
             get() = amountText.toLongOrNull()?.times(1000)?.takeIf { it in minMsat..limits.maxMsat }
+
+        /** What the second note, the change, is worth for the amount typed. */
+        val changeMsat: Long?
+            get() = amountMsat?.let { limits.afterFeeMsat - it }
     }
 
     data class Move(val target: String = "", val quote: MintMoveQuote? = null, val quoting: Boolean = false) : NotesDialog

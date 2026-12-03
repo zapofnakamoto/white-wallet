@@ -264,7 +264,7 @@ internal fun SplitDialog(d: NotesDialog.Split, undoneBy: NoteStrategy?, actions:
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 d.amountMsat?.let { amount ->
-                    Text(stringResource(R.string.notes_split_preview, formatAmount(amount), formatAmount(d.limits.maxMsat + 1 - amount)))
+                    Text(stringResource(R.string.notes_split_preview, formatAmount(amount), formatAmount(d.changeMsat ?: 0)))
                 }
                 Text(
                     if (d.limits.feeMsat > 0) stringResource(DesignR.string.fee, formatAmount(d.limits.feeMsat))

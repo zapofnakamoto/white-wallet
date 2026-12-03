@@ -76,7 +76,11 @@ sealed interface NoteActionResult {
  * The amounts a note can be split into: [minMsat]..[maxMsat] for the first part, in whole sats, the rest minus [feeMsat] as change (at
  * least 1 msat).
  */
-data class SplitLimits(val minMsat: Long, val maxMsat: Long, val feeMsat: Long)
+/**
+ * What can be split off a note: from [minMsat] to [maxMsat], in whole sats, at the mint's [feeMsat]. [afterFeeMsat] is what the two notes
+ * are worth together, the note less the fee: the change is that less the amount split off.
+ */
+data class SplitLimits(val minMsat: Long, val maxMsat: Long, val feeMsat: Long, val afterFeeMsat: Long)
 
 sealed interface MintMoveQuote {
     data class Ready(
@@ -164,7 +168,7 @@ internal class NoteManager(private val wallet: Wallet) {
         val note = select(wallet.activeId(), listOf(id)).let { (it as? Selected.Ok)?.notes?.single() } ?: return null
         val fee = baseFee(note.accountId, note.host)
         val max = note.amountMsat - fee - 1
-        return SplitLimits(1_000, max - max % 1_000, fee).takeIf { it.maxMsat >= it.minMsat }
+        return SplitLimits(1_000, max - max % 1_000, fee, note.amountMsat - fee).takeIf { it.maxMsat >= it.minMsat }
     }
 
     suspend fun split(id: String, amountMsat: Long): NoteActionResult {

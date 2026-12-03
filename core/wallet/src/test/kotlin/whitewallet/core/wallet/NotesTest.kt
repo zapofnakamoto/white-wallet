@@ -102,7 +102,7 @@ class NotesTest {
         withMint("--baseFeeMsat=1000") {
             fund(100)
             val id = outstanding().single().id
-            assertEquals(SplitLimits(1_000, 98_000, 1_000), wallet.splitLimits(id), "whole sats, leaving change after the fee")
+            assertEquals(SplitLimits(1_000, 98_000, 1_000, 99_000), wallet.splitLimits(id), "whole sats, leaving change after the fee")
             assertEquals(NoteActionResult.Failed(NoteProblem.InvalidAmount), wallet.splitNote(id, 99_500))
             assertEquals(NoteActionResult.Failed(NoteProblem.InvalidAmount), wallet.splitNote(id, 30_500), "not whole sats")
             assertIs<NoteActionResult.Done>(wallet.splitNote(id, 30_000))
