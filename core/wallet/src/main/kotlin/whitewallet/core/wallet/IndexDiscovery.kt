@@ -54,15 +54,16 @@ internal class LookupRun(
     }
 
     /**
-     * After [host] answered `rate limited`: waits ([WalletSettings.scanRateLimitedFirstWaitMillis], doubling each time up to
-     * [WalletSettings.scanRateLimitedLongestWaitMillis]) and is true, for the key to be asked again; false, without waiting, if the run
-     * isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint since its last answer ([answered]).
+     * After [host] answered `rate limited`: waits ([WalletSettings.scanRateLimitedFirstWaitMillis], doubling each time, and never longer
+     * than [WalletSettings.scanRateLimitedLongestWaitMillis]) and is true, for the key to be asked again; false, without waiting, if the
+     * run isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint since its last answer ([answered]).
      */
     suspend fun waitFor(host: String): Boolean {
         if (!patient) return false
         val before = waited[host] ?: 0
         if (before >= settings.scanRateLimitedMaxWaitMillis) return false
-        val wait = minOf(nextWait[host] ?: settings.scanRateLimitedFirstWaitMillis, settings.scanRateLimitedMaxWaitMillis - before)
+        val next = nextWait[host] ?: settings.scanRateLimitedFirstWaitMillis
+        val wait = minOf(next, settings.scanRateLimitedLongestWaitMillis, settings.scanRateLimitedMaxWaitMillis - before)
         oneAtATime(host)
         onWaiting(host)
         delay(wait)

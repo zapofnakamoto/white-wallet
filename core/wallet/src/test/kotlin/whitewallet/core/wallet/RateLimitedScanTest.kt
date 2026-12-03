@@ -3,9 +3,11 @@ package whitewallet.core.wallet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import whitewallet.core.model.KeyCounter
 import whitewallet.lnurlcash.client.LnurlcashClient
 import whitewallet.lnurlcash.spendDomain
@@ -80,6 +82,15 @@ class RateLimitedScanTest {
                 assertEquals(emptyList(), wallet.scan().stoppedAt, "finished")
                 assertTrue(mint.rateLimited.get() > 4, "rate limited more often than one stretch may be: ${mint.rateLimited.get()}")
             }
+        }
+
+    @Test
+    fun `the first wait is no longer than the longest wait`() =
+        runBlocking<Unit> {
+            // Each setting is within what it allows, and together they contradict: the longest wait is the one that holds.
+            val contradicting = settings.copy(scanRateLimitedFirstWaitMillis = 60_000, scanRateLimitedMaxWaitMillis = 300_000)
+            val run = LookupRun(contradicting, patient = true)
+            assertNotNull(withTimeoutOrNull(5_000) { run.waitFor("mint.example") }, "waited the longest wait, not the first")
         }
 
     @Test
