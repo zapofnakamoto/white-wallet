@@ -5,6 +5,13 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 
 ## [Unreleased]
 
+### Changed
+
+- For developers: `Wallet.restore` takes the recovery phrase and the wallet's name only, as the app has used it: no mint
+  is asked there, and `Wallet.addMint` finds what the phrase holds at each mint. `RestoreResult.Restored` carries the
+  account alone, and `RestoreResult.MintInvalid` and `RestoreResult.NetworkError` are gone: `addMint`'s result says
+  what a mint did.
+
 ## [0.12.0]
 
 ### Added

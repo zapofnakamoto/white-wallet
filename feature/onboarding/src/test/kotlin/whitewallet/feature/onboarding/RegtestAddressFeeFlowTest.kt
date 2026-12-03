@@ -266,7 +266,7 @@ class RegtestAddressFeeFlowTest {
             // Whatever the brand does about a fee: there is none for a name that is the wallet's already.
             for (choice in AddressFeeChoice.entries) {
                 val second = Phone(choice)
-                assertIs<RestoreResult.Restored>(second.wallet.restore(words.joinToString(" "), null, "Main"))
+                assertIs<RestoreResult.Restored>(second.wallet.restore(words.joinToString(" "), "Main"))
                 second.addMint()
                 val screen = OnboardingViewModel(second.wallet, second.defaults, second.preferences)
                 screen.init(OnboardingMode.Setup, host)

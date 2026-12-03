@@ -90,8 +90,7 @@ class Wallet(
     /** How many recovery phrases the app may hold (brand `wallets.max`); [AppDefaults.UNLIMITED] for no limit. */
     val maxWallets: Int = AppDefaults.UNLIMITED,
     /**
-     * The name of an account a scan finds on a mint ([addMint], [restore]), by its index: the app's own words for it, in the user's
-     * language.
+     * The name of an account a scan finds on a mint ([addMint], [scan]), by its index: the app's own words for it, in the user's language.
      */
     internal val accountName: (index: Long) -> String = { "${it + 1}" },
     /** The most an address fee may be (brand `addresses.fee.max`), or null for whatever the mint advertises. */
@@ -640,17 +639,11 @@ class Wallet(
             }
 
     /**
-     * Recovers a wallet from its recovery phrase and makes its first account active (see [Restore]), at the start of its setup: without
-     * [host] only the phrase comes in ([SetupStep.Mint]), and adding a mint ([addMint]) finds what it holds there; with [host], what it
-     * holds there is found now ([SetupStep.Address]), which [onProgress] follows: a mint that asks the scan to wait among it. No address
-     * comes back by itself: [claimAddress] accepts one it already owns.
+     * Brings a wallet back from its recovery phrase and makes its first account active, at the start of its setup ([SetupStep.Mint]): only
+     * the phrase comes in, and no mint is asked. Adding a mint ([addMint]) finds what it holds there (see [Restore]). No address comes back
+     * by itself: [claimAddress] accepts one it already owns.
      */
-    suspend fun restore(
-        phrase: String,
-        host: String?,
-        accountName: String,
-        onProgress: (ScanProgress) -> Unit = {},
-    ): RestoreResult = locked { restorer.restore(phrase, host, accountName, onProgress) }
+    suspend fun restore(phrase: String, accountName: String): RestoreResult = locked { restorer.restore(phrase, accountName) }
 
     /** The active account's BIP-39 recovery phrase. Only for the backup screen; never log or persist it elsewhere. */
     suspend fun recoveryPhrase(): List<String> = checkNotNull(seeds.load(walletOf(activeId()))) { "account has no seed" }

@@ -68,7 +68,7 @@ class RestoreViewModel @Inject constructor(private val wallet: Wallet, preferenc
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             val error =
-                when (val result = wallet.restore(s.phrase, null, name)) {
+                when (val result = wallet.restore(s.phrase, name)) {
                     is RestoreResult.Restored -> {
                         // The phrase isn't needed any more; don't keep it in memory longer than the screen.
                         _state.update { it.copy(busy = false, phrase = "", restored = true) }
@@ -76,9 +76,6 @@ class RestoreViewModel @Inject constructor(private val wallet: Wallet, preferenc
                     }
                     is RestoreResult.AlreadyInWallet -> RestoreError.AlreadyInWallet(result.accountName)
                     is RestoreResult.AccountLimitReached -> RestoreError.AccountLimit(result.limit)
-                    // Only with a mint, which this step doesn't contact.
-                    is RestoreResult.MintInvalid,
-                    is RestoreResult.NetworkError,
                     // The button is only enabled for a valid phrase.
                     is RestoreResult.InvalidPhrase -> null
                 }

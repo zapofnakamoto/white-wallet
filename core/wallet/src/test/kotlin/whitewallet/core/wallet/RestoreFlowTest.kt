@@ -55,7 +55,7 @@ class RestoreFlowTest {
                 val wallet = wallet()
 
                 // The phrase alone: no mint is asked.
-                assertIs<RestoreResult.Restored>(wallet.restore(PHRASE, null, "Main"))
+                assertIs<RestoreResult.Restored>(wallet.restore(PHRASE, "Main"))
                 assertEquals(0, mint.lookupsAsked.get())
 
                 // The mint answers the first lookups, then `rate limited` for as long as it is asked: the scan waits the most it may,
@@ -99,7 +99,7 @@ class RestoreFlowTest {
                 mint.lookups[key(5)] = LookupMint.note(2_000).replace(LookupMint.PUBKEY, OTHER_KEY)
                 mint.lookups[key(6)] = LookupMint.note(5_000)
                 val wallet = wallet()
-                assertIs<RestoreResult.Restored>(wallet.restore(PHRASE, null, "Main"))
+                assertIs<RestoreResult.Restored>(wallet.restore(PHRASE, "Main"))
 
                 val failed = assertIs<ConnectResult.Failed>(wallet.addMint(mint.host))
                 assertEquals(MintRefusal.KeyChanged, assertIs<OnboardResult.MintInvalid>(failed.result).refusal)
@@ -139,7 +139,7 @@ class RestoreFlowTest {
                 val seeds = InMemorySeedStore()
                 val client = LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(untilClosed).build())
                 val before = Wallet(store, seeds, client, settings = settings, now = { clock })
-                assertIs<RestoreResult.Restored>(before.restore(PHRASE, null, "Main"))
+                assertIs<RestoreResult.Restored>(before.restore(PHRASE, "Main"))
                 val adding = launch(Dispatchers.Default) { before.addMint(mint.host) }
                 assertTrue(reached.await(10, TimeUnit.SECONDS), "the scan got past the first notes")
 

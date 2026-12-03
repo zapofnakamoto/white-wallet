@@ -1,5 +1,7 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -8,7 +10,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -38,9 +42,19 @@ class ScanViewModelTest {
             LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(mint.interceptor).build()),
         )
 
+    /** The screens a test opened: closed with it, so nothing of theirs runs on once the main dispatcher is gone. */
+    private val screens = mutableListOf<ViewModel>()
+
+    private fun <T : ViewModel> T.opened(): T = also { screens += it }
+
     @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    @AfterTest
+    fun closeScreens() {
+        // Joined, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
+        runBlocking { screens.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private suspend fun ScanViewModel.await(what: (ScanState) -> Boolean): ScanState = withTimeout(10_000) { state.first(what) }
 
@@ -50,7 +64,7 @@ class ScanViewModelTest {
 
     /** A restored wallet whose mint stopped answering during its scan: it stays, not finished. */
     private suspend fun restoredWithStoppedScan() {
-        assertTrue(wallet.restore(TEST_PHRASE, null, "Main") is RestoreResult.Restored)
+        assertTrue(wallet.restore(TEST_PHRASE, "Main") is RestoreResult.Restored)
         mint.lookupsDown = true
         assertTrue(wallet.addMint(host) is ConnectResult.Failed)
         assertEquals(listOf(host), unfinished())
@@ -60,7 +74,7 @@ class ScanViewModelTest {
     fun `opened from the main screen's card, the scan starts at once and says where it stopped`() =
         runBlocking<Unit> {
             restoredWithStoppedScan()
-            val screen = ScanViewModel(wallet)
+            val screen = ScanViewModel(wallet).opened()
             screen.init(start = true)
             val stopped = screen.await { it.result != null }
             assertFalse(stopped.scanning)
@@ -72,13 +86,13 @@ class ScanViewModelTest {
     fun `scanning again once the mint answers finishes it, and the page says so`() =
         runBlocking<Unit> {
             restoredWithStoppedScan()
-            val screen = ScanViewModel(wallet)
+            val screen = ScanViewModel(wallet).opened()
             screen.init(start = false)
             assertEquals(null, screen.await { it.loaded }.result, "opened from the wallet page, nothing starts by itself")
 
             mint.lookupsDown = false
             screen.scan()
-            val done = screen.await { it.result != null && it.mints.all { m -> m.scan == MintScan.Finished } }
+            val done = screen.await { it.result != null && it.mints.map { m -> m.host to m.scan } == listOf(host to MintScan.Finished) }
             assertEquals(emptyList(), done.result?.stoppedAt)
             assertFalse(done.scanning)
             assertEquals(emptyList(), unfinished())
@@ -87,9 +101,9 @@ class ScanViewModelTest {
     @Test
     fun `in a restore's setup the mint can be skipped without asking one, and a mint added later is scanned`() =
         runBlocking<Unit> {
-            assertTrue(wallet.restore(TEST_PHRASE, null, "Main") is RestoreResult.Restored)
+            assertTrue(wallet.restore(TEST_PHRASE, "Main") is RestoreResult.Restored)
             val defaults = AppDefaults(listOf(host), allowMintChange = true)
-            val setup = AddMintViewModel(wallet, defaults, AppPreferences.InMemory())
+            val setup = AddMintViewModel(wallet, defaults, AppPreferences.InMemory()).opened()
             setup.init(setup = true)
             assertTrue(setup.await { it.loaded }.canSkip)
             setup.skip()
@@ -99,7 +113,7 @@ class ScanViewModelTest {
             assertEquals(emptyList(), wallet.mints.first().map { it.host })
 
             // Later, from the main screen: the mint is added as any other, and looked through for what the phrase holds there.
-            val later = AddMintViewModel(wallet, defaults, AppPreferences.InMemory())
+            val later = AddMintViewModel(wallet, defaults, AppPreferences.InMemory()).opened()
             later.init(setup = false)
             later.await { it.loaded }
             later.next()

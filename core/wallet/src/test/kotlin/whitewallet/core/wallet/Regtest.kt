@@ -221,7 +221,7 @@ internal object Regtest {
     suspend fun restored(phone: Phone, host: String = HOST): Phone {
         val store = InMemoryWalletStore()
         val wallet = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-        assertIs<RestoreResult.Restored>(wallet.restore(phone.wallet.recoveryPhrase().joinToString(" "), host, "Restored"))
+        wallet.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), host, "Restored")
         return Phone(store, wallet, phone.address)
     }
 

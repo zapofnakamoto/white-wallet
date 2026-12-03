@@ -268,7 +268,7 @@ class AddMintViewModelTest {
     fun `a scan that stopped keeps the mint with Try again, which scans it to its end`() =
         runBlocking<Unit> {
             // A restored wallet in its setup: the mint it picks is scanned for what the phrase holds there.
-            assertTrue(wallet.restore(TEST_PHRASE, null, "Main") is RestoreResult.Restored)
+            assertTrue(wallet.restore(TEST_PHRASE, "Main") is RestoreResult.Restored)
             val screen = AddMintViewModel(wallet, AppDefaults(listOf(first, other), allowMintChange = true), AppPreferences.InMemory())
             screen.init(setup = true)
             screen.await { it.loaded }

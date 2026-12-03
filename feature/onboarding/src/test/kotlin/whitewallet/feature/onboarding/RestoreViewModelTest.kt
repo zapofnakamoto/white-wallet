@@ -1,5 +1,6 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -11,7 +12,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -44,14 +47,22 @@ class RestoreViewModelTest {
             maxWallets = maxWallets,
         )
 
+    /** The screens a test opened: closed with it, so nothing of theirs runs on once the main dispatcher is gone. */
+    private val screens = mutableListOf<RestoreViewModel>()
+
     @BeforeTest fun setMain() = Dispatchers.setMain(Dispatchers.Default)
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    @AfterTest
+    fun closeScreens() {
+        // Joined, not only cancelled: what a screen ran ends on the main dispatcher, which must still be there for it.
+        runBlocking { screens.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
+        Dispatchers.resetMain()
+    }
 
     private suspend fun RestoreViewModel.await(what: (RestoreState) -> Boolean): RestoreState = withTimeout(10_000) { state.first(what) }
 
     private suspend fun screen(wallet: Wallet): RestoreViewModel =
-        RestoreViewModel(wallet, AppPreferences.InMemory()).also { it.await { s -> s.loaded } }
+        RestoreViewModel(wallet, AppPreferences.InMemory()).also { screens += it }.also { it.await { s -> s.loaded } }
 
     @Test
     fun `a valid phrase is restored without asking any mint, the screen forgets it, and the setup goes on with the mint`() =

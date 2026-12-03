@@ -112,14 +112,13 @@ class RateLimitedScanTest {
         }
 
     @Test
-    fun `a restore at a mint says when the mint asks it to wait`() =
+    fun `a restore's scan of its mint says when the mint asks it to wait`() =
         runBlocking<Unit> {
             LookupMint().use { mint ->
                 val wallet = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), settings = settings, now = { clock })
                 mint.rateLimitedFor.set(1)
                 var toldToWait = false
-                val restored = wallet.restore(PHRASE, mint.host, "Main") { if (it.mintAskedToWait) toldToWait = true }
-                assertIs<RestoreResult.Restored>(restored)
+                wallet.restoreAt(PHRASE, mint.host, "Main") { if (it.mintAskedToWait) toldToWait = true }
                 assertTrue(toldToWait, "whoever shows the restore can say the mint asked to wait")
             }
         }
@@ -130,7 +129,7 @@ class RateLimitedScanTest {
             LookupMint().use { a ->
                 LookupMint("127.0.0.1").use { b ->
                     val wallet = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), settings = settings, now = { clock })
-                    assertIs<RestoreResult.Restored>(wallet.restore(PHRASE, a.host, "Main"))
+                    wallet.restoreAt(PHRASE, a.host, "Main")
                     // The second account holds a note at b: found there, it is then looked for at a, which is behind.
                     b.lookups[testKeys(PHRASE.split(' '), b.host, account = 1).pubkey(KeySet.Wallet, 0).toHex()] = LookupMint.note(5_000)
                     a.rateLimitedFor.set(1)
