@@ -1,9 +1,6 @@
 package whitewallet.app
 
 import android.content.Context
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,29 +19,30 @@ import whitewallet.core.tor.TorRoutes
 import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.WalletSettings
+import whitewallet.lnurlcash.client.LnurlcashClient
 
 @Module
 @InstallIn(SingletonComponent::class)
 object TorModule {
     private val settings = WalletSettings()
 
+    /** One scope for the process: Tor and its switch run as long as it does. */
+    @Suppress("InjectDispatcher") private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     @Provides
     @Singleton
-    @Suppress("InjectDispatcher") // One scope for the process: Tor runs as long as it does.
     fun torLifecycle(@ApplicationContext context: Context): TorLifecycle =
         TorLifecycle(
             KmpTorEngine(context),
-            CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            scope,
             startWaitMillis = settings.torStartWaitMillis,
             stopAfterMillis = settings.torStopAfterBackgroundMillis,
         )
 
     @Provides
     @Singleton
-    @Suppress("InjectDispatcher") // The settings are followed for as long as the process runs.
-    fun torSwitch(tor: TorLifecycle, preferences: AppPreferences): TorSwitch {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        return TorSwitch(
+    fun torSwitch(tor: TorLifecycle, preferences: AppPreferences, client: dagger.Lazy<LnurlcashClient>): TorSwitch =
+        TorSwitch(
             preferences.connectThroughTor,
             preferences::setConnectThroughTor,
             tor,
@@ -55,8 +53,9 @@ object TorModule {
                     }
                     .stateIn(scope, SharingStarted.Eagerly, null),
             scope = scope,
+            // Lazy: the client is built on these routes.
+            dropConnections = { client.get().dropConnections() },
         )
-    }
 
     @Provides
     @Singleton
@@ -68,25 +67,5 @@ object TorModule {
             devProxy = switch.devProxy,
             connectTimeoutMillis = settings.torTimeoutConnectMillis,
             readTimeoutMillis = settings.torTimeoutReadMillis,
-        )
-}
-
-/** Keeps Tor running while the app is in the foreground; it starts only when a request needs it. */
-fun holdTorInForeground(tor: TorLifecycle) {
-    ProcessLifecycleOwner.get()
-        .lifecycle
-        .addObserver(
-            object : DefaultLifecycleObserver {
-                private var hold: AutoCloseable? = null
-
-                override fun onStart(owner: LifecycleOwner) {
-                    hold = hold ?: tor.hold()
-                }
-
-                override fun onStop(owner: LifecycleOwner) {
-                    hold?.close()
-                    hold = null
-                }
-            }
         )
 }

@@ -19,6 +19,8 @@ class TorSwitch(
     /** A developer's SOCKS proxy standing in for the app's Tor (null outside developer mode); the routes use it too. */
     val devProxy: StateFlow<SocksAddress?>,
     private val scope: CoroutineScope,
+    /** Closes the connections kept open between requests: one opened directly before the switch doesn't stay open after it. */
+    private val dropConnections: () -> Unit = {},
 ) {
     private val state = MutableStateFlow<Boolean?>(null)
 
@@ -31,6 +33,7 @@ class TorSwitch(
 
     suspend fun set(enabled: Boolean) {
         state.value = enabled
+        if (enabled) dropConnections()
         if (enabled && devProxy.value == null) scope.launch { tor.hold().use { tor.socks() } }
         save(enabled)
     }

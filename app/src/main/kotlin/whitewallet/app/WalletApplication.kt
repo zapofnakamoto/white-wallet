@@ -15,6 +15,7 @@ import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.ReleaseNoteTracker
 import whitewallet.core.wallet.Wallet
+import whitewallet.lnurlcash.client.LnurlcashClient
 
 @HiltAndroidApp
 class WalletApplication : Application() {
@@ -24,16 +25,18 @@ class WalletApplication : Application() {
     @Inject lateinit var tor: TorLifecycle
     @Inject lateinit var torSwitch: TorSwitch
     @Inject lateinit var wallet: Wallet
+    @Inject lateinit var client: LnurlcashClient
 
     @Suppress("InjectDispatcher") // Started once with the process: nothing to swap the dispatcher for.
     override fun onCreate() {
         super.onCreate()
         network.start()
-        holdTorInForeground(tor)
-        // Tor started while the app is open and the wallet uses it: ready before the first request, and Home's Tor mark means something.
+        // Tor runs while the app is open and the wallet uses it: ready before the first request, and Home's Tor mark means something.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             val foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
-            tor.startWhileUsed(foreground, wallet.usesTor, torSwitch.devProxy)
+            launch { tor.startWhileUsed(foreground, wallet.usesTor, torSwitch.devProxy) }
+            // Another wallet isn't seen coming over the last one's circuits or connections.
+            launch { tor.newIdentityPerWallet(wallet.activeWallet.map { it?.id }, client::dropConnections) }
         }
         applyAppearance(this)
         SyncWorker.schedule(this)

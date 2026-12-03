@@ -32,6 +32,24 @@ class RoutesTest {
         }
 
     @Test
+    fun droppedConnectionsAreNotUsedAgain() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.start()
+                repeat(3) { server.enqueue(MockResponse.Builder().body(ok).build()) }
+                val client = LnurlcashClient()
+                val url = "http://127.0.0.1:${server.port}/w"
+                client.get(url)
+                client.get(url)
+                // Kept open between requests, as usual.
+                assertEquals(listOf(0, 0), List(2) { server.takeRequest().connectionIndex })
+                client.dropConnections()
+                client.get(url)
+                assertEquals(1, server.takeRequest().connectionIndex, "a connection opened before isn't used after")
+            }
+        }
+
+    @Test
     fun onionRefusedWithoutSocks() =
         runBlocking<Unit> {
             MockWebServer().use { server ->

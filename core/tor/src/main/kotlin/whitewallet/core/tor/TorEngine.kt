@@ -25,6 +25,11 @@ interface TorEngine {
      */
     suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress
 
+    /**
+     * Asks the running Tor for new circuits (Tor's "new identity"): what is sent next doesn't share a circuit with what was sent before.
+     */
+    suspend fun newIdentity()
+
     /** Stops Tor; also after a start that didn't finish. */
     suspend fun stop()
 }

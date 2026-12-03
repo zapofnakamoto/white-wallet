@@ -23,8 +23,18 @@ class TorSwitchTest {
     private fun TestScope.tor(engine: TorEngine) =
         TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000)
 
+    private var dropped = 0
+
     private fun TestScope.switch(tor: TorLifecycle, save: suspend (Boolean) -> Unit = { stored.value = it }) =
-        TorSwitch(stored, save, tor, devProxy, backgroundScope)
+        TorSwitch(stored, save, tor, devProxy, backgroundScope, dropConnections = { dropped++ })
+
+    @Test
+    fun switchingOnDropsTheDirectConnectionsStillOpen() = runTest {
+        val switch = switch(tor(FakeTorEngine()))
+        runCurrent()
+        switch.set(true)
+        assertEquals(1, dropped)
+    }
 
     @Test
     fun unreadUntilTheStoreAnswers() = runTest {

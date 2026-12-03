@@ -23,6 +23,8 @@ class SyncTorTest {
         override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress =
             SocksAddress("127.0.0.1", 9050).also { running = true }
 
+        override suspend fun newIdentity() = Unit
+
         override suspend fun stop() {
             running = false
         }

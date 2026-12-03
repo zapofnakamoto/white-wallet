@@ -8,10 +8,19 @@ import kotlinx.coroutines.delay
  * ([throws]). Keeps the progress callback ([lastProgress]), as a real engine's listener outlives the start; [dies] is Tor's process ending
  * by itself.
  */
-class FakeTorEngine(private val progress: List<Int> = listOf(10, 60), var hangs: Boolean = false, var throws: Boolean = false) : TorEngine {
+class FakeTorEngine(
+    private val progress: List<Int> = listOf(10, 60),
+    var hangs: Boolean = false,
+    var throws: Boolean = false,
+    /** [stop] fails, as a real engine's may. */
+    var stopThrows: Boolean = false,
+    /** How long [stop] takes. */
+    var stopMillis: Long = 0,
+) : TorEngine {
     var lastProgress: ((Int) -> Unit)? = null
     private var onStopped: () -> Unit = {}
     private var earlierOnStopped: () -> Unit = {}
+    var identities = 0
     var starts = 0
     var stops = 0
     val running: Boolean
@@ -32,7 +41,13 @@ class FakeTorEngine(private val progress: List<Int> = listOf(10, 60), var hangs:
     }
 
     override suspend fun stop() {
+        delay(stopMillis)
         stops++
+        if (stopThrows) throw IllegalStateException("tor didn't stop")
+    }
+
+    override suspend fun newIdentity() {
+        identities++
     }
 
     /** Tor's process ends by itself (killed, crashed): the engine says so, as a real one's listener does. */

@@ -43,6 +43,8 @@ class RegtestTorTest {
                 override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress =
                     error("the app's own Tor isn't used here")
 
+                override suspend fun newIdentity() = Unit
+
                 override suspend fun stop() = Unit
             }
         val tor =

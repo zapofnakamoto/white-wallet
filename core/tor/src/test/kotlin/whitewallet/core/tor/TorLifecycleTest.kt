@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -25,6 +26,8 @@ class TorLifecycleTest {
         assertEquals(TorStatus.Off, tor.status.value)
         val seen = mutableListOf<TorStatus>()
         backgroundScope.launch { tor.status.collect { seen += it } }
+        // The collector follows before anything is asked of Tor.
+        runCurrent()
         tor.hold().use { assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks()) }
         runCurrent()
         // Starting(0) may be replaced before a collector sees it (a StateFlow keeps only the latest).
@@ -184,5 +187,109 @@ class TorLifecycleTest {
             b.join()
         }
         assertEquals(1, engine.starts)
+    }
+
+    @Test
+    fun aHoldWhileTorStopsLeavesItOffAndTheNextRequestStartsIt() = runTest {
+        val engine = FakeTorEngine(stopMillis = 1_000)
+        val tor = tor(engine)
+        tor.hold().use { tor.socks() }
+        // The grace period is over and Tor is stopping when the app comes back.
+        advanceTimeBy(300_500)
+        val back = tor.hold()
+        advanceTimeBy(2_000)
+        assertFalse(engine.running)
+        assertEquals(TorStatus.Off, tor.status.value, "not Ready: Tor has stopped")
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks())
+        assertEquals(TorStatus.Ready, tor.status.value)
+        back.close()
+    }
+
+    @Test
+    fun aStopThatFailsAfterAFailedStartIsStillFailed() = runTest {
+        val engine = FakeTorEngine(throws = true, stopThrows = true)
+        val tor = tor(engine)
+        assertNull(tor.socks())
+        assertEquals(TorStatus.Failed, tor.status.value)
+    }
+
+    @Test
+    fun torDyingWhileItStartsIsFailedAtOnce() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val tor = tor(engine)
+        val asked = backgroundScope.async { tor.hold().use { tor.socks() } }
+        advanceTimeBy(5_000)
+        assertEquals(TorStatus.Starting(60), tor.status.value)
+        engine.dies()
+        advanceTimeBy(1_000)
+        // Not after the whole start wait: Tor is gone now.
+        assertEquals(TorStatus.Failed, tor.status.value)
+        assertNull(asked.await())
+    }
+
+    @Test
+    fun torDyingWhileTheAppIsOpenIsStartedAgain() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), MutableStateFlow(true), MutableStateFlow(null)) }
+        advanceTimeBy(3_000)
+        assertEquals(TorStatus.Ready, tor.status.value)
+        engine.dies()
+        advanceTimeBy(3_000)
+        assertEquals(2, engine.starts)
+        assertEquals(TorStatus.Ready, tor.status.value)
+    }
+
+    @Test
+    fun staysUpWhileTheAppIsOpenAndStopsOnceTheWalletNoLongerUsesIt() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val uses = MutableStateFlow(true)
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), uses, MutableStateFlow(null)) }
+        advanceTimeBy(3_600_000)
+        assertTrue(engine.running, "held for as long as the app is open and the wallet uses Tor")
+        // "Connect through Tor" switched off, no Tor-only mint: nothing keeps Tor, also with the app still open.
+        uses.value = false
+        advanceTimeBy(301_000)
+        assertFalse(engine.running)
+        assertEquals(TorStatus.Off, tor.status.value)
+    }
+
+    @Test
+    fun aNewIdentityIsAskedOfARunningTorOnly() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        tor.newIdentity()
+        runCurrent()
+        assertEquals(0, engine.identities, "nothing runs: the next start has circuits of its own")
+        assertEquals(0, engine.starts)
+        val hold = tor.hold()
+        tor.socks()
+        tor.newIdentity()
+        runCurrent()
+        assertEquals(1, engine.identities)
+        hold.close()
+    }
+
+    @Test
+    fun anotherWalletGetsANewIdentityAndNoConnectionOfTheLast() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val hold = tor.hold()
+        tor.socks()
+        val wallet = MutableStateFlow<String?>(null)
+        var dropped = 0
+        backgroundScope.launch { tor.newIdentityPerWallet(wallet) { dropped++ } }
+        runCurrent()
+        // The wallet the app opens with: nothing came before it.
+        wallet.value = "a"
+        runCurrent()
+        assertEquals(0, engine.identities)
+        assertEquals(0, dropped)
+        wallet.value = "b"
+        runCurrent()
+        assertEquals(1, engine.identities)
+        assertEquals(1, dropped)
+        hold.close()
     }
 }

@@ -8,8 +8,12 @@ import io.matthewnelson.kmp.tor.runtime.RuntimeEvent
 import io.matthewnelson.kmp.tor.runtime.TorRuntime
 import io.matthewnelson.kmp.tor.runtime.core.OnEvent
 import io.matthewnelson.kmp.tor.runtime.core.config.TorOption
+import io.matthewnelson.kmp.tor.runtime.core.ctrl.TorCmd
+import io.matthewnelson.kmp.tor.runtime.core.util.executeAsync
 import java.io.File
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import whitewallet.core.tor.SocksAddress
 import whitewallet.core.tor.TorEngine
 
@@ -17,10 +21,15 @@ import whitewallet.core.tor.TorEngine
  * Tor built into the app, through kmp-tor: Tor runs as its own process, started from the app's native library directory, with its state in
  * `noBackupFilesDir/tor` (kept between starts, so a later start reuses Tor's view of the network) and no notification: it runs only while
  * the app needs it ([whitewallet.core.tor.TorLifecycle]).
+ *
+ * Each host gets circuits of its own (`IsolateDestAddr`): one mint's exit relay doesn't see the others.
  */
 class KmpTorEngine(context: Context) : TorEngine {
     @Volatile private var onProgress: (Int) -> Unit = {}
     @Volatile private var onStopped: () -> Unit = {}
+
+    /** Tor's SOCKS port once it can carry requests, as Tor's own events say; null while it can't. */
+    private val socks = MutableStateFlow<SocksAddress?>(null)
 
     private val runtime: TorRuntime by lazy {
         val environment =
@@ -34,30 +43,43 @@ class KmpTorEngine(context: Context) : TorEngine {
                 if (state.daemon.isOn) onProgress(state.daemon.bootstrap.toInt())
                 // Off without stop(), which drops the listener first: Tor's process ended by itself.
                 else if (state.daemon.isOff) onStopped()
+                readSocks()
             }
-            // A port Tor picks: 9050 may be taken by another Tor on the phone (Orbot).
-            config { TorOption.__SocksPort.configure { auto() } }
+            // Ready is said by whichever of these comes last: bootstrapped, the network on, the SOCKS port open.
+            observerStatic(RuntimeEvent.LISTENERS, OnEvent.Executor.Immediate) { readSocks() }
+            observerStatic(RuntimeEvent.READY, OnEvent.Executor.Immediate) { readSocks() }
+            config {
+                TorOption.__SocksPort.configure {
+                    // A port Tor picks: 9050 may be taken by another Tor on the phone (Orbot).
+                    auto()
+                    flagsIsolation { IsolateDestAddr = true }
+                }
+            }
         }
+    }
+
+    private fun readSocks() {
+        socks.value =
+            runtime.listeners().socks.firstOrNull()?.takeIf { runtime.isReady() }?.let { SocksAddress(it.address.value, it.port.value) }
     }
 
     override suspend fun start(onProgress: (Int) -> Unit, onStopped: () -> Unit): SocksAddress {
         this.onProgress = onProgress
         this.onStopped = onStopped
+        socks.value = null
         runtime.startDaemonAsync()
-        while (true) {
-            val socks = runtime.listeners().socks.firstOrNull()
-            if (runtime.isReady() && socks != null) return SocksAddress(socks.address.value, socks.port.value)
-            delay(READY_POLL_MILLIS)
-        }
+        readSocks()
+        return socks.filterNotNull().first()
+    }
+
+    override suspend fun newIdentity() {
+        runtime.executeAsync(TorCmd.Signal.NewNym)
     }
 
     override suspend fun stop() {
         onProgress = {}
         onStopped = {}
         runtime.stopDaemonAsync()
-    }
-
-    private companion object {
-        const val READY_POLL_MILLIS = 200L
+        socks.value = null
     }
 }

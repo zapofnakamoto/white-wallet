@@ -103,6 +103,15 @@ public class LnurlcashClient(
         }
 
     /**
+     * Closes the connections kept open between requests, on every route (they share one pool): what is asked next opens its own. For when a
+     * kept connection would tell a host more than a new one: after "Connect through Tor" is switched on, or for another wallet. A request
+     * on its way keeps its connection.
+     */
+    public fun dropConnections() {
+        http.connectionPool.evictAll()
+    }
+
+    /**
      * GETs [url] and parses the LNURL response. Only for read-only requests: retried once on a connection failure. Throws [IOException] if
      * both attempts fail.
      */
