@@ -33,6 +33,8 @@ import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
+import whitewallet.core.wallet.OnboardResult
+import whitewallet.core.wallet.RestoreResult
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -56,6 +58,9 @@ class AddMintViewModelTest {
     private val mints = ConcurrentHashMap(mapOf(first to Mint.Fine, other to Mint.Fine))
     private val asked = ConcurrentHashMap<String, AtomicInteger>()
 
+    /** Lookups of notes get no answer, as from a mint that stops answering during a scan. */
+    @Volatile private var lookupsDown = false
+
     /** Holds every answer back until it is opened. */
     @Volatile private var gate: CountDownLatch? = null
 
@@ -65,6 +70,17 @@ class AddMintViewModelTest {
         gate?.await()
         val mint = mints.getValue(url.host)
         val discovery = url.encodedPath.startsWith("/.well-known/lnurlw/")
+        if (url.queryParameter("p") != null) {
+            // A lookup of a note by its key: the wallet holds nothing here.
+            if (lookupsDown) throw IOException("no answer")
+            return@Interceptor Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body("""{"status":"ERROR","reason":"unknown note"}""".toResponseBody("application/json".toMediaType()))
+                .build()
+        }
         if (mint == Mint.Down || mint == Mint.KeyNotAnswered && discovery) throw IOException("no answer")
         val key = if (mint == Mint.NoKey) "" else ""","mintPubkey":"$KEY""""
         val json =
@@ -247,4 +263,29 @@ class AddMintViewModelTest {
         /** A valid compressed key: the curve's generator. */
         const val KEY = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
     }
+
+    @Test
+    fun `a scan that stopped keeps the mint with Try again, which scans it to its end`() =
+        runBlocking<Unit> {
+            // A restored wallet in its setup: the mint it picks is scanned for what the phrase holds there.
+            assertTrue(wallet.restore(TEST_PHRASE, null, "Main") is RestoreResult.Restored)
+            val screen = AddMintViewModel(wallet, AppDefaults(listOf(first, other), allowMintChange = true), AppPreferences.InMemory())
+            screen.init(setup = true)
+            screen.await { it.loaded }
+            screen.next()
+            screen.await { it.step == AddMintStep.Info }
+
+            lookupsDown = true
+            screen.add()
+            val stopped = screen.await { it.step == AddMintStep.Result }
+            assertTrue(stopped.failed is OnboardResult.NetworkError, "${stopped.failed}")
+            assertTrue(stopped.kept, "the mint stays, to be scanned again")
+            assertEquals(listOf(first), wallet.unscannedMints.first().map { it.host })
+
+            lookupsDown = false
+            screen.tryAgain()
+            val done = screen.await { it.step == AddMintStep.Result && it.failed == null }
+            assertFalse(done.kept)
+            assertEquals(emptyList(), wallet.unscannedMints.first().map { it.host })
+        }
 }

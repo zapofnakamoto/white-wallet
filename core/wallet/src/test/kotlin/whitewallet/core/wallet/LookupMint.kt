@@ -1,6 +1,7 @@
 package whitewallet.core.wallet
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -24,6 +25,8 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
     val lookups = ConcurrentHashMap<String, String>()
     /** Lookups by `p` it answered so far. */
     val lookupsAsked = AtomicInteger()
+    /** The note keys (hex) it was asked for by `p`, in order: also those it answered `rate limited`. */
+    val keysAsked: MutableList<String> = CopyOnWriteArrayList()
     /** Lookups by `p` still to answer before [rateLimitedFor] starts. */
     val rateLimitedAfter = AtomicInteger(0)
     /** Lookups by `p` to answer `rate limited` (LUD-26 "Recovery") once [rateLimitedAfter] ran out. */
@@ -60,6 +63,7 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
                         "/w" -> {
                             val q = url.queryParameter("p")?.let { Cp1.decode(it)?.toHex() }
                             if (q != null) lookupsAsked.incrementAndGet()
+                            if (q != null) keysAsked += q
                             if (q != null && rateLimitedAfter.getAndUpdate { maxOf(0, it - 1) } == 0 && rateLimitedFor.get() > 0) {
                                 rateLimitedFor.decrementAndGet()
                                 rateLimited.incrementAndGet()
