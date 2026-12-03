@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
+import whitewallet.core.model.Mint
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
@@ -153,5 +154,25 @@ class HomeViewModelTest {
             val state = home().state.value
             assertTrue(state.offline)
             assertFalse(state.refreshFailed)
+        }
+
+    @Test
+    fun `a mint whose scan isn't finished shows the scan card, until a scan is through`() =
+        runTest(dispatcher) {
+            val home = home()
+            val mint = Mint("a", host, "https://$host/w", null, 1_000, 1_000_000, null, null)
+            // Looked through to its end: nothing to say.
+            store.saveMint(mint.copy(scanStartedAtMillis = 1, scanFinishedAtMillis = 2))
+            runCurrent()
+            assertFalse(HomeAlert.Scan in home.state.value.alerts)
+
+            // A scan began and stopped, or the app was closed during it: the wallet may hold more than it shows.
+            store.saveMint(mint.copy(scanStartedAtMillis = 3, scanFinishedAtMillis = 2))
+            runCurrent()
+            assertTrue(HomeAlert.Scan in home.state.value.alerts, "${home.state.value.alerts}")
+
+            store.saveMint(mint.copy(scanStartedAtMillis = 3, scanFinishedAtMillis = 4))
+            runCurrent()
+            assertFalse(HomeAlert.Scan in home.state.value.alerts)
         }
 }
