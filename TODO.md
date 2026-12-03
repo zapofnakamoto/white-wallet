@@ -247,3 +247,16 @@ Ideas and follow-ups noted for later. Not a plan: each item still needs its own 
     reachable (Settings → Notes) and the warning leads there; `just screenshots` draws a brand's view in every note
     state (unknown, waiting, handed out, many notes). Examples to show it: Acme as a pile of bills, a second one as a
     map. Asked for by a developer on 2026-11-23; after the new default notes view, which is built first.
+28. **Tor: SOCKS credentials, so wallets (and accounts) never share a circuit.** Through Tor each mint has circuits of
+   its own (`IsolateDestAddr`, `KmpTorEngine`), and another wallet in use drops the connections kept open and asks
+   Tor for a new identity (`TorLifecycle.newIdentityPerWallet`). That is best effort: a request on its way keeps
+   its connection, and Tor grants a new identity only every ten seconds or so, so around a wallet switch a mint
+   both wallets use can still see them come the same way. Tor keeps apart whatever connects to its SOCKS port with
+   different usernames and passwords (`IsolateSOCKSAuth`, on by default; kmp-tor needs nothing): a label per wallet
+   and mint, or per account and mint, would separate them at all times. Open: OkHttp sends no SOCKS credentials and
+   Java's `Authenticator` is one for the whole app and doesn't see the destination, so this needs a thread-local
+   workaround or the app's own SOCKS5 socket factory (security-sensitive, to be tested against a real Tor);
+   `LnurlcashClient` doesn't know which wallet a request is for (`Route.Socks` would carry the label, `Routes` would
+   get the wallet), and its clients share one connection pool; whether to separate per wallet or per account. Best
+   done with the starter's routing if that takes this part over. Deferred by the user on 2026-12-03, before
+   feat/tor merged.
