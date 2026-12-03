@@ -242,7 +242,7 @@ class AddMintScreenTest {
             AddMintActions(onTryAgain = { again++ }, onCancel = { cancelled++ }, onBack = { back++ }),
         )
         // Nothing was added, so nothing went wrong with a restore: the title stays the flow's own.
-        compose.onNodeWithText(text(R.string.add_mint_failed_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.scan_mint_unfinished)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.add_mint_title)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_failed_key)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_later)).assertDoesNotExist()
@@ -333,7 +333,7 @@ class AddMintScreenTest {
             pick.copy(step = AddMintStep.Result, preview = preview, failed = OnboardResult.NetworkError("timeout"), kept = true),
             AddMintActions(onAdd = { again++ }, onDone = { done++ }),
         )
-        compose.onNodeWithText(text(R.string.add_mint_failed_title)).assertExists()
+        compose.onNodeWithText(text(R.string.scan_mint_unfinished)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_failed_body)).assertExists()
         // The system's words for why are no one's to read.
         compose.onNodeWithText("timeout", substring = true).assertDoesNotExist()

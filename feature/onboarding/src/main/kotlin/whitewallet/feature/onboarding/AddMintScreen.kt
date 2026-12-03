@@ -102,7 +102,7 @@ fun AddMintScreen(state: AddMintState, actions: AddMintActions) {
                 AddMintStep.Result ->
                     when {
                         // Only a scan that stopped is an error of the restore; a mint that wasn't added leaves the flow where it was.
-                        state.failed != null && state.kept -> R.string.add_mint_failed_title
+                        state.failed != null && state.kept -> R.string.scan_mint_unfinished
                         state.failed != null -> if (state.setup) R.string.add_mint_setup_title else R.string.add_mint_title
                         // A setup isn't done with its mint: the title says what is, and the button leads on.
                         state.setup && !state.keyAccepted -> R.string.mint_added_title
