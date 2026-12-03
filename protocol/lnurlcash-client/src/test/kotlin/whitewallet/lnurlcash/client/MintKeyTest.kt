@@ -67,6 +67,10 @@ class MintKeyTest {
         withMint(discovery = null, served = true, pay = key) { client, host -> assertEquals(key, client.mintKey(host).mintPubkey) }
 
     @Test
+    fun `two keys that differ are none, whoever asks for the payRequest`() =
+        withMint(discovery = key, served = true, pay = other) { client, host -> assertEquals(null, client.mintKey(host).mintPubkey) }
+
+    @Test
     fun `the same key in both`() =
         withMint(discovery = key, served = true, pay = key) { client, host ->
             assertEquals(key, client.mintKey(host, client.servicePayRequest(host)).mintPubkey)

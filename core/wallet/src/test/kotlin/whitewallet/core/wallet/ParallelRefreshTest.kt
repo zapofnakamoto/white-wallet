@@ -208,9 +208,10 @@ class ParallelRefreshTest {
                 requests.byHost.clear()
 
                 assertEquals(setOf(mint.host), phone.wallet.refresh().keyChanged)
+                // Its own payRequest is asked for its key, beside its discovery: that carries nothing of the address.
                 assertEquals(
                     emptyList(),
-                    requests.byHost[mint.host].orEmpty().filter { it.startsWith("/.well-known/lnurlp/") },
+                    requests.byHost[mint.host].orEmpty().filter { it.startsWith("/.well-known/lnurlp/") } - "/.well-known/lnurlp/mint",
                     "no proof of the address goes to it",
                 )
             }

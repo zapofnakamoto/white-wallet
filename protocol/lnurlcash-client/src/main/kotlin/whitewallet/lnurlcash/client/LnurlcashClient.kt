@@ -143,7 +143,6 @@ public class LnurlcashClient(
                 unread = e
                 null
             }
-        if (discovered != null && pay == null) return PresentedKey(discovered)
         val fromPay = (pay ?: servicePayRequest(host)).mintPubkey
         if (fromPay == null && unread != null) throw unread
         return PresentedKey(
