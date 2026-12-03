@@ -33,7 +33,7 @@ One rule for both, chosen so it holds under each:
 | Topic | `92e430f` | `fd80cdd` | What the wallet does for every mint |
 |---|---|---|---|
 | Spend domain (derivation, `ck1`, certificates) | "full domain name, lowercased" | `withdrawLink` host in A-label form, without port, userinfo or trailing dot | `fd80cdd`'s (`spendDomain`). Identical for every plain host; a host with a trailing dot or userinfo never worked at a real mint, a Unicode one never parsed |
-| A split's `amount` | any msat | whole sats | Only whole sats: an invoice whose amount isn't is paid only by a note or merge worth exactly that (`PayPlanner`), a brand strategy's split is rounded down, split limits are whole sats |
+| A split's `amount` | any msat | whole sats | Only whole sats: an invoice whose amount isn't is paid only by a note or merge worth exactly that (`PayPlanner`), a brand strategy's split for another amount is skipped, split limits are whole sats |
 | The note a mint payment yields | credited in msat, the percentage rounded in the payer's favour | rounded down to whole sats | Estimated as `fd80cdd` credits (never above `92e430f`'s, by under a sat); only ever an estimate: the note is worth what the mint credits |
 | `base_fee_msat` not a multiple of 1000 | a fee in msat | a mint MUST NOT; conformance v0.17.0 reads such a base as an unknown fee | Read as written, in msat: it only shapes an estimate |
 | A 65-byte `cs1` | the only form | conformance v0.17.0 has wallets refuse it | Read (see above) |

@@ -70,6 +70,15 @@ class CustomStrategyTest {
         }
 
     @Test
+    fun `a split whose amount isn't whole sats is skipped, not run for another amount`() =
+        withMint(Chunks(1_500)) {
+            mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 0)), 35_000)
+            wallet.refresh()
+            assertEquals(listOf(35_000L), outstanding().map { it.amountMsat }, "the note stays as it arrived, and no fee is paid")
+            assertEquals(0, wallet.lastPolicyRun.first()?.split ?: 0)
+        }
+
+    @Test
     fun `steps that can't apply are skipped and the run ends`() =
         withMint(Nonsense) {
             mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 0)), 5_000)

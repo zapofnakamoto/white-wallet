@@ -63,8 +63,8 @@ sealed interface NoteStep {
 
     /**
      * Split a note in two: one worth [firstMsat], the other the rest minus the mint's fee. [firstMsat] must leave at least 1 msat after the
-     * fee (`1 <= firstMsat <= amount - feeBaseMsat - 1`). A split's amount is whole sats (LUD-25): msat below a whole sat are left in the
-     * change, and a step for less than 1 sat is skipped.
+     * fee (`1 <= firstMsat <= amount - feeBaseMsat - 1`). A split's amount is whole sats (LUD-25): a step whose [firstMsat] isn't is
+     * skipped, like any step that can't apply.
      */
     data class Split(val noteId: String, val firstMsat: Long) : NoteStep
 }
