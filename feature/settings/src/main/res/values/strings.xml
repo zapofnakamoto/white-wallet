@@ -341,6 +341,10 @@
     <string name="security_confirm">Confirm it\'s you</string>
     <string name="security_tor">Connect through Tor</string>
     <string name="security_tor_hint">Sends all connections through Tor, so no one you connect to sees where you are. The first connection can take a while.</string>
+    <!-- A button under "Connect through Tor" while Tor is connected: Tor's "new identity", new paths for what is sent next. -->
+    <string name="security_tor_new_identity">New identity</string>
+    <!-- In place of that button once it was tapped. -->
+    <string name="security_tor_new_identity_done">New identity: your next connections take new paths through Tor.</string>
     <string name="security_encrypted">Your wallet\'s data is always encrypted on this device, and your recovery phrase is protected by the phone\'s secure hardware.</string>
 
     <string name="about_title">About</string>

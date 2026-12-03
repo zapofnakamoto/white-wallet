@@ -16,13 +16,15 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   a few minutes after you leave it; background sync starts it within its own time limit.
 - Through Tor, each mint is reached over connections of its own, so one mint's side of Tor doesn't see the others, and
   another wallet in use starts with fresh ones: a mint both wallets use doesn't see them come the same way.
+- "New identity" under "Connect through Tor" while Tor is connected: your next connections take new paths through Tor,
+  so they can't be told to come from whoever made the earlier ones.
 - A mint reached through Tor (a Tor-only mint, or any while "Connect through Tor" is on) shows its website on its page
   without "Open": a browser would open it outside Tor.
 - A "Tor" label after a Tor-only mint's name, and a warning where such a mint becomes your home mint or its Lightning
   address is shown: most wallets can't pay an address that is only reachable through Tor.
 - For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
   `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
-  `security_tor_hint`; none names the mint or the note.
+  `security_tor_hint`, `security_tor_new_identity`, `security_tor_new_identity_done`; none names the mint or the note.
 - For developers: the wallet asks how its mints are reached through `Reachability` (`core:wallet`), which replaces
   `Wallet`'s `connection` parameter (`Reachability.of(connection)` for the phone's connection alone). Tor answers it
   from its own module (`TorReach` in `core:tor`), which also holds what the screens say about Tor; `core:wallet` and

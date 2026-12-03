@@ -25,13 +25,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import whitewallet.brand.ui.ButtonKind
 import whitewallet.core.designsystem.TorStatusLine
+import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
@@ -87,6 +90,17 @@ constructor(
         combine(torSwitch.on, tor.uses) { on, uses -> on?.let { !it && uses } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The user took a new Tor identity on this visit to the page: said in place of the button. */
+    val newTorIdentity: StateFlow<Boolean>
+        get() = newIdentityTaken
+
+    private val newIdentityTaken = MutableStateFlow(false)
+
+    fun newTorIdentity() {
+        torSwitch.newIdentity()
+        newIdentityTaken.value = true
+    }
+
     fun setConnectThroughTor(enabled: Boolean) {
         // In effect at the tap, Tor starting with it; written to the store after.
         viewModelScope.launch { torSwitch.set(enabled) }
@@ -99,6 +113,7 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
     val tor by viewModel.connectThroughTor.collectAsStateWithLifecycle()
     val torStatus by viewModel.torStatus.collectAsStateWithLifecycle()
     val torOnlyMints by viewModel.torOnlyMints.collectAsStateWithLifecycle()
+    val newTorIdentity by viewModel.newTorIdentity.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current as? FragmentActivity
     val available = DeviceAuth.isAvailable(context)
@@ -116,6 +131,8 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
         onConnectThroughTor = viewModel::setConnectThroughTor,
         torStatus = torStatus,
         torOnlyMints = torOnlyMints == true,
+        newTorIdentity = newTorIdentity,
+        onNewTorIdentity = viewModel::newTorIdentity,
     ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
@@ -156,6 +173,9 @@ fun SecuritySettingsScreen(
     torStatus: TorStatus? = null,
     /** The switch is off, but mints reachable only through Tor still go through it: said under the switch. */
     torOnlyMints: Boolean = false,
+    /** A new Tor identity was taken on this visit: said in place of the button that takes one. */
+    newTorIdentity: Boolean = false,
+    onNewTorIdentity: () -> Unit = {},
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -199,6 +219,20 @@ fun SecuritySettingsScreen(
                     },
                     modifier = Modifier.clickable { onConnectThroughTor(!connectThroughTor) },
                 )
+                // While connected: a way to go on as someone the mints haven't seen before.
+                if (torStatus == TorStatus.Ready) {
+                    if (newTorIdentity) {
+                        Text(
+                            stringResource(R.string.security_tor_new_identity_done),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    } else {
+                        WalletButton(kind = ButtonKind.Text, onClick = onNewTorIdentity, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text(stringResource(R.string.security_tor_new_identity))
+                        }
+                    }
+                }
                 HorizontalDivider()
             }
             Text(

@@ -19,19 +19,27 @@ import whitewallet.core.model.TorStatus
 class SecuritySettingsTorTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun show(tor: Boolean?, status: TorStatus? = null, torOnlyMints: Boolean = false, onTor: (Boolean) -> Unit = {}) =
-        compose.setContent {
-            SecuritySettingsScreen(
-                torStatus = status,
-                torOnlyMints = torOnlyMints,
-                appLock = false,
-                available = true,
-                onBack = {},
-                onAppLock = {},
-                connectThroughTor = tor,
-                onConnectThroughTor = onTor,
-            )
-        }
+    private fun show(
+        tor: Boolean?,
+        status: TorStatus? = null,
+        torOnlyMints: Boolean = false,
+        newIdentity: Boolean = false,
+        onNewIdentity: () -> Unit = {},
+        onTor: (Boolean) -> Unit = {},
+    ) = compose.setContent {
+        SecuritySettingsScreen(
+            newTorIdentity = newIdentity,
+            onNewTorIdentity = onNewIdentity,
+            torStatus = status,
+            torOnlyMints = torOnlyMints,
+            appLock = false,
+            available = true,
+            onBack = {},
+            onAppLock = {},
+            connectThroughTor = tor,
+            onConnectThroughTor = onTor,
+        )
+    }
 
     @Test
     fun theSwitchSaysWhatItDoesAndThatTheFirstConnectionTakesAWhile() {
@@ -71,6 +79,27 @@ class SecuritySettingsTorTest {
     fun torReadySaysConnected() {
         show(tor = true, status = TorStatus.Ready)
         compose.onNodeWithText(text(DesignR.string.tor_connected)).assertExists()
+    }
+
+    @Test
+    fun aNewIdentityIsOfferedWhileConnected() {
+        var asked = 0
+        show(tor = true, status = TorStatus.Ready, onNewIdentity = { asked++ })
+        compose.onNodeWithText(text(R.string.security_tor_new_identity)).performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun noNewIdentityWhileTorIsNotConnected() {
+        show(tor = true, status = TorStatus.Starting(65))
+        compose.onNodeWithText(text(R.string.security_tor_new_identity)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewIdentityTakenIsSaidInPlaceOfTheButton() {
+        show(tor = true, status = TorStatus.Ready, newIdentity = true)
+        compose.onNodeWithText(text(R.string.security_tor_new_identity_done)).assertExists()
+        compose.onNodeWithText(text(R.string.security_tor_new_identity)).assertDoesNotExist()
     }
 
     @Test

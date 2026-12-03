@@ -37,4 +37,13 @@ class TorSwitch(
         if (enabled && devProxy.value == null) scope.launch { tor.hold().use { tor.socks() } }
         save(enabled)
     }
+
+    /**
+     * A new identity, when the user asks for one: none of the connections kept open, and new circuits from Tor, so what is sent next can't
+     * be told to come from whoever sent what came before. Nothing to do while Tor isn't running.
+     */
+    fun newIdentity() {
+        dropConnections()
+        tor.newIdentity()
+    }
 }

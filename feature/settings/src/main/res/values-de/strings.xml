@@ -233,6 +233,8 @@
     <string name="security_no_screen_lock">Richte zuerst eine Displaysperre auf deinem Handy ein.</string>
     <string name="security_confirm">Bestätige, dass du es bist</string>
     <string name="security_tor">Über Tor verbinden</string>
+    <string name="security_tor_new_identity">Neue Identität</string>
+    <string name="security_tor_new_identity_done">Neue Identität: Deine nächsten Verbindungen nehmen neue Wege durch Tor.</string>
     <string name="security_tor_hint">Leitet alle Verbindungen über Tor, damit niemand, mit dem du dich verbindest, sieht, wo du bist. Die erste Verbindung kann eine Weile dauern.</string>
     <string name="security_encrypted">Die Daten deiner Wallet sind auf diesem Gerät immer verschlüsselt, und deine Wiederherstellungsphrase schützt die sichere Hardware des Handys.</string>
 

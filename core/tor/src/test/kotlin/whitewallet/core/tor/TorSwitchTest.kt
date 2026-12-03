@@ -38,6 +38,20 @@ class TorSwitchTest {
     }
 
     @Test
+    fun aNewIdentityDropsTheConnectionsKeptOpenAndAsksTorForNewCircuits() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val switch = switch(tor)
+        val hold = tor.hold()
+        tor.socks()
+        switch.newIdentity()
+        runCurrent()
+        assertEquals(1, dropped, "a connection kept open would go on over the old circuit")
+        assertEquals(1, engine.identities)
+        hold.close()
+    }
+
+    @Test
     fun unreadUntilTheStoreAnswers() = runTest {
         val switch = TorSwitch(flow { CompletableDeferred<Unit>().await() }, {}, tor(FakeTorEngine()), devProxy, backgroundScope)
         runCurrent()
