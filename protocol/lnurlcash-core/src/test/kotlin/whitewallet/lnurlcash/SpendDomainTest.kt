@@ -3,6 +3,7 @@ package whitewallet.lnurlcash
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /** The string spends, certificates and derivation commit to, from a host as a wallet stores it (LUD-25 at fd80cdd). */
 class SpendDomainTest {
@@ -22,6 +23,22 @@ class SpendDomainTest {
         assertEquals("mint.example", spendDomain("Mint.Example.:443"))
         assertEquals("xn--bcher-kva.example", spendDomain("Bücher.example"))
         assertEquals("xn--bcher-kva.example", spendDomain("xn--bcher-kva.example"))
+    }
+
+    @Test
+    fun `a look-alike URL delimiter in a name doesn't become the ASCII one`() {
+        // A fullwidth / ? # @ or : is no letter of a host name (STD3): such a name has no A-label form and stays as it is.
+        for (host in listOf("evil.example／.mint.example", "mint.example？x", "mint.example＃x", "user＠mint.example", "mint.example：8443")) {
+            val domain = spendDomain(host)
+            assertEquals(host, domain)
+            assertTrue(domain.none { it in "/?#@:" }, domain)
+        }
+    }
+
+    @Test
+    fun `a name that isn't only letters, digits and hyphens is the same as before`() {
+        assertEquals("my_mint.example", spendDomain("My_Mint.example:8443"))
+        assertEquals("xn--bcher-kva.example", spendDomain("user@BÜCHER.example.:443"))
     }
 
     @Test

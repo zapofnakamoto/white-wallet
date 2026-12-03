@@ -46,6 +46,7 @@ public fun spendDomain(host: String): String {
     val authority = host.substringAfterLast('@')
     val name = if (authority.startsWith('[')) authority.substringBefore(']') + "]" else authority.substringBefore(':')
     val bare = name.removeSuffix(".")
-    val ascii = runCatching { IDN.toASCII(bare, IDN.ALLOW_UNASSIGNED) }.getOrDefault(bare)
+    // Letters, digits and hyphens only (STD3): a fullwidth / ? # @ or : would turn into the ASCII one. A name that isn't so stays as it is.
+    val ascii = runCatching { IDN.toASCII(bare, IDN.ALLOW_UNASSIGNED or IDN.USE_STD3_ASCII_RULES) }.getOrDefault(bare)
     return ascii.lowercase(Locale.ROOT)
 }

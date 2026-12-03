@@ -38,6 +38,18 @@ class MintPatternTest {
     }
 
     @Test
+    fun `a look-alike URL delimiter in a host doesn't give it another host's pattern`() {
+        // A fullwidth : or @ is no letter of a host name: it doesn't turn into the ASCII one, which would make it the other mint's host.
+        assertNotEquals(MintPattern.of("mint.harbor.example:8443"), MintPattern.of("mint.harbor.example：8443"))
+        assertNotEquals(MintPattern.of("cash@mint.harbor.example"), MintPattern.of("cash＠mint.harbor.example"))
+    }
+
+    @Test
+    fun `the spelling of a host with a port doesn't change its pattern`() {
+        assertEquals(MintPattern.of("xn--bcher-kva.example:8443"), MintPattern.of("Bücher.example:8443"))
+    }
+
+    @Test
     fun `every trait takes each of its values about equally often`() {
         val patterns = (0 until 10_000).map { MintPattern.of("mint$it.example") }
         fun <T> even(values: List<T>, of: (MintPattern) -> T) {
