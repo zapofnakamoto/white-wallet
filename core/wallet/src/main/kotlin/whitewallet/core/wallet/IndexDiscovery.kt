@@ -82,6 +82,24 @@ internal class LookupRun(
 }
 
 /**
+ * What a scan the user waits for shows, mint by mint: [onProgress] is told each step ([report]), and the last one again with
+ * [ScanProgress.mintAskedToWait] while its [run] waits for a mint that answers `rate limited`. One [run] for the whole scan.
+ */
+internal class ScanReport(settings: WalletSettings, private val onProgress: (host: String, ScanProgress) -> Unit) {
+    private val shown = ConcurrentHashMap<String, ScanProgress>()
+
+    val run = LookupRun(settings, patient = true) { host -> onProgress(host, last(host).copy(mintAskedToWait = true)) }
+
+    /** What [host] showed last; nothing looked up yet, if it showed nothing. */
+    fun last(host: String): ScanProgress = shown[host] ?: ScanProgress(emptyList())
+
+    fun report(host: String, progress: ScanProgress) {
+        shown[host] = progress
+        onProgress(host, progress)
+    }
+}
+
+/**
  * Finds the right index for a key set ([KeySet], LUD-26 recovery): start past the highest key the wallet knows is used, look keys up by `p`
  * until a gap limit of consecutive ones are unused (20 by default), and set the index right after the last used one. Lookups import and
  * sync notes on the way (through [KeyProber]). The index never goes back: keys the wallet handed out (in an invoice, say) may be in use at

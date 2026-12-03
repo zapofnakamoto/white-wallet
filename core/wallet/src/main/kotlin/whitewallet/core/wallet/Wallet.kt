@@ -1161,10 +1161,14 @@ class Wallet(
                 var shown = ScanProgress(emptyList())
                 val failed =
                     restorer
-                        .scanMints(walletId, listOf(h)) { host, progress ->
-                            if (host == h) shown = progress
-                            onProgress(shown.copy(mintAskedToWait = progress.mintAskedToWait))
-                        }[h]
+                        .scanMints(
+                            walletId,
+                            listOf(h),
+                            ScanReport(settings) { host, progress ->
+                                if (host == h) shown = progress
+                                onProgress(shown.copy(mintAskedToWait = progress.mintAskedToWait))
+                            },
+                        )[h]
                 if (failed == null) connected else ConnectResult.Failed(failed)
             }
         }
@@ -1194,16 +1198,8 @@ class Wallet(
                 val before = held()
                 // Those never finished first: they are what the user is waiting for.
                 val mints = store.mints(walletId).first().sortedBy { it.scan == MintScan.Finished }
-                val shown = mutableMapOf<String, ScanProgress>()
-                val run =
-                    LookupRun(settings, patient = true) { host ->
-                        onProgress(host, (shown[host] ?: ScanProgress(emptyList())).copy(mintAskedToWait = true))
-                    }
-                val failed =
-                    restorer.scanMints(walletId, mints.map { it.host }, run) { host, progress ->
-                        shown[host] = progress
-                        onProgress(host, progress)
-                    }
+                val report = ScanReport(settings, onProgress)
+                val failed = restorer.scanMints(walletId, mints.map { it.host }, report)
                 val found = held() - before
                 // Then the notes it holds, which another phone with the phrase may have spent: the balance is right afterwards. A note in
                 // use is told without the mint's key, so the key is compared first: a mint whose key doesn't match changes nothing held.
@@ -1215,8 +1211,8 @@ class Wallet(
                             val pinned = mint.mintPubkey
                             pinned != null &&
                                 compareMintKey(walletId, host, pinned) == false &&
-                                restorer.recheckHeld(walletId, host, run) { checked, total ->
-                                    onProgress(host, ScanProgress(shown[host]?.accounts.orEmpty(), checked, total))
+                                restorer.recheckHeld(walletId, host, report.run) { checked, total ->
+                                    report.report(host, ScanProgress(report.last(host).accounts, checked, total))
                                 }
                         }
                         .map { it.host }

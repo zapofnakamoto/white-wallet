@@ -116,25 +116,15 @@ internal class Restore(private val wallet: Wallet) {
      * on another mint is unused there: so once the wallet has an account where a mint's scan stopped, that mint is looked through again
      * from there, its other mints too, until none is behind. Such a mint counts as unfinished until that look is through ([Mint.scan]); one
      * whose own scan never came to its end isn't looked at in part, as its scan covers it. The mints whose scan stopped, with why; what a
-     * scan found until then stays. [run] holds for the whole scan: a mint that got one lookup at a time keeps getting them so; by default
-     * one that waits for a mint that answers `rate limited`, which [onProgress] is told. [onProgress] follows each look, by mint.
+     * scan found until then stays. [report] follows each look, by mint, and its run holds for the whole scan: a mint that got one lookup at
+     * a time keeps getting them so, and one that answers `rate limited` is waited for.
      */
     suspend fun scanMints(
         walletId: String,
         hosts: List<String>,
-        run: LookupRun? = null,
-        onProgress: (host: String, ScanProgress) -> Unit = { _, _ -> },
+        report: ScanReport = ScanReport(wallet.settings) { _, _ -> },
     ): Map<String, OnboardResult> {
-        val shown = mutableMapOf<String, ScanProgress>()
-        val report = { host: String, progress: ScanProgress ->
-            shown[host] = progress
-            onProgress(host, progress)
-        }
-        val lookups =
-            run
-                ?: LookupRun(wallet.settings, patient = true) { host ->
-                    onProgress(host, (shown[host] ?: ScanProgress(emptyList())).copy(mintAskedToWait = true))
-                }
+        val lookups = report.run
         val highest = suspend { wallet.store.accountsOf(walletId).maxOf { it.index } }
         val before = highest()
         // Where each mint's scan stopped: the first index whose accounts it found unused, or the first it didn't look at.
@@ -146,7 +136,7 @@ internal class Restore(private val wallet: Wallet) {
                 is WalletScan.Failed -> failed[host] = scan.failure.result
             }
         }
-        for (h in hosts) record(h, scanMint(walletId, h, lookups) { report(h, it) })
+        for (h in hosts) record(h, scanMint(walletId, h, lookups) { report.report(h, it) })
         while (true) {
             val top = highest()
             // A mint scanned to its end before this call looked through every account the wallet had then.
@@ -156,7 +146,7 @@ internal class Restore(private val wallet: Wallet) {
                     (mint.host to stop).takeIf { mint.host !in failed && stop <= top }
                 }
             if (behind.isEmpty()) return failed
-            for ((h, from) in behind) record(h, scanMint(walletId, h, lookups, from, again = true) { report(h, it) })
+            for ((h, from) in behind) record(h, scanMint(walletId, h, lookups, from, again = true) { report.report(h, it) })
         }
     }
 

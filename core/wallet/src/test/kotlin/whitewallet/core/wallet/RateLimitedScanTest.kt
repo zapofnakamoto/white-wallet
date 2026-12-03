@@ -133,6 +133,28 @@ class RateLimitedScanTest {
         }
 
     @Test
+    fun `a wait while the notes it holds are looked up shows how far that is`() =
+        runBlocking<Unit> {
+            LookupMint().use { mint ->
+                val (wallet, _) = wallet(mint)
+                mint.lookups[testKeys(wallet.recoveryPhrase(), mint.host).pubkey(KeySet.Wallet, 0).toHex()] = LookupMint.note(5_000)
+                wallet.scan()
+                assertEquals(5_000, wallet.balanceMsat.first(), "holds a note")
+
+                val shown = mutableListOf<ScanProgress>()
+                val result = wallet.scan { _, progress ->
+                    // The keys are through and the held note comes next: its lookup is the one the mint limits.
+                    if (progress.notesToCheck > 0 && shown.none { it.notesToCheck > 0 }) mint.rateLimitedFor.set(1)
+                    shown += progress
+                }
+                assertEquals(emptyList(), result.stoppedAt)
+                assertEquals(1, mint.rateLimited.get())
+                val waiting = shown.single { it.mintAskedToWait }
+                assertEquals(1, waiting.notesToCheck, "the wait shows the notes being looked up, not the keys before them")
+            }
+        }
+
+    @Test
     fun `a refresh doesn't wait for a mint that answers rate limited`() =
         runBlocking<Unit> {
             LookupMint().use { mint ->
