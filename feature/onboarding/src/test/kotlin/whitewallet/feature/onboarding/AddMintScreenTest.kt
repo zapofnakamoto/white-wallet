@@ -116,6 +116,13 @@ class AddMintScreenTest {
     }
 
     @Test
+    fun anOnionMintInTheFieldIsShortenedInTheMiddle() {
+        val onion = MintOption.Suggested("2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion")
+        show(pick.copy(mintOptions = options + onion, selectedMint = onion, host = onion.host.orEmpty(), torOnly = true))
+        compose.onNodeWithText("2gzyxa5ihm…wid.onion").assertExists()
+    }
+
+    @Test
     fun aClearnetMintSaysNothingAboutTor() {
         show(pick)
         compose.onNodeWithText(text(DesignR.string.tor_only)).assertDoesNotExist()

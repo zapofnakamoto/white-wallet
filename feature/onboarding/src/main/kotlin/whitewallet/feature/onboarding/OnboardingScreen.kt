@@ -394,7 +394,9 @@ internal fun MintPicker(
     }
 }
 
-@Composable private fun optionLabel(option: MintOption): String = option.host ?: stringResource(R.string.onboarding_mint_custom)
+/** A mint to pick, by its host: an onion name shortened in the middle, as its whole length fits no field. */
+@Composable
+private fun optionLabel(option: MintOption): String = option.host?.let(::shortenedOnion) ?: stringResource(R.string.onboarding_mint_custom)
 
 @Composable
 private fun AvailabilityText(availability: Availability) {
