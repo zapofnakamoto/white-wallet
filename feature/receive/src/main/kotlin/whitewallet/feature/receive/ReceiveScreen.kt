@@ -275,7 +275,10 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
         Checking(state.addressHost.orEmpty())
     } else if (state.addressMintNotAnswering) {
         Text(
-            stringResource(R.string.receive_address_mint_silent, shortenedOnion(state.addressHost.orEmpty())),
+            stringResource(
+                if (state.overTor) R.string.receive_address_mint_silent_tor else R.string.receive_address_mint_silent,
+                shortenedOnion(state.addressHost.orEmpty()),
+            ),
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium,
@@ -340,7 +343,11 @@ private fun AmountForm(state: ReceiveState, actions: InvoiceActions, mintLine: @
                 when (problem) {
                     is InvoiceProblem.OutOfRange ->
                         stringResource(R.string.receive_invoice_range, formatAmount(problem.minMsat), formatAmount(problem.maxMsat))
-                    is InvoiceProblem.MintNotAnswering -> stringResource(R.string.receive_invoice_mint_silent, shortenedOnion(problem.host))
+                    is InvoiceProblem.MintNotAnswering ->
+                        stringResource(
+                            if (state.overTor) R.string.receive_invoice_mint_silent_tor else R.string.receive_invoice_mint_silent,
+                            shortenedOnion(problem.host),
+                        )
                     InvoiceProblem.Offline,
                     InvoiceProblem.NoAnswer,
                     InvoiceProblem.Refused,

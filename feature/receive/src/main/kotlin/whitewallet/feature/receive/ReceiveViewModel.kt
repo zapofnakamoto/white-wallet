@@ -107,6 +107,8 @@ data class ReceiveState(
     val loaded: Boolean = true,
     /** The mint of the [address] shown didn't answer the last time the wallet asked: payments to it can't arrive until it does. */
     val addressMintNotAnswering: Boolean = false,
+    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor (it may block Tor), as on Home. */
+    val overTor: Boolean = false,
     /** The signing key of the [address]'s mint doesn't match the pinned one: payments to it wait there until it does. */
     val addressKeyChanged: Boolean = false,
     /** The [address]'s mint said, when last asked, that it doesn't route the name to this wallet: payments to it don't arrive. */
@@ -250,6 +252,7 @@ constructor(
                 )
             }
             .combine(wallet.offline) { state, offline -> state.copy(offline = offline) }
+            .combine(tor.everything) { state, everything -> state.copy(overTor = everything) }
             // The mint received on: a Tor-only one waits for Tor with the switch off too.
             .flatMapLatest { state -> tor.noteFor(state.receivingHost).map { state.copy(tor = it) } }
             .combine(checking) { state, asking -> asking?.let { state.copy(keyChecking = it) } ?: state.copy(loaded = false) }

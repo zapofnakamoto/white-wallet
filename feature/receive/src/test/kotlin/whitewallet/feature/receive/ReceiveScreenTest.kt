@@ -150,6 +150,15 @@ class ReceiveScreenTest {
     }
 
     @Test
+    fun withConnectThroughTorOnAMintNotAnsweringIsSaidNotToAnswerOverTor() {
+        var state by mutableStateOf(ReceiveState("alice@mint.example", addressMintNotAnswering = true, overTor = true))
+        compose.setContent { ReceiveScreen(state, onBack = {}, onClaim = {}) }
+        compose.onNodeWithText(text(R.string.receive_address_mint_silent_tor, "mint.example")).assertExists()
+        state = ReceiveState(address = null, amountText = "21", problem = InvoiceProblem.MintNotAnswering("home.example"), overTor = true)
+        compose.onNodeWithText(text(R.string.receive_invoice_mint_silent_tor, "home.example")).assertExists()
+    }
+
+    @Test
     fun anInvoiceTheHomeMintDidNotAnswerForNamesIt() {
         var state by
             mutableStateOf(ReceiveState(address = null, amountText = "21", problem = InvoiceProblem.MintNotAnswering("home.example")))
