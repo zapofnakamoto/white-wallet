@@ -40,7 +40,7 @@ onion_key() {
     [[ -s "$HS/hostname" ]] && return
     log "making the Tor-only mint's onion key (tor/hs)"
     mkdir -p "$HS"
-    docker run --rm -v "$HS:/hs" alpine:3.20 sh -c '
+    docker run --rm -v "$HS:/hs" alpine:3.24 sh -c '
         apk add --no-cache tor >/dev/null
         mkdir -p /tmp/hs && chmod 700 /tmp/hs
         tor --DataDirectory /tmp/data --HiddenServiceDir /tmp/hs --HiddenServicePort "80 127.0.0.1:80" --SocksPort 0 \

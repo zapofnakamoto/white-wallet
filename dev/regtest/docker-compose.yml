@@ -4,7 +4,7 @@
 # SOCKS proxy to the Tor-only mint (8119) are exposed. Everything here is regtest: no real funds.
 
 x-lnd: &lnd
-  image: lightninglabs/lnd:v0.21.5-beta
+  image: lightninglabs/lnd:v0.21.8-beta
   restart: unless-stopped
   depends_on: [bitcoind]
 
@@ -241,7 +241,7 @@ services:
   # Opt-in (`regtest.sh up --tor`): a real Tor publishing mint4 under the same onion name (this machine's key in tor/hs), for
   # walks with the app's own Tor (Connect through Tor, or an onion mint with nothing set). Needs the internet.
   tor:
-    image: alpine:3.20
+    image: alpine:3.24
     profiles: [tor]
     restart: unless-stopped
     depends_on: [mint4]
