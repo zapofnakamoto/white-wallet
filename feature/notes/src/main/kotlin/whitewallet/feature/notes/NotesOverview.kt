@@ -139,7 +139,7 @@ private fun Attention(state: NotesState, onOpen: () -> Unit) {
                             R.plurals.notes_attention_key_changed,
                             hosts.size,
                             hosts.size,
-                            ListFormatter.getInstance().format(hosts),
+                            ListFormatter.getInstance().format(hosts.map(::shortenedOnion)),
                         ) to stringResource(DesignR.string.attention_key_changed_line)
                     )
                 }
@@ -167,7 +167,7 @@ private fun Attention(state: NotesState, onOpen: () -> Unit) {
                             R.plurals.notes_attention_not_answering,
                             hosts.size,
                             hosts.size,
-                            ListFormatter.getInstance().format(hosts),
+                            ListFormatter.getInstance().format(hosts.map(::shortenedOnion)),
                         ) to
                             stringResource(
                                 if (hosts.any(state::isHomeMint)) DesignR.string.attention_not_answering_home_line
@@ -448,7 +448,7 @@ private fun SharedRow(note: Note, comment: String?, onOpen: (String) -> Unit) {
         status = NoteStatus.Waiting,
         certified = note.certificate != null,
         age = recentTime(note.updatedAtMillis),
-        mint = note.host,
+        mint = shortenedOnion(note.host),
         host = note.host,
         place = NoteFacePlace.Shared,
         comment = comment,
@@ -470,7 +470,7 @@ private fun HandedOutUnknownRow(note: Note, comment: String?, onOpen: (Note) -> 
         statusText = noteStatusText(NoteStatus.Unknown, handedOut = true),
         statusIcon = noteStatusIcon(NoteStatus.Unknown),
         age = recentTime(note.updatedAtMillis),
-        mint = note.host,
+        mint = shortenedOnion(note.host),
         host = note.host,
         place = NoteFacePlace.Shared,
         comment = comment,

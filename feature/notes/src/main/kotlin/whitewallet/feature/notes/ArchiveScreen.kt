@@ -359,7 +359,7 @@ private fun ArchivedNoteRow(note: Note, state: ArchiveState, actions: ArchiveAct
         supportingContent = {
             Column {
                 Text(stringResource(if (note.handedOut != null) R.string.notes_state_unknown_handed_out else R.string.notes_state_unknown))
-                Text(stringResource(DesignR.string.received_on, note.host), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(DesignR.string.received_on, shortenedOnion(note.host)), style = MaterialTheme.typography.bodySmall)
             }
         },
         trailingContent = {

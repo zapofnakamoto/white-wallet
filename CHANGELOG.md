@@ -12,8 +12,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - "Connect through Tor" under Settings → Security: every connection goes through Tor, so the mints and the people you pay
   don't see where you are. Off by default. The first connection can take a while; screens say how far Tor is where
   they would say you're offline, and "Couldn't connect to Tor" with a way to try again when it didn't start. A mint that
-  doesn't answer then is said not to answer over Tor (some block it). The app's Tor runs while the app is open and stops
-  a few minutes after you leave it; background sync starts it within its own time limit.
+  doesn't answer then is said not to answer through Tor (some block it). The app's Tor runs while the app is open and
+  stops a few minutes after you leave it; background sync starts it within its own time limit.
 - When Tor didn't start, Settings → Security offers "Try again" under "Couldn't connect to Tor", and a payment that
   failed for it says "Couldn't connect to Tor. Nothing was paid." rather than only "Couldn't connect".
 - Without a connection, the app says you're offline and leaves Tor alone: Tor isn't started, a start under way is given
@@ -28,8 +28,10 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A "Tor" label after a Tor-only mint's name, and a warning where such a mint becomes your home mint or its Lightning
   address is shown: most wallets can't pay an address that is only reachable through Tor. Such an address isn't said
   to be payable by anyone.
-- A mint's onion name is shortened in the middle ("2gzyxa5ihm…wid.onion") where the mint is already in your wallet and
-  in the list of mints to pick from; where you first meet a mint, its whole name is shown.
+- A mint's onion name is shortened in the middle ("2gzyxa5ihm…wid.onion") wherever the mint is already in your wallet:
+  on its notes and their pile, in History, in every message that names it, and in a Lightning address at that mint.
+  Its whole name is shown where you first meet a mint or decide about it (adding it, claiming a note from it, accepting
+  a changed key), on its own page, and where your address is shown to be copied.
 - For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
   `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
   `security_tor_hint`, `security_tor_new_identity`, `security_tor_new_identity_done`, `tor_first_connection`,

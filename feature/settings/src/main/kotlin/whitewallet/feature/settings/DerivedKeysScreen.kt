@@ -355,7 +355,7 @@ private fun KeysMintLine(state: DerivedKeysState, host: String, onHost: (String)
     var picking by rememberSaveable { mutableStateOf(false) }
     val home = host == state.homeHost
     MintChoiceLine(
-        stringResource(if (home) R.string.keys_on_home else R.string.keys_on, host),
+        stringResource(if (home) R.string.keys_on_home else R.string.keys_on, shortenedOnion(host)),
         { picking = true }.takeIf { state.hosts.size > 1 },
         Modifier.padding(horizontal = 16.dp),
     )
@@ -453,7 +453,7 @@ private fun IndexCard(state: DerivedKeysState, onRotateAll: () -> Unit, index: I
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.keys_index, n), style = MaterialTheme.typography.titleLarge)
-                    state.host?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    state.host?.let { Text(shortenedOnion(it), style = MaterialTheme.typography.bodySmall) }
                 }
                 WalletTextField(
                     value = state.gapInput,

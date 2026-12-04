@@ -416,7 +416,7 @@ private fun PickContent(state: MoneyMoveState, actions: MoneyMoveActions) {
     }
     if (state.mode == MoneyMoveMode.MoveHome) Text(stringResource(R.string.money_move_all_body), textAlign = TextAlign.Center)
     else if (state.mode == MoneyMoveMode.Move)
-        state.from?.let { Text(stringResource(R.string.money_move_from, it), textAlign = TextAlign.Center) }
+        state.from?.let { Text(stringResource(R.string.money_move_from, shortenedOnion(it)), textAlign = TextAlign.Center) }
     else Text(stringResource(R.string.money_change_body), textAlign = TextAlign.Center)
     // Nothing picked yet (a new home with several to choose from): the picker opens at once, and "Choose" opens it again.
     var picking by rememberSaveable(state.target == null) { mutableStateOf(state.target == null) }
@@ -442,7 +442,7 @@ private fun TargetLine(state: MoneyMoveState, picking: Boolean, setPicking: (Boo
     val home = state.mode == MoneyMoveMode.ChangeHome
     if (target != null)
         MintChoiceLine(
-            stringResource(if (home) R.string.money_home_changed else R.string.money_review_to, target),
+            stringResource(if (home) R.string.money_home_changed else R.string.money_review_to, shortenedOnion(target)),
             { setPicking(true) }.takeIf { state.targets.size > 1 && !state.busy },
         )
     if (picking) {
@@ -592,7 +592,7 @@ private fun ChooseSection(state: MoneyMoveState, onToggle: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().toggleable(checked, enabled = !state.busy, role = Role.Checkbox) { onToggle(line.host) },
         ) {
             WalletCheckbox(checked = checked, onCheckedChange = null, enabled = !state.busy)
-            Text(stringResource(R.string.money_review_choice, formatAmount(line.amountMsat), line.host))
+            Text(stringResource(R.string.money_review_choice, formatAmount(line.amountMsat), shortenedOnion(line.host)))
         }
     }
 }
@@ -615,7 +615,7 @@ private fun CompleteContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, ac
         modifier = modifier,
         lines =
             listOfNotNull(
-                stringResource(if (outcome.homeChanged) R.string.money_home_changed else R.string.money_review_to, target),
+                stringResource(if (outcome.homeChanged) R.string.money_home_changed else R.string.money_review_to, shortenedOnion(target)),
                 stringResource(R.string.money_result_money_stays).takeIf { outcome.moved.isEmpty() },
                 fees.takeIf { it > 0 }?.let { stringResource(R.string.money_review_fee_total, formatAmount(it)) },
             ),
@@ -657,7 +657,7 @@ private fun OutcomeContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, act
             },
         lines =
             listOfNotNull(
-                stringResource(R.string.money_home_changed, state.target.orEmpty()).takeIf { outcome.homeChanged },
+                stringResource(R.string.money_home_changed, shortenedOnion(state.target.orEmpty())).takeIf { outcome.homeChanged },
                 stringResource(R.string.money_result_money_stays).takeIf { outcome.homeChanged && outcome.moved.isEmpty() },
             ) +
                 outcome.moved.map { m ->

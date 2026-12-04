@@ -816,7 +816,7 @@ private fun unknownCheckMessage(check: UnknownCheck): String =
         is UnknownCheck.Back -> pluralStringResource(R.plurals.notice_unknown_back, check.notes, check.notes)
         is UnknownCheck.Still -> pluralStringResource(R.plurals.notice_unknown_still, check.notes)
         is UnknownCheck.Unreachable ->
-            check.host?.let { stringResource(R.string.notice_unknown_unreachable, it) }
+            check.host?.let { stringResource(R.string.notice_unknown_unreachable, shortenedOnion(it)) }
                 ?: stringResource(R.string.notice_unknown_unreachable_unnamed)
     }
 
@@ -953,23 +953,24 @@ private fun ActivityRow(activity: Activity, onClick: (() -> Unit)?) {
     val title =
         when (activity.kind) {
             ActivityKind.Received ->
-                activity.counterparty?.let { stringResource(R.string.activity_received_from, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_received_from, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_received)
             ActivityKind.Claimed -> stringResource(R.string.activity_claimed)
             ActivityKind.MovedOut ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_out, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_out, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_out_other)
             ActivityKind.MovedIn ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_in, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_in, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_in_other)
             ActivityKind.Combined -> (activity.noteCount ?: 0).let { pluralStringResource(R.plurals.activity_combined, it, it) }
             ActivityKind.Rotated -> stringResource(R.string.activity_renewed)
             ActivityKind.Sent ->
-                activity.counterparty?.let { stringResource(R.string.activity_sent_to, it) } ?: stringResource(R.string.activity_sent)
+                activity.counterparty?.let { stringResource(R.string.activity_sent_to, shortenedOnion(it)) }
+                    ?: stringResource(R.string.activity_sent)
             ActivityKind.Split -> stringResource(R.string.activity_split)
             ActivityKind.SentNote -> stringResource(R.string.activity_sent_note)
             ActivityKind.MovedMint ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_mint, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_mint, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_mint_other)
         }
     val (type, direction) =

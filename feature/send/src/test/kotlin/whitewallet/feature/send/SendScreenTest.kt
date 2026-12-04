@@ -27,6 +27,7 @@ import whitewallet.brand.ui.DecorationContext
 import whitewallet.brand.ui.LocalBrandDesign
 import whitewallet.core.designsystem.MINT_KEY_WARNING_TAG
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.PayDestination
 import whitewallet.core.wallet.PayPreview
@@ -380,6 +381,15 @@ class SendScreenTest {
         compose.setContent { SendScreen(paid, onBack = {}, onDone = {}, actions = actions()) }
         compose.onNodeWithText(text(R.string.send_success_to, longPayee)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(text(DesignR.string.done)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theMintThatPaysHasItsOnionNameShortened() {
+        val onion = "hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion"
+        val state = SendState(preview = payLink, amountText = "5000", quote = PayQuote.Ok(5_000_000, 0, onion), from = onion)
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(R.string.send_from, shortenedOnion(onion))).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.send_from, onion)).assertDoesNotExist()
     }
 
     @Test

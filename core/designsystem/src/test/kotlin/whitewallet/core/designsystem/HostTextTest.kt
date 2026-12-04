@@ -105,6 +105,9 @@ class HostTextTest {
         assertEquals("mint.2gzyxa5ihm\u2026wid.onion:8080", shortenedOnion("mint.$label.onion:8080"))
         assertEquals("2GZYXA5IHM\u2026WID.ONION", shortenedOnion("${label.uppercase()}.ONION"))
         assertEquals("mint.example.com", shortenedOnion("mint.example.com"))
+        assertEquals("ada@2gzyxa5ihm\u2026wid.onion", shortenedOnion("ada@$label.onion"))
+        assertEquals("ada@mint.example.com", shortenedOnion("ada@mint.example.com"))
+        assertEquals("Savings", shortenedOnion("Savings"))
         // Not a v3 name (56 letters): left whole.
         assertEquals("abcdef.onion", shortenedOnion("abcdef.onion"))
         assertEquals("$label.onion.example.com", shortenedOnion("$label.onion.example.com"))

@@ -79,7 +79,7 @@ internal fun NoteSheet(note: Note, state: NotesState, actions: NotesActions) {
                 status = noteStatus(note),
                 statusText = noteStatusText(noteStatus(note), handedOut = note.handedOut != null),
                 age = recentTime(note.updatedAtMillis),
-                mint = note.host,
+                mint = shortenedOnion(note.host),
                 host = note.host,
                 trusted = state.openTrusted,
                 enabled = NotesViewModel.selectable(note) && !state.busy,
@@ -325,7 +325,7 @@ internal fun MoveDialog(d: NotesDialog.Move, state: NotesState, actions: NotesAc
                                 R.string.notes_move_quote,
                                 formatAmount(d.quote.amountMsat),
                                 formatAmount(d.quote.expectedMsat),
-                                d.quote.toHost,
+                                shortenedOnion(d.quote.toHost),
                             )
                         )
                         Text(

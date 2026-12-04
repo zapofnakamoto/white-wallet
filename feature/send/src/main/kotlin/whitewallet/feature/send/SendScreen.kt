@@ -287,7 +287,7 @@ private fun InputContent(state: SendState, actions: SendActions, onPickMint: (()
     val sendable = state.mints.filterNot { it.keyChanged }
     if (from != null) {
         val most = state.mints.firstOrNull { it.host == from }?.maxMsat ?: 0
-        MintChoiceLine(stringResource(R.string.send_from_up_to, from, formatAmount(most)), onPickMint)
+        MintChoiceLine(stringResource(R.string.send_from_up_to, shortenedOnion(from), formatAmount(most)), onPickMint)
     } else if (stuck.isNotEmpty()) {
         // Money on a mint whose signing key doesn't match isn't sendable: said with the most one mint can pay, and where to fix it. With
         // nothing else to pay from, that is all there is to say.
@@ -365,7 +365,7 @@ private fun LimitText(text: String) {
 @Composable
 internal fun KeyChangedHeld(stuck: List<SendMint>, onOpenMint: (String) -> Unit) {
     stuck.forEach { mint ->
-        LimitText(stringResource(R.string.send_key_changed_held, formatAmount(mint.maxMsat), mint.host))
+        LimitText(stringResource(R.string.send_key_changed_held, formatAmount(mint.maxMsat), shortenedOnion(mint.host)))
         WalletButton(kind = ButtonKind.Text, onClick = { onOpenMint(mint.host) }) { Text(stringResource(DesignR.string.details)) }
     }
 }
@@ -466,7 +466,9 @@ private fun ReviewContent(state: SendState, preview: PayPreview.Ready, actions: 
     // Which mint pays, once known (picked, or chosen by the wallet for this amount), where there is another to pick.
     state.payingHost
         ?.takeIf { state.canPickMint || state.from != null }
-        ?.let { MintChoiceLine(stringResource(R.string.send_from, it), onPickMint.takeIf { !state.paying && !state.checking }) }
+        ?.let {
+            MintChoiceLine(stringResource(R.string.send_from, shortenedOnion(it)), onPickMint.takeIf { !state.paying && !state.checking })
+        }
     state.shownProblem?.let { Text(problemText(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     QuoteText(state.quote)
     // Paying is the way to try again: it starts Tor again.

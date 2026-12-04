@@ -214,7 +214,7 @@ fun NotesSettingsScreen(
             state.homeHost?.let { home ->
                 WalletListItem(
                     headlineContent = { Text(stringResource(R.string.notes_pay_from_others_first)) },
-                    supportingContent = { Text(stringResource(R.string.notes_pay_from_others_first_hint, home)) },
+                    supportingContent = { Text(stringResource(R.string.notes_pay_from_others_first_hint, shortenedOnion(home))) },
                     trailingContent = {
                         WalletSwitch(checked = state.payFromOtherMintsFirst, onCheckedChange = onPayFromOtherMintsFirst)
                     },
@@ -268,7 +268,7 @@ private fun CollectSettings(state: NotesSettingsState, actions: CollectActions) 
     val home = state.homeHost ?: return
     if (!state.collectOffered) return
     WalletListItem(
-        headlineContent = { Text(stringResource(R.string.notes_collect_title, home)) },
+        headlineContent = { Text(stringResource(R.string.notes_collect_title, shortenedOnion(home))) },
         supportingContent = { Text(stringResource(R.string.notes_collect_hint)) },
         trailingContent = {
             WalletSwitch(checked = state.collectAtHome, onCheckedChange = actions.onCollect, enabled = !state.applyingPolicy)
@@ -297,7 +297,7 @@ private fun CollectSettings(state: NotesSettingsState, actions: CollectActions) 
 private fun CollectDialog(preview: MovePreview, home: String, actions: CollectActions) {
     WalletDialog(
         onDismissRequest = actions.onDismiss,
-        title = { Text(stringResource(R.string.notes_collect_title, home)) },
+        title = { Text(stringResource(R.string.notes_collect_title, shortenedOnion(home))) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.notes_collect_confirm_body))
@@ -319,7 +319,7 @@ private fun CollectDialog(preview: MovePreview, home: String, actions: CollectAc
                                     stringResource(
                                         R.string.money_review_moves,
                                         amount,
-                                        line.host,
+                                        shortenedOnion(line.host),
                                         formatAmount(q.arrivesMsat),
                                         formatAmount(q.feeMsat),
                                     )
@@ -376,16 +376,19 @@ private fun LastRun(state: NotesSettingsState) {
                         stringResource(
                             R.string.notes_collect_fee_too_high,
                             formatAmount(n.amountMsat),
-                            n.host,
+                            shortenedOnion(n.host),
                             formatAmount(reason.feeMsat),
                             reason.capPercent,
                         ),
                         style = small,
                     )
                 is NotCollected.Reason.TooSmall ->
-                    Text(stringResource(R.string.notes_collect_too_small, formatAmount(n.amountMsat), n.host), style = small)
+                    Text(
+                        stringResource(R.string.notes_collect_too_small, formatAmount(n.amountMsat), shortenedOnion(n.host)),
+                        style = small,
+                    )
                 is NotCollected.Reason.Failed ->
-                    Text(stringResource(R.string.notes_collect_failed, formatAmount(n.amountMsat), n.host), style = small)
+                    Text(stringResource(R.string.notes_collect_failed, formatAmount(n.amountMsat), shortenedOnion(n.host)), style = small)
             }
         }
         run.stoppedEarly?.let {

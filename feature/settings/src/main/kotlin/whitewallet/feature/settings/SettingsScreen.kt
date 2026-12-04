@@ -225,7 +225,8 @@ internal fun notesSummary(state: SettingsState): String {
     val strategy = state.noteStrategy ?: return ""
     val title = stringResource(strategy.title)
     val home = state.homeHost
-    return if (state.collectAtHome && home != null) stringResource(R.string.settings_notes_with_collect, title, home) else title
+    return if (state.collectAtHome && home != null) stringResource(R.string.settings_notes_with_collect, title, shortenedOnion(home))
+    else title
 }
 
 @Composable

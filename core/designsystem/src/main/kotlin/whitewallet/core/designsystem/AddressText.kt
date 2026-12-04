@@ -38,7 +38,7 @@ fun AddressText(address: String, modifier: Modifier = Modifier, style: TextStyle
     val nameColor = MaterialTheme.colorScheme.onSurface
     val mintColor = MaterialTheme.colorScheme.onSurfaceVariant
     val at = address.lastIndexOf('@').takeIf { it >= 0 } ?: address.length
-    val shown = if (shortOnion && at < address.length) address.substring(0, at + 1) + shortenedOnion(address.substring(at + 1)) else address
+    val shown = if (shortOnion) shortenedOnion(address) else address
     fun text(between: String) = buildAnnotatedString {
         // Two weight steps over the mint, as a mint's own name in [HostText].
         withStyle(SpanStyle(color = nameColor, fontWeight = FontWeight((weight.weight + 200).coerceAtMost(900)))) {

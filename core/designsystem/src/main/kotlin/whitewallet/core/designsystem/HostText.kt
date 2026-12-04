@@ -83,11 +83,12 @@ fun HostText(host: String, modifier: Modifier = Modifier, style: TextStyle = Loc
 internal fun breakable(text: String) = text.replace(".", ".​")
 
 /** A v3 onion name: 56 letters of the key, a label of its own, then ".onion" and maybe a port. */
-private val onionName = Regex("(^|\\.)([a-z2-7]{56})(\\.onion(:\\d+)?)$", RegexOption.IGNORE_CASE)
+private val onionName = Regex("(^|\\.|@)([a-z2-7]{56})(\\.onion(:\\d+)?)$", RegexOption.IGNORE_CASE)
 
 /**
  * [host] with its onion name (a v3 one) shortened to its first 10 letters and last 3: "2gzyxa5ihm…wid.onion". More from the start, as the
- * last letter is always "d" (the version) and the two before it a checksum. Any other host as it is.
+ * last letter is always "d" (the version) and the two before it a checksum. Any other host as it is. A Lightning address at such a mint
+ * ("name@…") is shortened the same way.
  */
 fun shortenedOnion(host: String): String =
     onionName.replace(host) { m ->

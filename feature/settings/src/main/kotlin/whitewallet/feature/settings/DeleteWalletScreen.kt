@@ -92,7 +92,7 @@ fun DeleteWalletScreen(
                 Text(stringResource(R.string.delete_funds, shortenedOnion(host)), modifier = Modifier.fillMaxWidth())
             }
             state.address?.let { address ->
-                Text(stringResource(R.string.delete_address, address.address), modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.delete_address, shortenedOnion(address.address)), modifier = Modifier.fillMaxWidth())
             }
             Text(stringResource(R.string.delete_balance, formatAmount(state.balanceMsat)), style = MaterialTheme.typography.titleMedium)
 

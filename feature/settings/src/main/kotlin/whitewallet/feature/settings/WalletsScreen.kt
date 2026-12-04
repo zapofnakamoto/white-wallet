@@ -51,6 +51,7 @@ import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.screenLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.walletName
 import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.WalletGroup
@@ -409,7 +410,12 @@ fun AccountSettingsScreen(
                 val (status, color) = addressSummary(state.addressStatus)
                 val summary =
                     if (state.otherAddresses > 0) {
-                        pluralStringResource(R.plurals.settings_address_with_more, state.otherAddresses, address, state.otherAddresses)
+                        pluralStringResource(
+                            R.plurals.settings_address_with_more,
+                            state.otherAddresses,
+                            shortenedOnion(address),
+                            state.otherAddresses,
+                        )
                     } else {
                         address
                     }
@@ -545,7 +551,11 @@ internal fun AccountRemovalDialog(name: String, removal: AccountRemoval, removin
                 if (removal.addresses.isNotEmpty()) {
                     val count = removal.addresses.size
                     Text(
-                        pluralStringResource(R.plurals.account_remove_addresses, count, removal.addresses.joinToString(", ")),
+                        pluralStringResource(
+                            R.plurals.account_remove_addresses,
+                            count,
+                            removal.addresses.joinToString(", ", transform = ::shortenedOnion),
+                        ),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }

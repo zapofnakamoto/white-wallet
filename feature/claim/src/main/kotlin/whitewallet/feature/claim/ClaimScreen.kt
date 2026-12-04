@@ -60,6 +60,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.UnclaimedReason
 import whitewallet.core.scanner.QrScanner
@@ -376,7 +377,7 @@ private fun MeltSection(preview: ClaimPreview.Melt, state: ClaimState, actions: 
                     Text(
                         stringResource(
                             if (state.overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering,
-                            target,
+                            shortenedOnion(target),
                         ),
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -392,7 +393,10 @@ private fun MeltSection(preview: ClaimPreview.Melt, state: ClaimState, actions: 
         // "Into mint.example.com · Change", as on Receive; also when that mint doesn't take it, so another can be tried.
         if (target != null)
             MintChoiceLine(
-                stringResource(if (target == state.home) R.string.claim_melt_into_home else R.string.claim_melt_into, target),
+                stringResource(
+                    if (target == state.home) R.string.claim_melt_into_home else R.string.claim_melt_into,
+                    shortenedOnion(target),
+                ),
                 { picking = true }.takeIf { preview.mints.size > 1 && !state.busy },
             )
         if (picking)
@@ -504,7 +508,7 @@ private fun KeepCard(preview: ClaimPreview.Keepable, offline: Boolean) {
                     is ClaimPreview.Locked ->
                         preview.untilMillis?.let { stringResource(R.string.claim_locked_until, recentTime(it)) }
                             ?: stringResource(R.string.claim_locked_for, lockDuration(preview.forSeconds ?: 0))
-                    is ClaimPreview.KeyChanged -> stringResource(R.string.claim_key_changed, preview.host)
+                    is ClaimPreview.KeyChanged -> stringResource(R.string.claim_key_changed, shortenedOnion(preview.host))
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )

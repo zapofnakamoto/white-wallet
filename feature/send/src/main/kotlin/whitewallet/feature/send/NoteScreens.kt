@@ -97,6 +97,7 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.printBitmap
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.designsystem.torText
 import whitewallet.core.model.ACTIVITY_COMMENT_MAX
@@ -302,7 +303,7 @@ fun CreateNoteScreen(
                 ?.takeIf { state.canPickMint || state.from != null }
                 ?.let {
                     MintChoiceLine(
-                        stringResource(R.string.send_from, it),
+                        stringResource(R.string.send_from, shortenedOnion(it)),
                         { picking = true }.takeIf { state.canPickMint && !state.creating },
                     )
                 }

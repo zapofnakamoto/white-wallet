@@ -30,6 +30,7 @@ import whitewallet.core.designsystem.WalletLinearProgress
 import whitewallet.core.designsystem.WalletMintMark
 import whitewallet.core.designsystem.WalletNoteFace
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.designsystem.torText
 import whitewallet.core.designsystem.waitsFor
@@ -142,7 +143,7 @@ private fun TroubledNoteRow(note: Note, state: NotesState, actions: NotesActions
         statusText = noteStatusText(status),
         statusIcon = noteStatusIcon(status),
         age = recentTime(note.updatedAtMillis),
-        mint = note.host,
+        mint = shortenedOnion(note.host),
         host = note.host,
         trusted = state.mints.any { it.host == note.host && it.trusted },
         // Drawn as on its mint's page: one its mint doesn't know as out of the balance.
