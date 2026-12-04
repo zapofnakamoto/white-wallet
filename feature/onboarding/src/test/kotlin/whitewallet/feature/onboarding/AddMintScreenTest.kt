@@ -112,6 +112,7 @@ class AddMintScreenTest {
         show(pick.copy(host = "abcdef.onion", torOnly = true, busy = true, tor = TorNote.Connecting(70)))
         compose.onNodeWithText(text(DesignR.string.tor_only)).assertExists()
         compose.onNodeWithText(text(DesignR.string.tor_connecting, 70)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.tor_first_connection)).assertExists()
     }
 
     @Test

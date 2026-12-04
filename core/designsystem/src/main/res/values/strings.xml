@@ -187,6 +187,7 @@
     <string name="notes_detail_separator">" · "</string>
     <!-- A mint the user trusts, said wherever mints are listed -->
     <string name="notes_trusted">Trusted</string>
+    <string name="tor_first_connection">The first connection can take a while.</string>
     <string name="tor_connecting">Connecting to Tor… %1$d%%</string>
     <string name="tor_failed">Couldn\'t connect to Tor.</string>
     <!-- Under "Connect through Tor" while it is on and Tor carries the connections. -->

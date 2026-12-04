@@ -44,6 +44,7 @@ import whitewallet.core.designsystem.WalletMintMark
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.MintPreview
 import whitewallet.core.wallet.MintRefusal
 import whitewallet.core.wallet.OnboardResult
@@ -155,8 +156,11 @@ private fun PickContent(state: AddMintState, actions: AddMintActions) {
     }
     if (state.torOnly) Text(stringResource(DesignR.string.tor_only), textAlign = TextAlign.Center)
     // Going on is this step's way to try again: it starts Tor again.
-    if (state.tor != null) TorLine(state.tor, onRetry = null)
-    else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
+    if (state.tor != null) {
+        TorLine(state.tor, onRetry = null)
+        // The first start of all downloads Tor's view of the network: its percentage stands still for a long while.
+        if (state.tor is TorNote.Connecting) Hint(stringResource(DesignR.string.tor_first_connection))
+    } else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
     PrimaryButton(stringResource(R.string.add_mint_next), actions.onNext, enabled = state.canNext, busy = state.busy)
     if (state.canSkip) {
         WalletButton(kind = ButtonKind.Text, onClick = actions.onSkip, enabled = !state.busy) {
