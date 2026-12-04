@@ -57,6 +57,7 @@ import whitewallet.core.designsystem.amountInputLabel
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.model.TorNote
 import whitewallet.core.scanner.QrScanner
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.PayDestination
@@ -166,7 +167,15 @@ fun SendScreen(state: SendState, onBack: () -> Unit, onDone: () -> Unit, actions
         // Still on its way or not paid: on the same layout, as a wait or a problem.
         val result = state.result
         if (result != null && state.preview != null) {
-            PayEnded(result, state.preview, sendStatus(state), onDone, actions.onEdit, Modifier.padding(padding))
+            PayEnded(
+                result,
+                state.preview,
+                sendStatus(state),
+                onDone,
+                actions.onEdit,
+                Modifier.padding(padding),
+                torFailed = state.tor == TorNote.Failed,
+            )
             return@Scaffold
         }
         ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
@@ -530,6 +539,7 @@ private fun PayEnded(
     onDone: () -> Unit,
     onTryAgain: () -> Unit,
     modifier: Modifier,
+    torFailed: Boolean = false,
 ) {
     val to = preview.payee
     val done = SuccessAction(stringResource(DesignR.string.done), onDone)
@@ -568,7 +578,7 @@ private fun PayEnded(
                     },
                 lines =
                     listOfNotNull(
-                        problemText(result.problem, result.host),
+                        problemText(result.problem, result.host, torFailed),
                         result.mintMessage?.let { stringResource(DesignR.string.mint_message, it) },
                     ),
             )
@@ -576,11 +586,13 @@ private fun PayEnded(
 }
 
 /**
- * What [problem] means, in a full sentence; [host] names the mint that didn't answer ([PayProblem.MintNotAnswering]), where it is known.
+ * What [problem] means, in a full sentence; [host] names the mint that didn't answer ([PayProblem.MintNotAnswering]), where it is known. No
+ * connection because Tor didn't start ([torFailed]) is said as that, as everywhere else.
  */
 @Composable
-internal fun problemText(problem: PayProblem, host: String? = null): String =
+internal fun problemText(problem: PayProblem, host: String? = null, torFailed: Boolean = false): String =
     if (problem == PayProblem.MintNotAnswering && host != null) stringResource(R.string.send_problem_mint_silent, shortenedOnion(host))
+    else if (problem == PayProblem.Unreachable && torFailed) stringResource(R.string.send_problem_tor_failed)
     else
         stringResource(
             when (problem) {

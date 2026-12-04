@@ -199,6 +199,25 @@ class SendScreenTest {
     }
 
     @Test
+    fun aPaymentThatFailedBecauseTorDidNotStartSaysSo() {
+        val failed = PayResult.Failed(PayProblem.Unreachable)
+        var state by mutableStateOf(SendState(preview = payLink, result = failed, tor = TorNote.Failed))
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(R.string.send_problem_tor_failed)).assertExists()
+        // Tor is fine: it was the connection.
+        state = state.copy(tor = null)
+        compose.onNodeWithText(text(R.string.send_problem_unreachable)).assertExists()
+    }
+
+    @Test
+    fun beforePayingATorThatDidNotStartIsSaidOnce() {
+        val state = SendState(input = "lnbc1…", problem = PayProblem.Unreachable, tor = TorNote.Failed)
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.send_problem_unreachable)).assertDoesNotExist()
+    }
+
+    @Test
     fun onlyAPayLinkOffersToTryAgainAfterAFailedPayment() {
         val invoice = Bolt11Invoice("lnbc1…", "bc", 1_000_000, 0, "00", null, null, 3600, null)
         var preview by mutableStateOf(payLink)

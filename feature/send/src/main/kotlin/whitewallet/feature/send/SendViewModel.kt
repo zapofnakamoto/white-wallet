@@ -109,9 +109,9 @@ data class SendState(
     val canPay: Boolean
         get() = !offline && !paying && !quoting && quote is PayQuote.Ok && quote.amountMsat == amountMsat
 
-    /** Why the input can't be paid, unless being offline says it already. */
+    /** Why the input can't be paid, unless being offline, or Tor not starting, says it already. */
     val shownProblem: PayProblem?
-        get() = problem.takeUnless { offline && it == PayProblem.Unreachable }
+        get() = problem.takeUnless { (offline || tor == TorNote.Failed) && it == PayProblem.Unreachable }
 
     /** What was checked couldn't be asked: checked again once the phone is back. */
     val waitsForConnection: Boolean

@@ -14,6 +14,8 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   they would say you're offline, and "Couldn't connect to Tor" with a way to try again when it didn't start. A mint that
   doesn't answer then is said not to answer over Tor (some block it). The app's Tor runs while the app is open and stops
   a few minutes after you leave it; background sync starts it within its own time limit.
+- When Tor didn't start, Settings → Security offers "Try again" under "Couldn't connect to Tor", and a payment that
+  failed for it says "Couldn't connect to Tor. Nothing was paid." rather than only "Couldn't connect".
 - Without a connection, the app says you're offline and leaves Tor alone: Tor isn't started, a start under way is given
   up once the phone has been offline for a few seconds (changing from Wi-Fi to mobile data doesn't count), and nothing
   waits for it. Back online, Tor starts again by itself. That is never said as "Couldn't connect to Tor".
@@ -31,9 +33,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
   `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
   `security_tor_hint`, `security_tor_new_identity`, `security_tor_new_identity_done`, `tor_first_connection`,
-  `receive_address_mint_silent_tor`, `receive_invoice_mint_silent_tor`; none names the mint or the note. Four more do,
-  and are brand terms (docs/WHITE_LABEL.md): `home_mint_silent_title_home_tor`, `home_mints_silent_title_tor`,
-  `home_tor_mark_mints_only`, `security_tor_mints_only`.
+  `receive_address_mint_silent_tor`, `receive_invoice_mint_silent_tor`, `send_problem_tor_failed`; none names the mint
+  or the note. Four more do, and are brand terms (docs/WHITE_LABEL.md): `home_mint_silent_title_home_tor`,
+  `home_mints_silent_title_tor`, `home_tor_mark_mints_only`, `security_tor_mints_only`.
 - For developers: the wallet asks how its mints are reached through `Reachability` (`core:wallet`), which replaces
   `Wallet`'s `connection` parameter (`Reachability.of(connection)` for the phone's connection alone). Tor answers it
   from its own module (`TorReach` in `core:tor`), which also holds what the screens say about Tor; `core:wallet` and

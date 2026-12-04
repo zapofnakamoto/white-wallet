@@ -69,6 +69,7 @@
     <string name="send_problem_no_amount">This invoice has no amount. Ask the recipient for one with an amount, or for their Lightning address.</string>
     <string name="send_problem_expired">This invoice has expired. Ask the recipient for a new one.</string>
     <string name="send_problem_unreachable">Couldn\'t connect. Nothing was paid. Try again later.</string>
+    <string name="send_problem_tor_failed">Couldn\'t connect to Tor. Nothing was paid. Try again later.</string>
     <!-- Before the user tries, while the phone has no connection: on Send, and on sending as a link. -->
     <string name="send_offline">You\'re offline. Connect to send.</string>
     <string name="send_problem_payee_refused">The recipient\'s wallet didn\'t accept this. Check the address.</string>
