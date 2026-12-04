@@ -209,6 +209,37 @@ class TorLifecycleTest {
     }
 
     @Test
+    fun aStartThatEndsWithoutTorWhileThePhoneIsOfflineIsNotAFailure() = runTest {
+        val engine = FakeTorEngine(throws = true)
+        val tor =
+            TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, offline = offline, startOfflineWaitMillis = 30_000)
+        val hold = tor.hold()
+        val asked = async { tor.ask() }
+        advanceTimeBy(500)
+        // Offline before the start has ended, and not yet for long enough to give it up.
+        offline.value = true
+        assertEquals(TorAnswer.Offline, asked.await())
+        assertEquals(TorStatus.Off, tor.status.value, "says nothing about Tor")
+        assertFalse(tor.failedLately())
+        hold.close()
+    }
+
+    @Test
+    fun aTorThatRunsAnswersNothingWhileThePhoneIsOffline() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val hold = tor.hold()
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks())
+        offline.value = true
+        assertEquals(TorAnswer.Offline, tor.ask(), "nothing gets through it now")
+        assertEquals(TorStatus.Ready, tor.status.value)
+        offline.value = false
+        assertEquals(SocksAddress("127.0.0.1", 9050), tor.socks())
+        assertEquals(1, engine.starts)
+        hold.close()
+    }
+
+    @Test
     fun goingOfflineLeavesATorThatRunsAlone() = runTest {
         val engine = FakeTorEngine()
         val tor = tor(engine)

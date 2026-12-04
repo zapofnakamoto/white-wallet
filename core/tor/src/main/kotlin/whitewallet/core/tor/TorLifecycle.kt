@@ -205,13 +205,14 @@ class TorLifecycle(
         }
 
         private fun needed(answer: CompletableDeferred<TorAnswer>) {
-            address?.let {
-                answer.complete(TorAnswer.At(it))
-                return
-            }
-            // Offline, Tor can't start: no start, and no wait for one.
+            // Offline, nothing gets through a Tor that runs (it would wait in it for a path that can't be built), and Tor can't
+            // start: refused at once. Only a start under way is waited for, which is given up if the phone stays offline.
             if (starting == null && offline.value) {
                 answer.complete(TorAnswer.Offline)
+                return
+            }
+            address?.let {
+                answer.complete(TorAnswer.At(it))
                 return
             }
             waiting += answer
@@ -248,18 +249,22 @@ class TorLifecycle(
 
         private suspend fun started(at: SocksAddress?) {
             starting = null
-            if (at == null) return stop(TorStatus.Failed)
+            if (at == null) return stopUnstarted()
             address = at
             failedAt = null
             state.value = TorStatus.Ready
-            answer(TorAnswer.At(at))
+            // Ready while the phone is offline (it knew the network from before): it stays, but nothing gets through it now.
+            answer(if (offline.value) TorAnswer.Offline else TorAnswer.At(at))
             if (holds == 0) beginGrace()
         }
 
         /** Tor ended by itself: while it started, the start failed; later, it is Off and the next request starts it again. */
         private suspend fun died() {
-            if (starting != null) stop(TorStatus.Failed) else if (address != null) stop(TorStatus.Off)
+            if (starting != null) stopUnstarted() else if (address != null) stop(TorStatus.Off)
         }
+
+        /** A start ended without Tor: failed, unless the phone is offline, which says nothing about Tor. */
+        private suspend fun stopUnstarted() = if (offline.value) stop(TorStatus.Off, TorAnswer.Offline) else stop(TorStatus.Failed)
 
         /** Tor is stopped, whatever it was doing, and stands at [status]; whoever waited for it gets [why] at once. */
         private suspend fun stop(status: TorStatus, why: TorAnswer = TorAnswer.NotStarted) {

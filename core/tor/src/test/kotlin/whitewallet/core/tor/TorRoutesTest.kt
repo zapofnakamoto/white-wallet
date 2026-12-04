@@ -106,6 +106,18 @@ class TorRoutesTest {
     }
 
     @Test
+    fun offlineNothingIsSentThroughATorThatRuns() = runTest {
+        val engine = FakeTorEngine()
+        val routes = routes(engine)
+        assertEquals(socks, routes.withRoute("mint.onion") { it })
+        offline.value = true
+        var sent = false
+        val refused = assertFailsWith<RouteRefused> { routes.withRoute("mint.onion") { sent = true } }
+        assertEquals(RouteRefused.Reason.Offline, refused.reason, "not sent into a Tor that can't build a path")
+        assertFalse(sent)
+    }
+
+    @Test
     fun offlineADirectRequestGoesOutAsBefore() = runTest {
         val engine = FakeTorEngine()
         offline.value = true
