@@ -31,12 +31,18 @@ fun TorLine(note: TorNote, onRetry: (() -> Unit)?) {
 }
 
 /**
+ * Whether [hostOrAddress] (a host, or `name@host`) is at a Tor-only host: where [TorOnlyAddressWarning] stands, nothing beside it says that
+ * anyone can pay there.
+ */
+fun torOnly(hostOrAddress: String): Boolean = Lnurl.isOnion(hostOrAddress.substringAfterLast('@'))
+
+/**
  * Under a home mint being chosen, or a Lightning address being shared, at a Tor-only host ([hostOrAddress]: a host, or `name@host`): most
  * payers' wallets can't reach it. Nothing for any other host.
  */
 @Composable
 fun TorOnlyAddressWarning(hostOrAddress: String, modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.Center) {
-    if (!Lnurl.isOnion(hostOrAddress.substringAfterLast('@'))) return
+    if (!torOnly(hostOrAddress)) return
     Text(
         stringResource(R.string.home_tor_only_warning),
         modifier,

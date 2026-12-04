@@ -60,6 +60,7 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletSuggestionChip
@@ -68,6 +69,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.screenLoaded
 import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torOnly
 import whitewallet.core.wallet.AddressProblem
 
 /**
@@ -435,6 +437,8 @@ private fun AddressAddedContent(address: String, onContinue: () -> Unit, modifie
 internal fun AddressReady(address: String) {
     Text(address, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     CopyShare(address, stringResource(R.string.claimed_copied))
+    // At a Tor-only mint, not anyone can pay it: the warning stands in place of the sentence saying so.
+    if (torOnly(address)) return TorOnlyAddressWarning(address)
     Text(
         stringResource(R.string.claimed_body),
         style = MaterialTheme.typography.bodyMedium,

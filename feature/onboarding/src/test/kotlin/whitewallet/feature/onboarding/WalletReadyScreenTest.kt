@@ -38,6 +38,20 @@ class WalletReadyScreenTest {
     }
 
     @Test
+    fun anAddressAtATorOnlyMintIsNotSaidToBePayableByAnyone() {
+        show(WalletReadyState(), address = "alice@2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion")
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertExists()
+        compose.onNodeWithText(text(R.string.claimed_body)).assertDoesNotExist()
+    }
+
+    @Test
+    fun anAddressElsewhereIsPayableByAnyone() {
+        show(WalletReadyState(), address = "alice@mint.example")
+        compose.onNodeWithText(text(R.string.claimed_body)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertDoesNotExist()
+    }
+
+    @Test
     fun theFirstWalletIsReadyWithoutNamingIt() {
         show(WalletReadyState())
         assertEquals(listOf(Anchor.WalletReady to WalletStatus.Done(0)), decorated.distinct())

@@ -59,6 +59,7 @@ import whitewallet.core.designsystem.amountInputLabel
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torOnly
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.InvoiceStatus
 import whitewallet.core.wallet.NoHome
@@ -283,7 +284,8 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium,
         )
-    } else {
+    } else if (!torOnly(address)) {
+        // Not at a Tor-only mint, where the warning above says most wallets can't pay the address.
         Text(stringResource(R.string.receive_hint), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
     }
     mintLine()
