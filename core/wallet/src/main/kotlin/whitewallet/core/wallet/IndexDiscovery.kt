@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import whitewallet.core.model.OutputRef
 import whitewallet.lnurlcash.spendDomain
 
@@ -32,14 +33,70 @@ data class IndexHealth(val next: Long, val highestUsed: Long, val lastVerifiedAt
  * One refresh or scan, as far as how many lookups each mint gets at once: [WalletSettings.scanLookupsAtOnce], until one of several gets no
  * answer, perhaps one too many for the mint. That mint is asked one at a time for the rest of the run, on every chain and account; another
  * mint isn't. Nothing is kept: the next run tries them at once again.
+ *
+ * A mint may rate-limit a scan (`rate limited`, LUD-26 "Recovery"). A [patient] run, a scan the user waits for, then waits ([waitFor]) and
+ * asks that key again, one at a time; [onWaiting] is told the mint before each wait. Any other run takes it as no answer: that key again,
+ * alone, and one at a time from there.
  */
-internal class LookupRun(private val atOnce: Int) {
+internal class LookupRun(
+    private val settings: WalletSettings,
+    private val patient: Boolean = false,
+    private val onWaiting: (host: String) -> Unit = {},
+) {
     private val oneAtATime: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val nextWait = ConcurrentHashMap<String, Long>()
+    private val waited = ConcurrentHashMap<String, Long>()
 
-    fun atOnce(host: String): Int = if (host in oneAtATime) 1 else atOnce
+    fun atOnce(host: String): Int = if (host in oneAtATime) 1 else settings.scanLookupsAtOnce
 
     fun oneAtATime(host: String) {
         oneAtATime += host
+    }
+
+    /**
+     * After [host] answered `rate limited`: waits ([WalletSettings.scanRateLimitedFirstWaitMillis], doubling each time, and never longer
+     * than [WalletSettings.scanRateLimitedLongestWaitMillis]) and is true, for the key to be asked again; false, without waiting, if the
+     * run isn't [patient] or already waited [WalletSettings.scanRateLimitedMaxWaitMillis] for this mint since its last answer ([answered]).
+     */
+    suspend fun waitFor(host: String): Boolean {
+        if (!patient) return false
+        val before = waited[host] ?: 0
+        if (before >= settings.scanRateLimitedMaxWaitMillis) return false
+        val next = nextWait[host] ?: settings.scanRateLimitedFirstWaitMillis
+        val wait = minOf(next, settings.scanRateLimitedLongestWaitMillis, settings.scanRateLimitedMaxWaitMillis - before)
+        oneAtATime(host)
+        onWaiting(host)
+        delay(wait)
+        waited[host] = before + wait
+        nextWait[host] = (wait * 2).coerceAtMost(settings.scanRateLimitedLongestWaitMillis)
+        return true
+    }
+
+    /**
+     * [host] answered a lookup: the next `rate limited` starts a new stretch, waited for from the first wait on. A long scan at a mint that
+     * limits it again and again goes on for as long as the mint answers in between.
+     */
+    fun answered(host: String) {
+        nextWait -= host
+        waited -= host
+    }
+}
+
+/**
+ * What a scan the user waits for shows, mint by mint: [onProgress] is told each step ([report]), and the last one again with
+ * [ScanProgress.mintAskedToWait] while its [run] waits for a mint that answers `rate limited`. One [run] for the whole scan.
+ */
+internal class ScanReport(settings: WalletSettings, private val onProgress: (host: String, ScanProgress) -> Unit) {
+    private val shown = ConcurrentHashMap<String, ScanProgress>()
+
+    val run = LookupRun(settings, patient = true) { host -> onProgress(host, last(host).copy(mintAskedToWait = true)) }
+
+    /** What [host] showed last; nothing looked up yet, if it showed nothing. */
+    fun last(host: String): ScanProgress = shown[host] ?: ScanProgress(emptyList())
+
+    fun report(host: String, progress: ScanProgress) {
+        shown[host] = progress
+        onProgress(host, progress)
     }
 }
 
@@ -71,7 +128,7 @@ internal class IndexDiscovery(private val wallet: Wallet) {
         host: String,
         set: KeySet,
         gap: Int = wallet.settings.scanStopAfterUnusedKeys,
-        run: LookupRun = LookupRun(wallet.settings.scanLookupsAtOnce),
+        run: LookupRun = LookupRun(wallet.settings),
         from: Long? = null,
         onProbe: suspend (index: Long, KeyProbe) -> Unit = { _, _ -> },
     ): DiscoveryResult {
@@ -104,11 +161,14 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                         // Nothing more is asked of this mint until its key matches.
                         return DiscoveryResult(kept(), checked, imported, MINT_KEY_CHANGED, refused = true, keyChanged = true)
                     }
+                // Rate limited: that key again, after a wait, if the run waits. If not, as any lookup that got no answer.
+                if (probe is KeyProbe.Failed && probe.rateLimited && run.waitFor(host)) break
                 // One of several lookups failed, perhaps one too many for the mint: that key again, alone, before giving up.
                 if (probe is KeyProbe.Failed && atOnce > 1) {
                     run.oneAtATime(host)
                     break
                 }
+                if (probe !is KeyProbe.Failed) run.answered(host)
                 checked++
                 onProbe(index, probe)
                 when (probe) {
@@ -165,11 +225,13 @@ internal class IndexDiscovery(private val wallet: Wallet) {
                     } catch (e: MintKeyChangedException) {
                         return false
                     }
+                if (probe is KeyProbe.Failed && probe.rateLimited && run.waitFor(mint.host)) break
                 if (probe is KeyProbe.Failed) {
                     if (atOnce == 1) return false
                     run.oneAtATime(mint.host)
                     break
                 }
+                run.answered(mint.host)
                 onProbe(probe)
                 next++
             }

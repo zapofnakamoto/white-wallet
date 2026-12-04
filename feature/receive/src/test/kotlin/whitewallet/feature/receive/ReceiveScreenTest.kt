@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import whitewallet.core.designsystem.MINT_KEY_WARNING_TAG
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.InvoiceRequest
 import whitewallet.core.wallet.InvoiceStatus
 import whitewallet.core.wallet.NoHome
@@ -149,6 +150,15 @@ class ReceiveScreenTest {
     }
 
     @Test
+    fun withConnectThroughTorOnAMintNotAnsweringIsSaidNotToAnswerOverTor() {
+        var state by mutableStateOf(ReceiveState("alice@mint.example", addressMintNotAnswering = true, overTor = true))
+        compose.setContent { ReceiveScreen(state, onBack = {}, onClaim = {}) }
+        compose.onNodeWithText(text(R.string.receive_address_mint_silent_tor, "mint.example")).assertExists()
+        state = ReceiveState(address = null, amountText = "21", problem = InvoiceProblem.MintNotAnswering("home.example"), overTor = true)
+        compose.onNodeWithText(text(R.string.receive_invoice_mint_silent_tor, "home.example")).assertExists()
+    }
+
+    @Test
     fun anInvoiceTheHomeMintDidNotAnswerForNamesIt() {
         var state by
             mutableStateOf(ReceiveState(address = null, amountText = "21", problem = InvoiceProblem.MintNotAnswering("home.example")))
@@ -256,6 +266,46 @@ class ReceiveScreenTest {
         compose.onNodeWithText(text(R.string.receive_hint)).assertDoesNotExist()
         compose.onNodeWithText(text(DesignR.string.details)).performScrollTo().performClick()
         assertEquals(listOf("home.example"), opened)
+    }
+
+    @Test
+    fun anAddressAtATorOnlyMintWarnsThatMostWalletsCantPayIt() {
+        compose.setContent {
+            ReceiveScreen(ReceiveState("alice@2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"), onBack = {}, onClaim = {})
+        }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.receive_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun anAddressElsewhereHasNoTorWarning() {
+        compose.setContent { ReceiveScreen(ReceiveState("alice@mint.example"), onBack = {}, onClaim = {}) }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.receive_hint)).assertExists()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        compose.setContent {
+            ReceiveScreen(
+                ReceiveState(address = null, amountText = "21", offline = true, tor = TorNote.Connecting(15)),
+                onBack = {},
+                onClaim = {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 15)).assertExists()
+        compose.onNodeWithText(text(R.string.receive_invoice_offline)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.receive_invoice_create)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Making the invoice is the way to try again: it starts Tor again.
+        compose.setContent {
+            ReceiveScreen(ReceiveState(address = null, amountText = "21", tor = TorNote.Failed), onBack = {}, onClaim = {})
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.receive_invoice_create)).assertIsEnabled()
     }
 
     @Test

@@ -61,7 +61,7 @@ abstract class AddMintTest {
                     credit(words, other, KeySet.Share(0), 0, SATS) +
                     credit(words, other, KeySet.Share(2), 1, SATS)
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(words)).accountId
+            val id = phone.restore(words).accountId
             assertEquals(onHome, phone.balance())
 
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
@@ -82,7 +82,7 @@ abstract class AddMintTest {
             val onHome = credit(words, home, KeySet.Wallet, 0, SATS)
             val found = credit(words, other, KeySet.Change, 0, SATS, account = 1)
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(words, host = null)).accountId
+            val id = phone.restore(words, host = null).accountId
             assertEquals(0, phone.balance())
             assertNull(phone.store.homeOf(id))
             assertEquals(false, phone.wallet.hasMint.first())
@@ -105,7 +105,7 @@ abstract class AddMintTest {
             val first = credit(words, home, KeySet.Wallet, 0, SATS)
             val second = credit(words, home, KeySet.Change, 0, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words, host = null))
+            phone.restore(words, host = null)
             val reports = mutableListOf<ScanProgress>()
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(home, onProgress = { reports += it }))
 
@@ -125,7 +125,7 @@ abstract class AddMintTest {
     fun `a preview writes nothing, and the mint is only added with the key it showed`() =
         runBlocking<Unit> {
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(phrase(), host = null)).accountId
+            val id = phone.restore(phrase(), host = null).accountId
             val preview = assertIs<MintPreview.Ready>(phone.wallet.previewMint(other))
             assertNotNull(preview.signingKey)
             assertTrue(preview.keyAnswered)
@@ -146,13 +146,15 @@ abstract class AddMintTest {
         runBlocking<Unit> {
             val discovery = Requests.serviceWithdrawDiscoveryUrl(other)
             var answer: (Interceptor.Chain) -> Response = { Regtest.dropped() }
+            // A mint on fd80cdd also shows its key on its payRequest, which the wallet falls back to (MintKeyTest): kept out here.
             val phone =
                 Fresh(
                     Interceptor { chain ->
-                        if (chain.request().url.toString() == discovery) answer(chain) else chain.proceed(chain.request())
+                        if (chain.request().url.toString() == discovery) answer(chain)
+                        else Regtest.withoutSigningKey(chain.proceed(chain.request()))
                     }
                 )
-            assertIs<RestoreResult.Restored>(phone.restore(phrase(), host = null))
+            phone.restore(phrase(), host = null)
 
             val dropped = assertIs<MintPreview.Ready>(phone.wallet.previewMint(other))
             assertNull(dropped.signingKey)
@@ -191,7 +193,7 @@ abstract class AddMintTest {
     fun `a mint with nothing of the phrase is added, and nothing is found`() =
         runBlocking<Unit> {
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(phrase())).accountId
+            val id = phone.restore(phrase()).accountId
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
             assertNotNull(phone.store.mint(other))
             assertEquals(0, phone.balance())
@@ -205,7 +207,7 @@ abstract class AddMintTest {
             val words = phrase()
             val first = credit(words, other, KeySet.Share(0), 0, SATS)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
 
             val next = credit(words, other, KeySet.Share(0), 1, SATS)
@@ -222,7 +224,7 @@ abstract class AddMintTest {
             val first = credit(words, other, KeySet.Wallet, 0, SATS)
             val found = credit(words, other, KeySet.Wallet, 0, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             phone.store.setActiveAccount(phone.ids().getValue(1))
 
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
@@ -236,7 +238,7 @@ abstract class AddMintTest {
             val words = phrase()
             val found = credit(words, other, KeySet.Wallet, 0, SATS, account = 1)
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(words)).accountId
+            val id = phone.restore(words).accountId
             assertEquals(setOf(0L), phone.ids().keys)
 
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
@@ -255,14 +257,14 @@ abstract class AddMintTest {
             val words = phrase()
             credit(words, other, KeySet.Wallet, 0, SATS, account = 2)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
             assertEquals(setOf(0L), phone.ids().keys, "account 1 is unused: the scan stops there")
 
             val single = phrase()
             credit(single, other, KeySet.Wallet, 0, SATS, account = 1)
             val one = Fresh(maxAccounts = 1)
-            assertIs<RestoreResult.Restored>(one.restore(single))
+            one.restore(single)
             assertIs<ConnectResult.Connected>(one.wallet.addMint(other))
             assertEquals(setOf(0L), one.ids().keys)
         }
@@ -275,7 +277,7 @@ abstract class AddMintTest {
             credit(words, home, KeySet.Change, 0, SATS, account = 2)
             val found = credit(words, other, KeySet.Wallet, 0, SATS, account = 2)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(setOf(0L, 1L, 2L), phone.ids().keys)
 
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
@@ -290,8 +292,8 @@ abstract class AddMintTest {
             credit(words, other, KeySet.Wallet, 0, SATS)
             credit(words, other, KeySet.Wallet, 0, SATS, account = 1)
             val phone = Fresh()
-            val left = assertIs<RestoreResult.Restored>(phone.restore(words)).accountId
-            val active = assertIs<RestoreResult.Restored>(phone.restore(phrase())).accountId
+            val left = phone.restore(words).accountId
+            val active = phone.restore(phrase()).accountId
 
             assertIs<ConnectResult.Connected>(phone.wallet.addMint(other))
             assertEquals(0, phone.store.allNotes().count { it.host == other })
@@ -305,7 +307,7 @@ abstract class AddMintTest {
             val words = phrase()
             credit(words, other, KeySet.Share(0), 0, SATS)
             val phone = Fresh()
-            val id = assertIs<RestoreResult.Restored>(phone.restore(words)).accountId
+            val id = phone.restore(words).accountId
             // Shares 1 and 2 went to addresses nobody paid: they look unused, and must not be given out again.
             phone.store.setKeyIndex(id, spendDomain(other), KeyCounter.Shares, 3)
 
@@ -320,7 +322,7 @@ abstract class AddMintTest {
             val msat = credit(words, other, KeySet.Wallet, 0, SATS)
             var answering = true
             val phone = Fresh(onLookup(other) { chain -> if (answering) chain.proceed(chain.request()) else throw IOException("dropped") })
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
 
             answering = false
             val failed = assertIs<ConnectResult.Failed>(phone.wallet.addMint(other))
@@ -353,7 +355,7 @@ abstract class AddMintTest {
                     onLookup(other) { chain -> if (++lookups > limit) throw IOException("dropped") else chain.proceed(chain.request()) },
                     settings = WalletSettings(scanStopAfterUnusedShares = 3, scanLookupsAtOnce = 1),
                 )
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
 
             limit = 2
             assertIs<ConnectResult.Failed>(phone.wallet.addMint(other))
@@ -383,7 +385,7 @@ abstract class AddMintTest {
                         chain.proceed(chain.request())
                     }
                 )
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
 
             assertIs<ConnectResult.Failed>(phone.wallet.addMint(other))
             assertEquals(mapOf(0L to 0L, 1L to msat), phone.balances())
@@ -397,7 +399,7 @@ abstract class AddMintTest {
     fun `a mint that refuses a lookup stays, its scan unfinished`() =
         runBlocking<Unit> {
             val phone = Fresh(onLookup(other) { chain -> Regtest.answer(chain, """{"status":"ERROR","reason":"not today"}""") })
-            assertIs<RestoreResult.Restored>(phone.restore(phrase()))
+            phone.restore(phrase())
             val failed = assertIs<ConnectResult.Failed>(phone.wallet.addMint(other))
             assertIs<OnboardResult.MintInvalid>(failed.result)
             assertEquals(MintScan.Unfinished, phone.store.mint(other)?.scan)
@@ -409,7 +411,7 @@ abstract class AddMintTest {
             val words = phrase()
             val msat = credit(words, other, KeySet.Change, 0, SATS)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(MintScan.Finished, phone.store.mint(home)?.scan, "the restore looked through its mint")
             assertEquals(emptyList(), phone.wallet.unscannedMints.first())
 
@@ -436,7 +438,7 @@ abstract class AddMintTest {
             var answering = false
             val phone = Fresh(onLookup(other) { chain -> if (answering) chain.proceed(chain.request()) else throw IOException("dropped") })
             answering = true
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertIs<ConnectResult.Connected>(phone.wallet.connectMint(other))
             answering = false
             val more = credit(words, home, KeySet.Wallet, 5, SATS)
@@ -464,7 +466,7 @@ abstract class AddMintTest {
             val msat = credit(words, home, KeySet.Wallet, 0, SATS)
             val kept = credit(words, home, KeySet.Change, 0, SATS)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(msat + kept, phone.balance())
 
             // The other phone spends it: renewed to a key of another phrase, as a payment from there would.
@@ -486,7 +488,7 @@ abstract class AddMintTest {
                         chain.proceed(chain.request())
                     }
                 )
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
 
             adding = launch(Dispatchers.Default) { phone.wallet.addMint(other) }
             adding.join()
@@ -516,7 +518,12 @@ abstract class AddMintTest {
                 maxAccounts = maxAccounts,
             )
 
-        suspend fun restore(words: List<String>, host: String? = home) = wallet.restore(words.joinToString(" "), host, "Restored")
+        /** The phrase alone ([host] null), or with its mint added and looked through, as the app's setup goes on. */
+        suspend fun restore(words: List<String>, host: String? = home): RestoredAt {
+            val phrase = words.joinToString(" ")
+            if (host != null) return wallet.restoreAt(phrase, host, "Restored")
+            return RestoredAt(assertIs<RestoreResult.Restored>(wallet.restore(phrase, "Restored")).accountId, 0, 0)
+        }
 
         suspend fun balance(): Long = wallet.balanceMsat.first()
 

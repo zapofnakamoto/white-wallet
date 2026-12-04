@@ -10,6 +10,7 @@ import whitewallet.core.model.OperationType
 import whitewallet.lnurl.Bolt11
 import whitewallet.lnurl.LnurlResponse
 import whitewallet.lnurl.string
+import whitewallet.lnurlcash.protocol.MintFee
 import whitewallet.lnurlcash.protocol.MintingPayRequest
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.protocol.RejectionKind
@@ -170,7 +171,7 @@ internal class InvoiceReceiver(private val wallet: Wallet) {
      * journaled before it is handed out.
      */
     suspend fun request(accountId: String, host: String, pay: MintingPayRequest, amountMsat: Long): InvoiceRequest {
-        val expected = pay.fee?.noteValue(amountMsat) ?: amountMsat
+        val expected = MintFee.expectedNoteMsat(pay.fee, amountMsat)
         if (amountMsat < pay.pay.minSendable || amountMsat > pay.pay.maxSendable || expected <= 0) {
             return InvoiceRequest.OutOfRange(pay.pay.minSendable, pay.pay.maxSendable)
         }

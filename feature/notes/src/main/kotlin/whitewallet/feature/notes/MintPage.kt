@@ -48,6 +48,7 @@ import whitewallet.core.designsystem.WalletNoteFace
 import whitewallet.core.designsystem.WalletNoteGroupHeader
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.model.Note
 import whitewallet.core.wallet.NoteAction
@@ -180,7 +181,7 @@ private fun NoteRow(note: Note, state: NotesState, actions: NotesActions) {
         statusText = noteStatusText(status),
         statusIcon = noteStatusIcon(status),
         age = recentTime(note.updatedAtMillis),
-        mint = note.host,
+        mint = shortenedOnion(note.host),
         host = note.host,
         trusted = state.mints.any { it.host == note.host && it.trusted },
         selected = selected,

@@ -28,7 +28,7 @@ fun KeyChangedCard(host: String, remembered: String?, presented: String?, onAcce
     WalletCard(tone = Tone.Warning, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             val color = MaterialTheme.colorScheme.onErrorContainer
-            Text(stringResource(R.string.mint_key_changed, host), color = color)
+            Text(stringResource(R.string.mint_key_changed, shortenedOnion(host)), color = color)
             for ((label, key) in listOf(R.string.mint_key_remembered to remembered, R.string.mint_key_new to presented)) {
                 if (key == null) continue
                 Text(

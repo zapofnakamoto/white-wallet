@@ -24,6 +24,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,6 +57,7 @@ import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.NotCollected
 import whitewallet.core.wallet.NoteAction
 import whitewallet.core.wallet.NoteProblem
@@ -67,6 +69,20 @@ class NotesScreenTest {
 
     private fun note(id: String, host: String, sats: Long, state: NoteState = NoteState.Outstanding, certified: Boolean = true) =
         Note(id, "a", host, NoteKind.KeyPath, 0, id.hashCode().toLong() and 0xff, sats * 1000, if (certified) "cs1" else null, state, 0)
+
+    @Test
+    fun anOnionMintsNameIsShortOnItsPileAndOnItsPage() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        val mints = listOf(MintNotes(onion, true, listOf(note("t1", onion, 1_000), note("t2", onion, 2_000))))
+        var shown by mutableStateOf(state({ it.copy(mints = mints) }))
+        compose.setContent { NotesContent(shown, NotesActions()) }
+        compose.onAllNodesWithText(onion, substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("2gzyxa5ihm\u2026wid.onion", substring = true).onFirst().assertExists()
+        shown = state({ it.copy(mints = mints) }, onPage(onion))
+        compose.waitForIdle()
+        compose.onAllNodesWithText(onion, substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("2gzyxa5ihm\u2026wid.onion", substring = true).onFirst().assertExists()
+    }
 
     private val home = listOf(note("h1", "home.example", 30_000), note("h2", "home.example", 15_000))
     private val other = listOf(note("o1", "other.example", 2_000), note("o2", "other.example", 430, certified = false))
@@ -970,6 +986,17 @@ class NotesScreenTest {
         compose.setContent { NotesContent(NotesState(loaded = true, received = listOf(gone)), NotesActions()) }
         compose.onNodeWithText("1 note").assertExists()
         compose.onNodeWithText("₿0 · ", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        val s =
+            state({
+                it.copy(notAnsweringHosts = setOf("other.example"), offline = true, tor = TorNote.Connecting(35), attentionOpen = true)
+            })
+        compose.setContent { NotesContent(s, NotesActions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 35)).assertExists()
+        compose.onNodeWithText(text(R.string.notes_attention_offline)).assertDoesNotExist()
     }
 
     @Test

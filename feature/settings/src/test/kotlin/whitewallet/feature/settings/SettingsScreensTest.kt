@@ -35,6 +35,7 @@ import whitewallet.core.model.Account
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Mint
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.AddressShare
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.KeySet
@@ -69,6 +70,42 @@ class SettingsScreensTest {
         }
         compose.onNodeWithText(text(R.string.mint_reachable)).assertExists()
         compose.onNodeWithText("₿999 in 1 note").assertExists()
+    }
+
+    @Test
+    fun aMintsWebsiteOpensInTheBrowser() {
+        compose.setContent {
+            MintDetailsScreen(MintDetailsState(details(MintDetails.Reachability.Reachable), loading = false), onBack = {}, onRefresh = {})
+        }
+        compose.onNodeWithText("https://mint.example").assertExists()
+        compose.onNodeWithText(text(R.string.mint_open)).assertExists()
+    }
+
+    @Test
+    fun aMintReachedThroughTorShowsItsWebsiteWithNoWayToOpenItOutsideTor() {
+        compose.setContent {
+            MintDetailsScreen(
+                MintDetailsState(details(MintDetails.Reachability.Reachable), loading = false, throughTor = true),
+                onBack = {},
+                onRefresh = {},
+            )
+        }
+        // The browser doesn't use the app's Tor: the address is there to read, the app doesn't open it.
+        compose.onNodeWithText("https://mint.example").assertExists()
+        compose.onNodeWithText(text(R.string.mint_open)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTorOnlyMintsWebsiteIsShownAsItIsReached() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        compose.setContent {
+            MintDetailsScreen(
+                MintDetailsState(details(MintDetails.Reachability.Reachable).copy(host = onion), loading = false, throughTor = true),
+                onBack = {},
+                onRefresh = {},
+            )
+        }
+        compose.onNodeWithText("http://$onion").assertExists()
     }
 
     @Test
@@ -590,6 +627,34 @@ class SettingsScreensTest {
         trustSwitch().assertIsOff().assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.mints_default_home)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.mints_untrusted_default)).assertDoesNotExist()
+    }
+
+    @Test
+    fun mintDetailsTorStartingShowsPercent() {
+        compose.setContent {
+            MintDetailsScreen(
+                trustPage(info(default = TrustDefault.Home), MintDetails.Reachability.Unreachable)
+                    .copy(offline = true, tor = TorNote.Connecting(50)),
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 50)).assertExists()
+        compose.onNodeWithText(text(R.string.mint_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun mintDetailsTorFailedSaysSo() {
+        // Checking the mint again is the page's refresh: it starts Tor again.
+        compose.setContent {
+            MintDetailsScreen(
+                trustPage(info(default = TrustDefault.Home), MintDetails.Reachability.Unreachable).copy(tor = TorNote.Failed),
+                {},
+                {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.mint_unreachable)).assertDoesNotExist()
     }
 
     @Test

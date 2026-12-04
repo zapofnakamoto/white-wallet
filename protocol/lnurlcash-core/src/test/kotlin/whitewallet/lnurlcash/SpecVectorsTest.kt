@@ -5,6 +5,7 @@ package whitewallet.lnurlcash
 import fr.acinq.bitcoin.ByteVector
 import fr.acinq.bitcoin.ByteVector32
 import fr.acinq.bitcoin.Crypto
+import fr.acinq.bitcoin.DeterministicWallet
 import fr.acinq.bitcoin.PrivateKey
 import fr.acinq.bitcoin.PublicKey
 import fr.acinq.secp256k1.Hex
@@ -18,17 +19,20 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import whitewallet.testkit.SpecRevision
 import whitewallet.testkit.Vectors
 import whitewallet.testkit.arr
 import whitewallet.testkit.long
+import whitewallet.testkit.longOrNull
 import whitewallet.testkit.obj
 import whitewallet.testkit.objects
 import whitewallet.testkit.str
 
-/** LUD-25/26 vectors published in the spec PR itself. */
+/** LUD-25/26 vectors published in the spec PR itself: the pinned revision, and as `92e430f - …` the one before it. */
 class SpecVectorsTest {
     private val lud25 = Vectors.spec("25-vectors.json")
     private val lud26 = Vectors.spec("26-vectors.json")
+    private val lud25At92e430f = Vectors.spec("25-vectors.json", SpecRevision.R92e430f)
 
     @Test fun `key path spend`() = keyPathSpend(lud25)
 
@@ -51,9 +55,13 @@ class SpecVectorsTest {
         assertFalse(parsed.verify("other.example"), "a ck1 must fail at any other domain")
     }
 
-    @Test
-    fun certificates() {
-        val v = lud25.obj("certificates")
+    @Test fun certificates() = certificates(lud25)
+
+    @Test fun `92e430f - certificates`() = certificates(lud25At92e430f)
+
+    /** `cs1` cases: fd80cdd's carry `t`, 92e430f's don't; each verifies only against the message of its own form. */
+    private fun certificates(vectors: JsonObject) {
+        val v = vectors.obj("certificates")
         val mintKey = PrivateKey.fromHex(v.str("service_sk"))
         val mintPubkey = PublicKey.fromHex(v.str("mintPubkey"))
         assertEquals(mintPubkey, mintKey.publicKey())
@@ -61,28 +69,40 @@ class SpecVectorsTest {
         val domain = v.str("domain")
         for (c in v.objects("cases")) {
             val amount = c.long("amount_msat")
-            assertEquals(c.str("message"), Certificates.message(domain, amount, q))
+            val t = c.longOrNull("t")
+            assertEquals(c.str("message"), Certificates.message(domain, amount, q, t))
             assertEquals(c.str("digest"), Hex.encode(Certificates.digest(c.str("message"))))
             val cs1 = assertNotNull(Cs1.decode(c.str("cs1")))
             assertEquals(amount, cs1.amountMsat)
+            assertEquals(t, cs1.signedAt)
             assertEquals(c.str("signature"), cs1.signature.toHex())
             assertTrue(Certificates.verify(cs1, domain, q, mintPubkey))
             assertFalse(Certificates.verify(cs1.copy(amountMsat = amount + 1), domain, q, mintPubkey))
             assertFalse(Certificates.verify(cs1, "other.example", q, mintPubkey), "a certificate names one mint")
-            assertEquals(c.str("cs1"), Certificates.sign(domain, amount, q, mintKey).encode())
+            if (t != null) {
+                assertFalse(Certificates.verify(cs1.copy(signedAt = t + 1), domain, q, mintPubkey), "t is signed")
+                assertFalse(Certificates.verify(cs1.copy(signedAt = null), domain, q, mintPubkey), "nor read without its t")
+            } else {
+                assertFalse(Certificates.verify(cs1.copy(signedAt = 1_800_000_000), domain, q, mintPubkey), "nor given a t")
+            }
+            assertEquals(c.str("cs1"), Certificates.sign(domain, amount, q, mintKey, t).encode())
         }
     }
 
-    @Test
-    fun `bearer note`() {
-        val v = lud25.obj("bearer_note")
+    @Test fun `bearer note`() = bearerNoteCertified(lud25)
+
+    @Test fun `92e430f - bearer note`() = bearerNoteCertified(lud25At92e430f)
+
+    private fun bearerNoteCertified(vectors: JsonObject) {
+        val v = vectors.obj("bearer_note")
         bearerNote(v)
         val cert = v.obj("certificate")
         val cs1 = assertNotNull(Cs1.decode(cert.str("cs1")))
+        assertEquals(cert.longOrNull("t"), cs1.signedAt)
         val q = ByteVector32(v.str("Q"))
-        val domain = lud25.obj("certificates").str("domain")
-        assertEquals(cert.str("message"), Certificates.message(domain, cs1.amountMsat, q))
-        val mintPubkey = PublicKey.fromHex(lud25.obj("certificates").str("mintPubkey"))
+        val domain = vectors.obj("certificates").str("domain")
+        assertEquals(cert.str("message"), Certificates.message(domain, cs1.amountMsat, q, cs1.signedAt))
+        val mintPubkey = PublicKey.fromHex(vectors.obj("certificates").str("mintPubkey"))
         assertTrue(Certificates.verify(cs1, domain, q, mintPubkey))
     }
 
@@ -191,6 +211,54 @@ class SpecVectorsTest {
         val unregister = r.obj("unregister")
         assertEquals(unregister.str("message"), AddressProof.unregisterMessage(domain, username))
         assertEquals(unregister.str("sig"), AddressProof.unregister(share1, domain, username))
+    }
+
+    @Test
+    fun `a timelocked note`() {
+        val v = lud25.obj("timelock_note")
+        val q = ByteVector32(v.str("Q"))
+        assertEquals(v.str("cp1"), Cp1.encode(q))
+        for (s in v.objects("spends")) {
+            val spend = assertIs<Spend.Script>(Spend.parse(s.str("cw1")))
+            assertEquals(q, spend.q, "the control block names Q")
+            assertEquals(s.long("locktime"), spend.cw1.lockTime)
+            assertEquals(s.long("sequence"), spend.cw1.sequence)
+            assertEquals(v.str("leaf"), spend.cw1.script.toHex())
+            assertEquals(v.str("control_block"), spend.cw1.controlBlock.toHex())
+            // The script's own check: a spend that claims T opens the note (the mint then weighs the claim against its clock), one that
+            // claims an earlier time never does, whatever the clock.
+            val opens = s.obj("expect").values.any { it.jsonPrimitive.content == "accepted" }
+            assertEquals(opens, spend.verify(v.str("domain")), "locktime ${s.long("locktime")}")
+            assertFalse(spend.verify("other.example"))
+        }
+    }
+
+    @Test
+    fun `descriptors name the paths derivation takes`() {
+        for (d in lud26.objects("derivation")) {
+            val indices = d.arr("d").map { it.jsonPrimitive.long }
+            // `(d_i − 2^31)h` for a hardened step, as BIP-386 writes it.
+            val root = "139h/" + indices.joinToString("/") { if (it >= 1L shl 31) "${it - (1L shl 31)}h" else "$it" }
+            for (a in d.objects("accounts")) {
+                for ((name, chain) in listOf("wallet" to 0, "change" to 1)) {
+                    val descriptor = a.obj(name).str("descriptor")
+                    assertTrue(descriptor.startsWith("rawtr(xprv"), descriptor)
+                    assertEquals(
+                        "/$root/${a.long("account")}h/$chain/*)",
+                        descriptor.substring(descriptor.indexOf('/')).substringBefore('#'),
+                    )
+                }
+                val seed = Hex.decode(d.str("seed"))
+                for (s in a.objects("shareable")) {
+                    val share = ServiceRoot.fromSeed(seed, d.str("domain")).account(a.long("account")).share(s.long("share"))
+                    val xpub = s.str("descriptor").removePrefix("rawtr(").substringBefore("/*)")
+                    assertEquals(s.str("cx1"), share.cx1())
+                    val decoded = DeterministicWallet.ExtendedPublicKey.decode(xpub).second
+                    assertEquals(share.xOnly, decoded.publicKey.xOnly().value, "the share's key, as an xpub of depth 0")
+                    assertEquals(0, decoded.depth)
+                }
+            }
+        }
     }
 
     @Test

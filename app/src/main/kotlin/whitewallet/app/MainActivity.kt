@@ -448,6 +448,7 @@ private fun WalletApp(
                 onAddMint = { open(Routes.ADD_MINT) },
                 onScanMints = { open(Routes.scanNotes(start = true)) },
                 onOpenMints = { open(Routes.MINTS) },
+                onOpenTor = { open(Routes.SECURITY) },
                 onOpenNotesAttention = if (notesPage) ({ open(Routes.NOTE_LIST_ATTENTION) }) else null,
                 menu =
                     brand.on(BrandScreenEntry.HomeMenu).map { screen ->

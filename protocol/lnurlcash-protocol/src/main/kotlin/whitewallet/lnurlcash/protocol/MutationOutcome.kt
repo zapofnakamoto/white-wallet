@@ -1,5 +1,6 @@
 package whitewallet.lnurlcash.protocol
 
+import java.util.Locale
 import kotlinx.serialization.json.JsonObject
 import whitewallet.lnurl.LnurlResponse
 import whitewallet.lnurl.string
@@ -41,23 +42,24 @@ public enum class RejectionKind {
 
     public companion object {
         /**
-         * The kind [reason] names, matched exactly (trimmed, case-sensitive): the spec's reasons and lnurl-mint's sentences. Never by a
-         * word in it: a mint may word any refusal freely, a timelock not reached ("cannot be spent before …") or its own trouble ("unknown
-         * error"), which says nothing about the note.
+         * The kind [reason] names, matched as a whole: the spec's reasons and lnurl-mint's sentences, in any letter case and with or
+         * without one full stop at the end (trimmed). Never by a word in it: a mint may word any refusal freely, a timelock not reached
+         * ("cannot be spent before …") or its own trouble ("unknown error"), which says nothing about the note.
          */
         public fun fromReason(reason: String?): RejectionKind =
-            when (reason?.trim()) {
+            when (reason?.trim()?.removeSuffix(".")?.lowercase(Locale.ROOT)) {
                 "already in use" -> AlreadyInUse
                 "pending" -> Pending
                 "rate limited" -> RateLimited
                 "insufficient value" -> InsufficientValue
                 "too many k1" -> TooManyK1
-                "Note already spent.",
-                "Invalid or already spent k1." -> Spent
-                "Unknown note.",
+                "note already spent",
+                "invalid or already spent k1" -> Spent
+                // "unknown note": the spec's own wording since lnurl/luds#301 fd80cdd; the others are lnurl-mint's.
+                "unknown note",
                 "k1 not found" -> NoteUnknown
-                "Cannot melt into an invoice this mint issued itself." -> OwnInvoice
-                "Invoice already used by an earlier melt - use a fresh one." -> InvoiceUsed
+                "cannot melt into an invoice this mint issued itself" -> OwnInvoice
+                "invoice already used by an earlier melt - use a fresh one" -> InvoiceUsed
                 else -> Other
             }
     }

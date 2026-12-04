@@ -23,6 +23,7 @@ import whitewallet.brand.ui.BrandDesign
 import whitewallet.brand.ui.DecorationContext
 import whitewallet.brand.ui.LocalBrandDesign
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.MintPreview
 import whitewallet.core.wallet.MintRefusal
 import whitewallet.core.wallet.OnboardResult
@@ -88,6 +89,67 @@ class AddMintScreenTest {
         show(pick.copy(offline = true))
         compose.onNodeWithText(text(R.string.add_mint_offline)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_next)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        show(pick.copy(offline = true, tor = TorNote.Connecting(30)))
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 30)).assertExists()
+        compose.onNodeWithText(text(R.string.add_mint_offline)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.add_mint_next)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Going on is the screen's own way to try again: it starts Tor again.
+        show(pick.copy(tor = TorNote.Failed))
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.add_mint_next)).assertIsEnabled()
+    }
+
+    @Test
+    fun addMintOnionWaitsForTor() {
+        show(pick.copy(host = "abcdef.onion", torOnly = true, busy = true, tor = TorNote.Connecting(70)))
+        compose.onNodeWithText(text(DesignR.string.tor_only)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 70)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.tor_first_connection)).assertExists()
+    }
+
+    @Test
+    fun anOnionMintInTheFieldIsShortenedInTheMiddle() {
+        val onion = MintOption.Suggested("2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion")
+        show(pick.copy(mintOptions = options + onion, selectedMint = onion, host = onion.host.orEmpty(), torOnly = true))
+        compose.onNodeWithText("2gzyxa5ihm…wid.onion").assertExists()
+    }
+
+    @Test
+    fun aClearnetMintSaysNothingAboutTor() {
+        show(pick)
+        compose.onNodeWithText(text(DesignR.string.tor_only)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTorOnlyMintBecomingHomeWarns() {
+        show(
+            pick.copy(
+                step = AddMintStep.Info,
+                preview = preview.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                becomesHome = true,
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun aTorOnlyMintAddedBesideTheHomeDoesNotWarn() {
+        show(
+            pick.copy(
+                step = AddMintStep.Info,
+                preview = preview.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                becomesHome = false,
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).assertDoesNotExist()
     }
 
     @Test
@@ -242,7 +304,7 @@ class AddMintScreenTest {
             AddMintActions(onTryAgain = { again++ }, onCancel = { cancelled++ }, onBack = { back++ }),
         )
         // Nothing was added, so nothing went wrong with a restore: the title stays the flow's own.
-        compose.onNodeWithText(text(R.string.add_mint_failed_title)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.scan_mint_unfinished)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.add_mint_title)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_failed_key)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_later)).assertDoesNotExist()
@@ -333,7 +395,7 @@ class AddMintScreenTest {
             pick.copy(step = AddMintStep.Result, preview = preview, failed = OnboardResult.NetworkError("timeout"), kept = true),
             AddMintActions(onAdd = { again++ }, onDone = { done++ }),
         )
-        compose.onNodeWithText(text(R.string.add_mint_failed_title)).assertExists()
+        compose.onNodeWithText(text(R.string.scan_mint_unfinished)).assertExists()
         compose.onNodeWithText(text(R.string.add_mint_failed_body)).assertExists()
         // The system's words for why are no one's to read.
         compose.onNodeWithText("timeout", substring = true).assertDoesNotExist()

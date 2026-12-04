@@ -12,6 +12,8 @@ import fr.acinq.bitcoin.Transaction
 import fr.acinq.bitcoin.TxHash
 import fr.acinq.bitcoin.TxIn
 import fr.acinq.bitcoin.TxOut
+import java.net.IDN
+import java.util.Locale
 
 /** The fixed, never-broadcast transaction every note is spent from (LUD-25 "The canonical spend transaction"). */
 public object CanonicalSpend {
@@ -37,7 +39,14 @@ public object CanonicalSpend {
 }
 
 /**
- * The domain a spend is bound to: the host's lowercase hostname, without scheme or port. Derivation (LUD-26) hashes the host exactly as
- * stored instead; see [ServiceRoot].
+ * The domain a spend, a certificate and derivation (LUD-26, [ServiceRoot]) commit to, from a host as stored (a URL's authority):
+ * lowercased, in A-label (punycode) form, without userinfo, port or trailing dot (LUD-25 at fd80cdd). An IPv6 host keeps its brackets.
  */
-public fun spendDomain(host: String): String = host.substringBefore(':').lowercase()
+public fun spendDomain(host: String): String {
+    val authority = host.substringAfterLast('@')
+    val name = if (authority.startsWith('[')) authority.substringBefore(']') + "]" else authority.substringBefore(':')
+    val bare = name.removeSuffix(".")
+    // Letters, digits and hyphens only (STD3): a fullwidth / ? # @ or : would turn into the ASCII one. A name that isn't so stays as it is.
+    val ascii = runCatching { IDN.toASCII(bare, IDN.ALLOW_UNASSIGNED or IDN.USE_STD3_ASCII_RULES) }.getOrDefault(bare)
+    return ascii.lowercase(Locale.ROOT)
+}

@@ -12,6 +12,7 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.model.Mint
 import whitewallet.core.model.RegisteredAddress
+import whitewallet.core.model.TorStatus
 import whitewallet.core.model.WalletGroup
 import whitewallet.core.model.WalletRecord
 import whitewallet.core.wallet.AddressEntry
@@ -283,6 +284,33 @@ private fun DerivedKeysPreview() =
 @Composable
 private fun SecuritySettingsPreview() = SecuritySettingsScreen(appLock = true, available = true, onBack = {}, onAppLock = {})
 
+/** "Connect through Tor" on, and Tor carrying the connections: said under the switch. */
+@WalletPreviews
+@Composable
+private fun SecurityTorConnectedPreview() =
+    SecuritySettingsScreen(
+        appLock = false,
+        available = true,
+        onBack = {},
+        connectThroughTor = true,
+        torStatus = TorStatus.Ready,
+        onAppLock = {},
+    )
+
+/** Switched off, with a mint reachable only through Tor: only that mint goes through Tor. */
+@WalletPreviews
+@Composable
+private fun SecurityTorMintsOnlyPreview() =
+    SecuritySettingsScreen(
+        appLock = false,
+        available = true,
+        onBack = {},
+        connectThroughTor = false,
+        torStatus = TorStatus.Ready,
+        torOnlyMints = true,
+        onAppLock = {},
+    )
+
 @WalletPreviews
 @Composable
 private fun AboutPreview() = AboutScreen(LocalAppName.current, versionName = "1.0.0", supportUrl = "https://support.example", onBack = {})
@@ -499,6 +527,12 @@ private fun MintsKeyChangedPreview() =
 @WalletPreviews
 @Composable
 private fun MintsHomeKeyChangedPreview() = MintsWith(mintsState.copy(home = mintsState.home?.copy(keyChanged = true, trusted = false)))
+
+/** A Tor-only home: its onion name shortened, its "Tor" label in the card's ink. */
+@WalletPreviews
+@Composable
+private fun MintsOnionHomePreview() =
+    MintsWith(mintsState.copy(home = mintsState.home?.copy(host = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion")))
 
 /** No home: the way to choose one in the home card's place, the mints below. */
 @WalletPreviews

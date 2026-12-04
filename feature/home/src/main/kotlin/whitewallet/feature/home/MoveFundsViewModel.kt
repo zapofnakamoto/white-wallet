@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.AccountSummary
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.MintKeyChangedException
 import whitewallet.core.wallet.MoveCheck
@@ -41,6 +42,8 @@ data class MoveFundsState(
     val addsMints: List<String> = emptyList(),
     /** A move that can't be whole, as its mints said before any of it was made: for the user to decide whether what can move still does. */
     val partial: MoveCheck? = null,
+    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor. */
+    val overTor: Boolean = false,
 ) {
     /** With several wallets, an account's name alone doesn't say whose money this is: each is shown under its wallet. */
     val showWallets: Boolean
@@ -77,7 +80,9 @@ private data class Input(
 )
 
 @HiltViewModel
-class MoveFundsViewModel @Inject constructor(private val wallet: Wallet, private val defaults: AppDefaults) : ViewModel() {
+class MoveFundsViewModel
+@Inject
+constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     private val input = MutableStateFlow(Input())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -99,6 +104,7 @@ class MoveFundsViewModel @Inject constructor(private val wallet: Wallet, private
                     partial = i.partial,
                 )
             }
+            .combine(tor.everything) { s, over -> s.copy(overTor = over) }
             .mapLatest { s -> s.copy(addsMints = s.targetId?.let { wallet.moveAddsMints(it, s.amountMsat) }.orEmpty()) }
             // no-flash: without the account it moves from (null here), the screen draws nothing.
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoveFundsState())

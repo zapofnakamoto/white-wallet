@@ -59,6 +59,7 @@ Keys are grouped by what they concern, the group first: `app.*`, `mints.*`, `acc
 | `backup.required` | `never` (default): Home reminds users to write down their recovery phrase. `setup`: right after a new account is set up (at first start and with "Add account"), its phrase is shown and checked before the wallet opens, with no way back and no "Not now"; on a phone without a screen lock users may still skip it, and Home's reminder stays. A restored account is never asked |
 | `backup.reminder.above` | Home's backup reminder shows once the balance is above this many sats (default `0`: as soon as there is money) |
 | `security.appLock` | The app lock under Settings → Security, which asks for the phone's own lock (fingerprint, face or screen lock) when the app opens: `off` (default) = users may switch it on, `on` = it starts on for a new install and users may switch it off, `always` = always on, no switch (Security says so). A phone without a screen lock still opens the app: there is nothing to ask for |
+| `network.tor` | "Connect through Tor" under Settings → Security, which sends every connection through the app's built-in Tor: `off` (default) = users may switch it on, `on` = it starts on for a new install and users may switch it off. A Tor-only (`.onion`) mint, address or link always goes through Tor, whatever this says |
 | `security.appLock.relockAfter` | How long the app may be in the background before the lock asks again (default `30s`, from `0s` = every time, to `1h`). Security's hint names it |
 | `security.clipboard.clearAfter` | When a copied secret (the recovery phrase, a note's link, a watch-only key) is cleared from the clipboard, unless something else was copied since (default `60s`, from `10s` to `10m`). The backup screen names it |
 | `network.timeout.connect`, `network.timeout.read` | Connecting to a mint, and waiting for its answer (defaults `15s`, from `1s` to `2m`, and `30s`, from `1s` to `5m`). A mutation is never resent on a timeout; the wallet asks the mint what happened instead |
@@ -120,6 +121,7 @@ Keys say `mint` where the text does (`<screen>_<what it says>`):
 | `onboarding_add_elsewhere_title` | Address on another mint |
 | `onboarding_add_elsewhere_body` | A name for this account on another mint, with the same recovery phrase. Payments to it arrive as notes on that mint, in this account. Your primary address stays where it is. |
 | `settings_home_mint` | Home mint |
+| `security_tor_mints_only` | Mints that need Tor still use it; everything else connects directly. |
 | `money_move_target_home` | Home mint · %1$s here |
 | `settings_mints` | Mints |
 | `settings_scan` | Scan for notes |
@@ -183,7 +185,10 @@ Keys say `mint` where the text does (`<screen>_<what it says>`):
 | `home_mint_is_home_not_answering` | Home mint · not answering |
 | `home_mint_is_home_key_changed` | Home mint · signing key doesn't match |
 | `home_mint_silent_title_home` | Your home mint, %1$s, isn't answering |
+| `home_mint_silent_title_home_tor` | Your home mint, %1$s, isn't answering through Tor |
 | `home_mints_silent_title` | %1$d mint isn't answering / %1$d mints aren't answering (plural) |
+| `home_mints_silent_title_tor` | %1$d mint isn't answering through Tor / %1$d mints aren't answering through Tor (plural) |
+| `home_tor_mark_mints_only` | Only for mints that need Tor. |
 | `home_more_mints` | %1$d more mint / %1$d more mints (plural) |
 | `receive_no_mint` | This wallet has no mint yet. Add one to receive. |
 | `receive_no_mint_action` | Add mint |

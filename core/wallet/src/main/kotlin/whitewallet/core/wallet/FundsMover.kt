@@ -8,6 +8,7 @@ import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.protocol.RejectionKind
+import whitewallet.lnurlcash.protocol.Requests
 
 sealed interface MoveResult {
     /**
@@ -113,7 +114,7 @@ internal class FundsMover(private val wallet: Wallet) {
             }
         }
 
-        require(amountMsat > 0) { "amount must be positive" }
+        require(amountMsat > 0 && Requests.isWholeSats(amountMsat)) { "amount must be positive, in whole sats" }
         if (byHost.values.sumOf { notes -> notes.sumOf { it.amountMsat } } < amountMsat)
             return MoveResult.Failed(MoveFailure.InsufficientFunds)
         val (host, notes) =
@@ -162,18 +163,18 @@ internal class FundsMover(private val wallet: Wallet) {
         val known = if (toWallet == wallet.walletOf(fromId)) null else wallet.store.mint(toWallet, host)
         if (pinned != null && known?.mintPubkey != null && known.mintPubkey != pinned) return StayReason.OtherWalletKey
         return try {
-            wallet.client.servicePayRequest(host)
+            val pay = wallet.client.servicePayRequest(host)
             // Null if it can't be asked now; an answer without a valid key, from a pinned mint, is a changed key.
-            val discovery =
+            val answer =
                 try {
-                    wallet.client.withdrawDiscovery(host)
+                    wallet.client.mintKey(host, pay)
                 } catch (e: ProtocolViolation) {
                     null
                 }
-            val presented = discovery?.mintPubkey?.toHex()
+            val presented = answer?.mintPubkey?.toHex()
             // A mint the other wallet is to add must show the key pinned here; one both have must not show another, nor none.
             val adds = toWallet != wallet.walletOf(fromId) && known == null
-            if (pinned != null && (adds || discovery != null) && presented != pinned) StayReason.KeyChanged else null
+            if (pinned != null && (adds || answer != null) && presented != pinned) StayReason.KeyChanged else null
         } catch (e: ProtocolViolation) {
             StayReason.Refused
         } catch (e: IOException) {

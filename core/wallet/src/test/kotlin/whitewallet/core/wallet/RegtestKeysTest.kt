@@ -36,7 +36,7 @@ class RegtestKeysTest {
             // Phone 2 (the same phrase) renews wallet key 0's note onto its next key.
             val phone2 =
                 Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             val renewed = assertIs<RotateResult.Rotated>(phone2.rotateKey(HOST, KeySet.Wallet, 0))
             val before = phone1.balance()
 

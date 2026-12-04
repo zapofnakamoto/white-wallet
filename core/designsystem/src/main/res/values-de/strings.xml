@@ -156,4 +156,12 @@
     </plurals>
     <!-- A mint the user trusts, said wherever mints are listed -->
     <string name="notes_trusted">Vertraut</string>
+    <string name="tor_first_connection">Die erste Verbindung kann eine Weile dauern.</string>
+    <string name="tor_connecting">Verbinde mit Tor… %1$d %%</string>
+    <string name="tor_failed">Keine Verbindung zu Tor.</string>
+    <string name="tor_connected">Über Tor verbunden.</string>
+    <string name="tor_not_connected">Nicht mit Tor verbunden.</string>
+    <string name="tor_only">Nur über Tor erreichbar.</string>
+    <string name="mint_no_answer_over_tor">%1$s antwortet nicht über Tor. Versuche es später erneut.</string>
+    <string name="home_tor_only_warning">Die meisten Wallets können keine Lightning-Adresse bezahlen, die nur über Tor erreichbar ist.</string>
 </resources>

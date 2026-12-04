@@ -53,6 +53,7 @@ import whitewallet.brand.ui.NoteStatus
 import whitewallet.brand.ui.QrCodeCoverParams
 import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.model.ACTIVITY_COMMENT_MAX
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.PayProblem
 import whitewallet.core.wallet.ReclaimResult
 import whitewallet.core.wallet.SharedNote
@@ -231,9 +232,10 @@ class SharedNoteScreenTest {
         onBack: () -> Unit = {},
         onReclaim: () -> Unit = {},
         offline: Boolean = false,
+        tor: TorNote? = null,
     ) = compose.setContent {
         SharedNoteScreen(
-            SharedNoteUiState(note = note, loading = false, takenBack = result, offline = offline),
+            SharedNoteUiState(note = note, loading = false, takenBack = result, offline = offline, tor = tor),
             onBack = onBack,
             onShare = {},
             onCopy = {},
@@ -250,6 +252,32 @@ class SharedNoteScreenTest {
         compose.onNodeWithText(text(DesignR.string.take_back_failed)).assertExists()
         compose.onNodeWithText(text(DesignR.string.mint_message, "Rate limited")).assertExists()
         compose.onNodeWithText(text(R.string.send_problem_unreachable)).assertDoesNotExist()
+        compose.onNodeWithText(text(DesignR.string.try_again)).performClick()
+        assertEquals(1, again)
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        compose.setContent {
+            SharedNoteScreen(
+                SharedNoteUiState(note = note(SharedNoteState.Waiting), loading = false, offline = true, tor = TorNote.Connecting(25)),
+                onBack = {},
+                onShare = {},
+                onCopy = {},
+                onAskReclaim = {},
+                onDismissReclaim = {},
+                onReclaim = {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 25)).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.note_reclaim_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        var again = 0
+        takeBack(ReclaimResult.Failed(PayProblem.Unreachable), onReclaim = { again++ }, tor = TorNote.Failed)
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
         compose.onNodeWithText(text(DesignR.string.try_again)).performClick()
         assertEquals(1, again)
     }

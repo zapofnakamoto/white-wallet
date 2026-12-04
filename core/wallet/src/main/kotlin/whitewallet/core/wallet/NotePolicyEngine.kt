@@ -14,6 +14,7 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.OperationType
+import whitewallet.lnurlcash.protocol.Requests
 
 /** What one application of an account's note policies did. */
 data class PolicyRun(
@@ -187,14 +188,17 @@ internal class NotePolicyEngine(private val wallet: Wallet) {
                                         combine(accountId, host, it.take(wallet.settings.noteMergeMaxNotesPerRequest))
                                     }
                                 }
-                        is NoteStep.Split ->
+                        is NoteStep.Split -> {
+                            // A split's amount is whole sats: a step for another amount is skipped, never run for less. The strategy
+                            // would ask again for the note it didn't get, and pay the fee each time.
                             notes[step.noteId]
-                                ?.takeIf { step.firstMsat in 1..it.amountMsat - fee - 1 }
+                                ?.takeIf { Requests.isWholeSats(step.firstMsat) && step.firstMsat in 1..it.amountMsat - fee - 1 }
                                 ?.let {
                                     wallet.working(WalletTask.Maintaining(MaintenanceStep.Splitting, strategy.id)) {
                                         split(accountId, it, step.firstMsat, fee)
                                     }
                                 }
+                        }
                     }
                 } ?: return run
             run = outcome.addTo(run)

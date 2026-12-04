@@ -39,6 +39,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.needsUser
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.Note
 import whitewallet.core.model.NoteState
 import whitewallet.core.wallet.SimulatedFailure
@@ -325,7 +326,7 @@ private fun outcomeText(outcome: NotesOutcome): String =
         is NotesOutcome.Combined -> stringResource(R.string.notes_combined, formatAmount(outcome.amountMsat))
         is NotesOutcome.Split ->
             stringResource(R.string.notes_split_done, formatAmount(outcome.firstMsat), formatAmount(outcome.secondMsat))
-        is NotesOutcome.Moved -> stringResource(R.string.notes_moved, formatAmount(outcome.arrivedMsat), outcome.host)
+        is NotesOutcome.Moved -> stringResource(R.string.notes_moved, formatAmount(outcome.arrivedMsat), shortenedOnion(outcome.host))
         is NotesOutcome.Renewed -> stringResource(R.string.notes_renewed, formatAmount(outcome.amountMsat))
         is NotesOutcome.Archived -> pluralStringResource(R.plurals.notes_archived_done, outcome.notes, outcome.notes)
         is NotesOutcome.Checked ->
@@ -362,13 +363,13 @@ private fun outcomeText(outcome: NotesOutcome): String =
                                 DesignR.plurals.mints_not_answering,
                                 outcome.unreachable.size,
                                 outcome.unreachable.size,
-                                ListFormatter.getInstance().format(outcome.unreachable),
+                                ListFormatter.getInstance().format(outcome.unreachable.map(::shortenedOnion)),
                             )
                         )
                     }
                 }
                 .joinToString(" ")
-        is NotesOutcome.KeyChanged -> stringResource(R.string.notes_key_changed, outcome.host)
+        is NotesOutcome.KeyChanged -> stringResource(R.string.notes_key_changed, shortenedOnion(outcome.host))
         NotesOutcome.AlreadySpent -> stringResource(R.string.notes_already_spent)
         is NotesOutcome.Settled -> stringResource(if (outcome.landed) R.string.notes_settled_landed else R.string.notes_settled_back)
         NotesOutcome.Pending -> stringResource(R.string.notes_pending)

@@ -16,16 +16,22 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import whitewallet.testkit.SpecRevision
 import whitewallet.testkit.Vectors
 import whitewallet.testkit.arr
 import whitewallet.testkit.long
+import whitewallet.testkit.longOrNull
 import whitewallet.testkit.obj
 import whitewallet.testkit.objects
 import whitewallet.testkit.str
 
-/** lnurlcash-conformance `part2.json`: key-path notes, certificates, address proofs and encodings. */
+/**
+ * lnurlcash-conformance `part2.json`: key-path notes, certificates, address proofs and encodings; certificates and encodings also from the
+ * suite's 92e430f release (`92e430f - …`), whose 65-byte certificates stored notes still carry.
+ */
 class ConformancePart2Test {
     private val v = Vectors.conformance("part2")
+    private val at92e430f = Vectors.conformance("part2", SpecRevision.R92e430f)
 
     /** Every share in the file, by its `cx1`, as derived here. */
     private val shares: Map<String, Share> by lazy {
@@ -79,18 +85,23 @@ class ConformancePart2Test {
         assertTrue(assertIs<Spend.KeyPath>(Spend.parse(n.str("ck1"))).verify(domain))
     }
 
-    @Test
-    fun certificates() {
-        val mintKey = PrivateKey.fromHex(v.obj("mint").str("privateKey"))
-        val mintPubkey = PublicKey.fromHex(v.obj("mint").str("mintPubkey"))
-        for (c in v.objects("certificates")) {
+    @Test fun certificates() = certificates(v)
+
+    @Test fun `92e430f - certificates`() = certificates(at92e430f)
+
+    private fun certificates(vectors: JsonObject) {
+        val mintKey = PrivateKey.fromHex(vectors.obj("mint").str("privateKey"))
+        val mintPubkey = PublicKey.fromHex(vectors.obj("mint").str("mintPubkey"))
+        for (c in vectors.objects("certificates")) {
             val q = ByteVector32(c.str("notePubkey"))
             val domain = c.str("domain")
-            assertEquals(c.str("message"), Certificates.message(domain, c.long("amountMsat"), q))
+            val t = c.longOrNull("t")
+            assertEquals(c.str("message"), Certificates.message(domain, c.long("amountMsat"), q, t))
             val cs1 = assertNotNull(Cs1.decode(c.str("cs1")))
             assertEquals(c.long("amountMsat"), cs1.amountMsat)
+            assertEquals(t, cs1.signedAt)
             assertTrue(Certificates.verify(cs1, domain, q, mintPubkey))
-            assertEquals(c.str("cs1"), Certificates.sign(domain, cs1.amountMsat, q, mintKey).encode())
+            assertEquals(c.str("cs1"), Certificates.sign(domain, cs1.amountMsat, q, mintKey, t).encode())
         }
     }
 
@@ -112,15 +123,22 @@ class ConformancePart2Test {
         }
     }
 
-    @Test
-    fun encodings() =
-        encodings(v) { type, value -> if (type == "cx1") Cx1.decode(value)?.let { (c, p) -> c.toHex() + p.toHex() } else null }
+    @Test fun encodings() = encodings(v)
 
-    private fun encodings(vectors: JsonObject, cx1: (String, String) -> String?) {
+    @Test fun `92e430f - encodings`() = encodings(at92e430f)
+
+    private fun encodings(vectors: JsonObject) {
+        val cx1 = { type: String, value: String -> if (type == "cx1") Cx1.decode(value)?.let { (c, p) -> c.toHex() + p.toHex() } else null }
         for (c in vectors.objects("valid")) {
             assertEquals(c.str("bytes"), decode(c.str("type"), c.str("value"), cx1), c.str("why"))
         }
         for (c in vectors.objects("invalid")) {
+            // A 65-byte certificate is fd80cdd's "before t" form: the suite has wallets refuse it, this wallet reads it as 92e430f's,
+            // which notes stored before carry (protocol/SPEC.md, "Still read the old way").
+            if (c.str("type") == "cs1" && c.str("why").startsWith("65 bytes")) {
+                assertEquals(null, assertNotNull(Cs1.decode(c.str("value")), c.str("why")).signedAt)
+                continue
+            }
             assertNull(decode(c.str("type"), c.str("value"), cx1), c.str("why"))
         }
     }
@@ -130,7 +148,7 @@ class ConformancePart2Test {
             "cp1" -> Cp1.decode(value)?.toHex()
             "ck1" -> Ck1.decode(value)?.let { (q, sig) -> q.toHex() + sig.toHex() }
             "cx1" -> cx1(type, value)
-            "cs1" -> Cs1.decode(value)?.signature?.toHex()
+            "cs1" -> Cs1.decode(value)?.let { Hex.encode(Bech32m.decode(it.encode())!!.second) }
             else -> error("unknown type $type")
         }
 }

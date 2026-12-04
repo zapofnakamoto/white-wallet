@@ -43,7 +43,7 @@ class MoneyMoveTest {
     private fun withMint(test: suspend Fixture.() -> Unit) =
         runBlocking<Unit> {
             assumeTrue(MockMint.available, "no conformance suite; run dev/conformance.sh")
-            MockMint.start().use { old ->
+            MockMint.start(*MockMint.SETTLES_MELTS_BY_LOOKUP).use { old ->
                 val store = InMemoryWalletStore()
                 val wallet =
                     Wallet(
@@ -70,14 +70,14 @@ class MoneyMoveTest {
     @Test
     fun `the preview quotes each mint's money, and the move delivers it as quoted`() = withMint {
         fund(30, 20)
-        NotesTest.TargetMint(feeMsat = 500).use { target ->
+        NotesTest.TargetMint(feeMsat = 1_000).use { target ->
             val preview = requireNotNull(wallet.previewMove(target.host))
-            assertEquals(listOf(MovePreview.Line(old.host, 50_000, MovePreview.Quote.Ok(49_500, 500))), preview.lines)
+            assertEquals(listOf(MovePreview.Line(old.host, 50_000, MovePreview.Quote.Ok(49_000, 1_000))), preview.lines)
             assertEquals(listOf(20_000L, 30_000L), on(old.host), "a preview pays nothing")
 
             val moved = wallet.moveMoney(target.host, preview.lines).single()
-            assertEquals(MoneyMoved(old.host, 50_000, MintMoveResult.Moved(49_500, 500)), moved)
-            assertEquals(listOf(49_500L), on(target.host))
+            assertEquals(MoneyMoved(old.host, 50_000, MintMoveResult.Moved(49_000, 1_000)), moved)
+            assertEquals(listOf(49_000L), on(target.host))
             assertEquals(emptyList(), on(old.host))
         }
     }
@@ -116,7 +116,7 @@ class MoneyMoveTest {
     @Test
     fun `a move costing more than confirmed sends nothing`() = withMint {
         fund(30)
-        NotesTest.TargetMint(feeMsat = 500).use { target ->
+        NotesTest.TargetMint(feeMsat = 1_000).use { target ->
             val line = requireNotNull(wallet.previewMove(target.host)).lines.single()
             val cheaper = line.copy(quote = MovePreview.Quote.Ok(30_000, 0))
             assertEquals(MintMoveResult.Failed(NoteProblem.Declined), wallet.moveMoney(target.host, listOf(cheaper)).single().result)

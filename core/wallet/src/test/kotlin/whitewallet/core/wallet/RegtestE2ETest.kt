@@ -218,7 +218,7 @@ class RegtestE2ETest {
             // Phone 2: the phrase and the mint alone bring the notes back.
             val store = InMemoryWalletStore()
             val phone2 = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            val restored = assertIs<RestoreResult.Restored>(phone2.restore(words.joinToString(" "), HOST, "Main"))
+            val restored = phone2.restoreAt(words.joinToString(" "), HOST, "Main")
             assertEquals(2, restored.notes)
             assertEquals(3_498_000, phone2.balanceMsat.first())
             assertTrue(phone2.addresses.first().isEmpty())
@@ -254,7 +254,7 @@ class RegtestE2ETest {
             // the note there comes with it.
             val phone2 =
                 Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertIs<OnboardResult.Ready>(phone2.onboard(username(phone1), HOST))
             assertTrue(assertIs<OnboardResult.Ready>(phone2.addAddress(bob, limit = 1, host = HOST2)).confirmed)
             phone2.refresh()

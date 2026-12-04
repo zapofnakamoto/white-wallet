@@ -11,6 +11,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -48,7 +50,7 @@ class ParallelRefreshTest {
         fun lookups(host: String): Int = byHost[host].orEmpty().count { it == "/w" }
     }
 
-    private class Phone(val wallet: Wallet, val store: InMemoryWalletStore, val accountId: String) {
+    private class Phone(val wallet: Wallet, val store: InMemoryWalletStore, val accountId: String, val seeds: InMemorySeedStore) {
         /** Hands out [count] shares of [accountId] on [host]'s domain, as for addresses the phone doesn't know the names of. */
         suspend fun shares(host: String, count: Long = 1, accountId: String = this.accountId) =
             store.setKeyIndex(accountId, spendDomain(host), KeyCounter.Shares, count)
@@ -57,13 +59,28 @@ class ParallelRefreshTest {
             wallet.keys(accountId, host).pubkey(set, index).toHex()
     }
 
-    private suspend fun phone(home: LookupMint, requests: Requests, vararg others: LookupMint): Phone {
+    /** A phone with a connection, where no mint's silence counts yet: as while Tor, which every request goes through, isn't ready. */
+    private object NothingReadyYet : Reachability {
+        override val connection: StateFlow<Connection> = MutableStateFlow(Connection.Online)
+        override val preparing: StateFlow<Boolean> = MutableStateFlow(false)
+
+        override fun silenceCounts(host: String): Boolean = false
+    }
+
+    private fun httpWith(requests: Requests) = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(requests.interceptor).build()
+
+    private suspend fun phone(home: LookupMint, requests: Requests, vararg others: LookupMint, throughTor: Boolean = false): Phone {
         val store = InMemoryWalletStore()
-        val client = LnurlcashClient(http = LnurlcashClient.defaultHttpClient().newBuilder().addInterceptor(requests.interceptor).build())
-        val wallet = Wallet(store, InMemorySeedStore(), client, now = { clock })
+        val seeds = InMemorySeedStore()
+        val client = LnurlcashClient(http = httpWith(requests))
+        // Through Tor: every host needs it, and it is off, as before the first request of a refresh starts it.
+        val wallet =
+            if (throughTor) {
+                Wallet(store, seeds, client, now = { clock }, reach = NothingReadyYet)
+            } else Wallet(store, seeds, client, now = { clock })
         val accountId = assertIs<CreateAccountResult.Created>(wallet.createAccount(home.host, "Main")).accountId
         for (other in others) assertIs<ConnectResult.Connected>(wallet.connectMint(other.host))
-        return Phone(wallet, store, accountId)
+        return Phone(wallet, store, accountId, seeds)
     }
 
     @Test
@@ -197,6 +214,41 @@ class ParallelRefreshTest {
         }
 
     @Test
+    fun `a changed signing key is found on the first refresh through Tor, while Tor is still off`() =
+        runBlocking<Unit> {
+            LookupMint().use { changed ->
+                val requests = Requests()
+                val phone = phone(changed, requests, throughTor = true)
+                phone.shares(changed.host)
+                val pinned = assertNotNull(phone.store.mint(changed.host))
+                phone.store.saveMint(pinned.copy(mintPubkey = "02" + "11".repeat(32)))
+                requests.byHost.clear()
+
+                // The refresh's own request starts Tor: its being off beforehand doesn't skip the key comparison.
+                assertEquals(setOf(changed.host), phone.wallet.refresh().keyChanged)
+                assertEquals(0, requests.lookups(changed.host), "none of the account's keys went there")
+            }
+        }
+
+    @Test
+    fun `a mint is asked whether it is there on a refresh through Tor, while Tor is still off`() =
+        runBlocking<Unit> {
+            LookupMint().use { mint ->
+                val requests = Requests()
+                val phone = phone(mint, requests)
+                // The app starts again, as for a background sync: nothing is known of the mint yet, and Tor isn't running.
+                val later =
+                    Wallet(phone.store, phone.seeds, LnurlcashClient(http = httpWith(requests)), now = { clock }, reach = NothingReadyYet)
+                requests.byHost.clear()
+
+                later.refresh()
+                // The request itself starts Tor: only the mint's silence wouldn't count until Tor is ready.
+                assertTrue(requests.byHost[mint.host].orEmpty().isNotEmpty(), "${mint.host} was asked")
+                assertTrue(later.mintKeyCompared(mint.host))
+            }
+        }
+
+    @Test
     fun `a mint whose signing key changed gets no address check`() =
         runBlocking<Unit> {
             LookupMint().use { mint ->
@@ -208,9 +260,10 @@ class ParallelRefreshTest {
                 requests.byHost.clear()
 
                 assertEquals(setOf(mint.host), phone.wallet.refresh().keyChanged)
+                // Its own payRequest is asked for its key, beside its discovery: that carries nothing of the address.
                 assertEquals(
                     emptyList(),
-                    requests.byHost[mint.host].orEmpty().filter { it.startsWith("/.well-known/lnurlp/") },
+                    requests.byHost[mint.host].orEmpty().filter { it.startsWith("/.well-known/lnurlp/") } - "/.well-known/lnurlp/mint",
                     "no proof of the address goes to it",
                 )
             }

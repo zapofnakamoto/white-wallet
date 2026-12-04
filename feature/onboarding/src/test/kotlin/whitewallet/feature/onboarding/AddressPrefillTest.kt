@@ -1,5 +1,6 @@
 package whitewallet.feature.onboarding
 
+import androidx.lifecycle.viewModelScope
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -12,11 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.CreateAccountResult
@@ -24,6 +23,7 @@ import whitewallet.core.wallet.InMemorySeedStore
 import whitewallet.core.wallet.InMemoryWalletStore
 import whitewallet.core.wallet.ManualStrategy
 import whitewallet.core.wallet.NotePolicies
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -42,13 +42,18 @@ class AddressPrefillTest {
     private val defaults = AppDefaults(listOf(host, other), allowMintChange = true)
 
     // The view model runs on the test's dispatcher: a test waits for a state as it comes, with no clock of its own.
-    @BeforeTest fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+    private val main = TestMain()
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    @BeforeTest fun setMain() = main.set()
+
+    /** The screens made: stopped, and waited for, before Main is reset. */
+    private val made = java.util.Collections.synchronizedList(mutableListOf<OnboardingViewModel>())
+
+    @AfterTest fun resetMain() = main.reset(made.map { it.viewModelScope.coroutineContext.job })
 
     /** Every state the screen showed until the form was free to use: before [OnboardingState.ready] there is nothing to see. */
     private suspend fun shown(mode: OnboardingMode, presetHost: String? = null): List<OnboardingState> {
-        val screen = OnboardingViewModel(wallet, defaults, AppPreferences.InMemory())
+        val screen = OnboardingViewModel(wallet, defaults, AppPreferences.InMemory()).also { made += it }
         val seen = mutableListOf<OnboardingState>()
         val watching = CoroutineScope(Dispatchers.Unconfined).launch { screen.state.collect { if (it.ready) seen += it } }
         screen.init(mode, presetHost)

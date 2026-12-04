@@ -80,7 +80,7 @@ class RegtestSharesTest {
             Regtest.mintTo(HOST, q, 3000)
             val store = InMemoryWalletStore()
             val restored = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            val result = assertIs<RestoreResult.Restored>(restored.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            val result = restored.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertEquals(listOf(AddressShare(0, null), AddressShare(1, null)), restored.addressShares(HOST))
 
             // Past the gap: no restore or refresh goes that far. The tab's scan does.

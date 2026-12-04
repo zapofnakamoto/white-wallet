@@ -4,6 +4,7 @@ import java.net.URI
 import whitewallet.core.model.JournalEntry
 import whitewallet.core.model.JournalStatus
 import whitewallet.lnurlcash.RevealsNoteSecret
+import whitewallet.lnurlcash.client.RouteRefused
 import whitewallet.lnurlcash.protocol.MutationOutcome
 import whitewallet.lnurlcash.protocol.MutationType
 import whitewallet.lnurlcash.protocol.NoteInfo
@@ -34,7 +35,7 @@ internal class SecretGate(private val wallet: Wallet) {
         if (pinned != null && pinned != info.mintPubkey?.toHex()) return Released.NotSent("the signing key of ${entry.host} changed")
         if (!sameOrigin(callback, entry.withdrawUrl)) return Released.NotSent("the callback isn't on ${entry.host}")
         if (!entry.requestUrl.startsWith(callback.substringBefore('?'))) return Released.NotSent("the request isn't for the callback")
-        return Released.Sent(wallet.client.mutate(type, entry.requestUrl))
+        return send { wallet.client.mutate(type, entry.requestUrl) }
     }
 
     /**
@@ -47,8 +48,16 @@ internal class SecretGate(private val wallet: Wallet) {
         if (wallet.mintOf(accountId, link.host)?.mintPubkey != null) return Released.NotSent("${link.host} has a pinned signing key")
         if (!sameOrigin(callback, link.url)) return Released.NotSent("the callback isn't on ${link.host}")
         if (!requestUrl.startsWith(callback.substringBefore('?'))) return Released.NotSent("the request isn't for the callback")
-        return Released.Sent(wallet.client.mutate(MutationType.Melt, requestUrl))
+        return send { wallet.client.mutate(MutationType.Melt, requestUrl) }
     }
+
+    /** A mutation that found no route to its mint (no Tor) left nothing: not sent, like any other refusal here. */
+    private suspend fun send(mutate: suspend () -> MutationOutcome): Released =
+        try {
+            Released.Sent(mutate())
+        } catch (e: RouteRefused) {
+            Released.NotSent(e.message ?: "no route")
+        }
 
     companion object {
         /** Same scheme, host and port. */

@@ -103,6 +103,8 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ReceivedNoteActions
 import whitewallet.core.designsystem.ReceivedNoteRow
 import whitewallet.core.designsystem.ReleaseNotesSheet
+import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorStatusIcon
 import whitewallet.core.designsystem.WalletAccountButton
 import whitewallet.core.designsystem.WalletActivityIcon
 import whitewallet.core.designsystem.WalletButton
@@ -121,12 +123,15 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.loadingPhase
 import whitewallet.core.designsystem.needsUser
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torStatusText
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
+import whitewallet.core.model.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice
@@ -165,6 +170,8 @@ fun HomeRoute(
     onScanMints: () -> Unit = {},
     /** Opens the account's mints (Account → Your mints). */
     onOpenMints: () -> Unit = {},
+    /** Opens Security, where "Connect through Tor" is: the top bar's Tor mark. */
+    onOpenTor: () -> Unit = {},
     /** Opens a link in Claim (a received note only Lightning can bring in). */
     onClaim: (String) -> Unit = {},
     /** A link from outside (a deep link, shared text, an NFC tag) that the app can't use: said once, then [onUnreadableLinkShown]. */
@@ -211,9 +218,24 @@ fun HomeRoute(
         onAddMint = onAddMint,
         onScanMints = onScanMints,
         onOpenMints = onOpenMints,
+        onOpenTor = onOpenTor,
         unreadableLink = unreadableLink,
         onUnreadableLinkShown = onUnreadableLinkShown,
     )
+}
+
+/**
+ * Tor's state in the top bar, the onion as on Security ([TorStatusIcon]); read aloud with its state, and, where only mints reachable only
+ * through Tor use it ([everything] false), with that.
+ */
+@Composable
+private fun TorMark(status: TorStatus, everything: Boolean, onClick: () -> Unit) {
+    val state = torStatusText(status)
+    // Read out: only mints reachable only through Tor use it, where the switch is off (the same onion either way; Security says more).
+    val label =
+        if (everything) state
+        else stringResource(R.string.home_tor_mark_sentences, state, stringResource(R.string.home_tor_mark_mints_only))
+    IconButton(onClick = onClick) { TorStatusIcon(status, label) }
 }
 
 /** An entry of the top bar's menu: a page of the brand's own. */
@@ -269,6 +291,7 @@ fun HomeScreen(
     onOpenMints: () -> Unit = {},
     unreadableLink: Boolean = false,
     onUnreadableLinkShown: () -> Unit = {},
+    onOpenTor: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(HomeTab.Wallet) }
     val tab = saved.takeIf { it != HomeTab.Notes || notesTab != null } ?: HomeTab.Wallet
@@ -314,6 +337,8 @@ fun HomeScreen(
                     HomeTab.History -> stringResource(R.string.home_tab_history)
                 }
             val actions: @Composable () -> Unit = {
+                // While the wallet uses Tor, on every tab: whether it is connected, at a glance; it opens where Tor is switched.
+                state.torMark?.let { TorMark(it, everything = state.overTor, onOpenTor) }
                 // Scanning is a step towards Send or Claim: a quiet icon on the wallet tab, so Send and Receive stand alone below.
                 if (tab == HomeTab.Wallet && onScan != null) {
                     IconButton(onClick = onScan) { Icon(painterResource(DesignR.drawable.ic_qr_scan), stringResource(R.string.home_scan)) }
@@ -735,7 +760,9 @@ private fun WalletTab(
             }
             // What Home shows may be out of date: say why. Offline, Home updates by itself once the phone is back, so there's nothing to
             // try; a refresh that failed otherwise can be tried again.
-            if (state.offline) Text(stringResource(R.string.home_offline), textAlign = TextAlign.Center)
+            // Tor starting goes on by itself; Tor that didn't start is started again by a refresh.
+            if (state.tor != null) TorLine(state.tor, onRetry = onRefresh.takeUnless { state.refreshing })
+            else if (state.offline) Text(stringResource(R.string.home_offline), textAlign = TextAlign.Center)
             else if (state.refreshFailed) {
                 Text(stringResource(R.string.home_update_failed), textAlign = TextAlign.Center)
                 WalletButton(kind = ButtonKind.Text, onClick = onRefresh, enabled = !state.refreshing) {
@@ -789,7 +816,7 @@ private fun unknownCheckMessage(check: UnknownCheck): String =
         is UnknownCheck.Back -> pluralStringResource(R.plurals.notice_unknown_back, check.notes, check.notes)
         is UnknownCheck.Still -> pluralStringResource(R.plurals.notice_unknown_still, check.notes)
         is UnknownCheck.Unreachable ->
-            check.host?.let { stringResource(R.string.notice_unknown_unreachable, it) }
+            check.host?.let { stringResource(R.string.notice_unknown_unreachable, shortenedOnion(it)) }
                 ?: stringResource(R.string.notice_unknown_unreachable_unnamed)
     }
 
@@ -926,23 +953,24 @@ private fun ActivityRow(activity: Activity, onClick: (() -> Unit)?) {
     val title =
         when (activity.kind) {
             ActivityKind.Received ->
-                activity.counterparty?.let { stringResource(R.string.activity_received_from, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_received_from, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_received)
             ActivityKind.Claimed -> stringResource(R.string.activity_claimed)
             ActivityKind.MovedOut ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_out, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_out, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_out_other)
             ActivityKind.MovedIn ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_in, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_in, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_in_other)
             ActivityKind.Combined -> (activity.noteCount ?: 0).let { pluralStringResource(R.plurals.activity_combined, it, it) }
             ActivityKind.Rotated -> stringResource(R.string.activity_renewed)
             ActivityKind.Sent ->
-                activity.counterparty?.let { stringResource(R.string.activity_sent_to, it) } ?: stringResource(R.string.activity_sent)
+                activity.counterparty?.let { stringResource(R.string.activity_sent_to, shortenedOnion(it)) }
+                    ?: stringResource(R.string.activity_sent)
             ActivityKind.Split -> stringResource(R.string.activity_split)
             ActivityKind.SentNote -> stringResource(R.string.activity_sent_note)
             ActivityKind.MovedMint ->
-                activity.counterparty?.let { stringResource(R.string.activity_moved_mint, it) }
+                activity.counterparty?.let { stringResource(R.string.activity_moved_mint, shortenedOnion(it)) }
                     ?: stringResource(R.string.activity_moved_mint_other)
         }
     val (type, direction) =
@@ -1043,16 +1071,25 @@ private fun NotesAlert(
     val (title, line) =
         when (alert) {
             is HomeAlert.KeyChanged ->
-                stringResource(R.string.home_key_changed_title, alert.host) to stringResource(DesignR.string.attention_key_changed_line)
+                stringResource(R.string.home_key_changed_title, shortenedOnion(alert.host)) to
+                    stringResource(DesignR.string.attention_key_changed_line)
             is HomeAlert.UnknownNotes -> {
                 val n = alert.mint.unknownCount
-                pluralStringResource(R.plurals.home_unknown_title, n, n, alert.mint.host) to
+                pluralStringResource(R.plurals.home_unknown_title, n, n, shortenedOnion(alert.mint.host)) to
                     (if (state.balanceHidden) stringResource(DesignR.string.attention_unknown_line_hidden)
                     else stringResource(DesignR.string.attention_unknown_line, formatAmount(alert.mint.unknownMsat)))
             }
             is HomeAlert.MintNotAnswering -> {
                 val mint = alert.mint
-                stringResource(if (mint.isHome) R.string.home_mint_silent_title_home else R.string.home_mint_silent_title, mint.host) to
+                stringResource(
+                    when {
+                        mint.isHome && state.overTor -> R.string.home_mint_silent_title_home_tor
+                        mint.isHome -> R.string.home_mint_silent_title_home
+                        state.overTor -> R.string.home_mint_silent_title_tor
+                        else -> R.string.home_mint_silent_title
+                    },
+                    shortenedOnion(mint.host),
+                ) to
                     stringResource(
                         when {
                             !mint.isHome -> DesignR.string.attention_not_answering_line
@@ -1062,8 +1099,11 @@ private fun NotesAlert(
                     )
             }
             is HomeAlert.MintsNotAnswering ->
-                pluralStringResource(R.plurals.home_mints_silent_title, alert.mints.size, alert.mints.size) to
-                    stringResource(DesignR.string.attention_not_answering_line)
+                pluralStringResource(
+                    if (state.overTor) R.plurals.home_mints_silent_title_tor else R.plurals.home_mints_silent_title,
+                    alert.mints.size,
+                    alert.mints.size,
+                ) to stringResource(DesignR.string.attention_not_answering_line)
             HomeAlert.AddMint,
             HomeAlert.Backup,
             HomeAlert.Scan -> return
@@ -1155,7 +1195,7 @@ private fun MintRow(
         WalletListItem(
             // The mark goes with the name: the row's actions slide in over both.
             leadingContent = { WalletMintMark(mint.host, mint.isHome, Modifier.alpha(nameAlpha)) },
-            headlineContent = { HostText(mint.host, Modifier.alpha(nameAlpha)) },
+            headlineContent = { HostText(mint.host, Modifier.alpha(nameAlpha), shortOnion = true) },
             // A signing key that doesn't match is said as everywhere: the warning, in the home row with its being home.
             supportingContent =
                 note?.let {

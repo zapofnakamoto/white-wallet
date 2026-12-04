@@ -17,8 +17,8 @@ fun main(args: Array<String>) = runBlocking {
 
     val store = InMemoryWalletStore()
     val wallet = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-    val restored = wallet.restore(TEST_PHRASE, HOST, "Test")
-    check(restored is RestoreResult.Restored) { "restoring the test phrase on $HOST failed: $restored (is the regtest stack up?)" }
+    // Throws if the mint can't be added or its scan stops: is the regtest stack up?
+    val restored = wallet.restoreAt(TEST_PHRASE, HOST, "Test")
     // A restore stops at the first unused account; the ones up to [index] are made here.
     val found = store.accounts.first().map { it.account.index }
     if (index > (found.maxOrNull() ?: -1) + 1)

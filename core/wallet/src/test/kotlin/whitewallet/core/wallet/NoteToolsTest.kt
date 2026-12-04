@@ -10,6 +10,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -22,6 +23,7 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.lnurlcash.Cp1
+import whitewallet.lnurlcash.Cs1
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.client.LnurlcashClient
 import whitewallet.lnurlcash.protocol.NoteLink
@@ -112,6 +114,33 @@ class NoteToolsTest {
 
         assertIs<ReclaimResult.Reclaimed>(wallet.reclaimNote(id))
         assertEquals(21_000, wallet.balanceMsat.first())
+    }
+
+    @Test
+    fun `a whole note handed out carries the certificate of the mint's answer just before`() = withMint { mint ->
+        val (store, wallet) = phone(mint)
+        wallet.refresh()
+        val note = store.outstanding().single()
+        store.upsertNotes(listOf(note.copy(certificate = null)))
+        val shared = assertIs<ShareNoteResult.Shared>(wallet.shareNote(note.id)).note
+        val certificate = assertNotNull(Cs1.decode(assertNotNull(NoteLink.parse(assertNotNull(shared.link))?.certificate)))
+        assertEquals(21_000, certificate.amountMsat)
+        assertNotNull(certificate.signedAt, "the mint's latest word, with its time")
+        assertEquals(certificate.encode(), store.note(note.id)?.certificate, "kept on the note")
+    }
+
+    @Test
+    fun `a note handed out keeps its link while the mint signs a new certificate on each lookup`() = withMint { mint ->
+        val (store, wallet) = phone(mint)
+        wallet.refresh()
+        val id = store.outstanding().single().id
+        val shared = assertIs<ShareNoteResult.Shared>(wallet.shareNote(id)).note
+        val link = assertNotNull(shared.link)
+        // A certificate's time is in seconds: a lookup a second later gets another one.
+        delay(1_100)
+        wallet.refresh()
+        assertEquals(link, wallet.sharedNote(id)?.link, "the link (and its QR code) is the one handed out")
+        assertEquals(NoteLink.parse(link)?.certificate, store.note(id)?.certificate, "the note keeps the certificate handed out")
     }
 
     @Test

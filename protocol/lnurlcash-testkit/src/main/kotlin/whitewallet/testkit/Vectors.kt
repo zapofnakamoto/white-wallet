@@ -11,15 +11,26 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 
 /**
+ * The LUD-25/26 draft revisions the wallet reads. [Current] is the pin in protocol/SPEC.md; [R92e430f] the one before it, still read for
+ * mints that follow it (lnurl-mint 0.13.1) and for certificates stored then.
+ */
+public enum class SpecRevision(internal val suffix: String) {
+    Current(""),
+    R92e430f("-92e430f"),
+}
+
+/**
  * Loads the vendored test vectors. See protocol/SPEC.md for the pinned commits.
  *
- * - `spec/`: the LUD-25/26 vectors published in the PR itself (authoritative).
- * - `conformance/`: lnurlcash-conformance vectors (MIT); some files describe superseded drafts.
+ * - `spec/`: the LUD-25/26 vectors published in the PR itself (authoritative); `spec-92e430f/` those of the revision before.
+ * - `conformance/`: lnurlcash-conformance vectors (MIT); some files describe superseded drafts. `conformance-92e430f/` keeps the files of
+ *   the suite's 92e430f release that the tests still read.
  */
 public object Vectors {
-    public fun spec(name: String): JsonObject = load("vectors/spec/$name")
+    public fun spec(name: String, revision: SpecRevision = SpecRevision.Current): JsonObject = load("vectors/spec${revision.suffix}/$name")
 
-    public fun conformance(name: String): JsonObject = load("vectors/conformance/$name.json")
+    public fun conformance(name: String, revision: SpecRevision = SpecRevision.Current): JsonObject =
+        load("vectors/conformance${revision.suffix}/$name.json")
 
     private fun load(path: String): JsonObject {
         val stream = Vectors::class.java.classLoader.getResourceAsStream(path) ?: error("missing test vector resource $path")
@@ -37,6 +48,8 @@ public fun JsonElement.strOrNull(key: String): String? =
     (jsonObject[key] as? JsonPrimitive)?.takeUnless { it.content == "null" && !it.isString }?.content
 
 public fun JsonElement.long(key: String): Long = jsonObject.getValue(key).jsonPrimitive.long
+
+public fun JsonElement.longOrNull(key: String): Long? = (jsonObject[key] as? JsonPrimitive)?.content?.toLongOrNull()
 
 public fun JsonElement.int(key: String): Int = long(key).toInt()
 

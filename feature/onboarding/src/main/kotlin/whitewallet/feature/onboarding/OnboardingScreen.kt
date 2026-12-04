@@ -60,6 +60,7 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletSuggestionChip
@@ -67,6 +68,8 @@ import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.screenLoaded
+import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torOnly
 import whitewallet.core.wallet.AddressProblem
 
 /**
@@ -157,10 +160,13 @@ fun OnboardingScreen(
         ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
             Text(
                 when (state.mode) {
-                    OnboardingMode.Setup -> stringResource(R.string.setup_address_body, state.host)
-                    OnboardingMode.ChangeAddress -> stringResource(R.string.onboarding_change_body, state.host)
+                    OnboardingMode.Setup -> stringResource(R.string.setup_address_body, shortenedOnion(state.host))
+                    OnboardingMode.ChangeAddress -> stringResource(R.string.onboarding_change_body, shortenedOnion(state.host))
                     OnboardingMode.AddAddress ->
-                        stringResource(if (state.firstAddress) R.string.onboarding_first_body else R.string.onboarding_add_body, state.host)
+                        stringResource(
+                            if (state.firstAddress) R.string.onboarding_first_body else R.string.onboarding_add_body,
+                            shortenedOnion(state.host),
+                        )
                     OnboardingMode.AddAddressElsewhere -> stringResource(R.string.onboarding_add_elsewhere_body)
                 },
                 textAlign = TextAlign.Center,
@@ -388,7 +394,9 @@ internal fun MintPicker(
     }
 }
 
-@Composable private fun optionLabel(option: MintOption): String = option.host ?: stringResource(R.string.onboarding_mint_custom)
+/** A mint to pick, by its host: an onion name shortened in the middle, as its whole length fits no field. */
+@Composable
+private fun optionLabel(option: MintOption): String = option.host?.let(::shortenedOnion) ?: stringResource(R.string.onboarding_mint_custom)
 
 @Composable
 private fun AvailabilityText(availability: Availability) {
@@ -431,6 +439,8 @@ private fun AddressAddedContent(address: String, onContinue: () -> Unit, modifie
 internal fun AddressReady(address: String) {
     Text(address, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
     CopyShare(address, stringResource(R.string.claimed_copied))
+    // At a Tor-only mint, not anyone can pay it: the warning stands in place of the sentence saying so.
+    if (torOnly(address)) return TorOnlyAddressWarning(address)
     Text(
         stringResource(R.string.claimed_body),
         style = MaterialTheme.typography.bodyMedium,

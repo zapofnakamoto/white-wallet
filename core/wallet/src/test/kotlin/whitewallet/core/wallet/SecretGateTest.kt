@@ -141,4 +141,14 @@ class SecretGateTest {
             )
             assertEquals(0, server.requestCount)
         }
+
+    @Test
+    fun `a request with no route to its mint is not sent, never thrown`() =
+        runBlocking<Unit> {
+            val onion = "mintxyz.onion"
+            val e = entry("http://$onion/cb?k1=a&p1=cp1x").copy(host = onion, withdrawUrl = "http://$onion/w")
+            store.putJournal(e)
+            val released = SecretGate(wallet).release(e, NoteInfo("http://$onion/cb", 1_000, key, null), MutationType.Rotate)
+            assertIs<SecretGate.Released.NotSent>(released)
+        }
 }

@@ -30,7 +30,9 @@ import whitewallet.core.designsystem.WalletLinearProgress
 import whitewallet.core.designsystem.WalletMintMark
 import whitewallet.core.designsystem.WalletNoteFace
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.designsystem.torText
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.Note
 
@@ -68,7 +70,8 @@ internal fun AttentionPage(state: NotesState, actions: NotesActions, backArrow: 
             item(key = "mint $host") { Heading(host, mark = { WalletMintMark(host, state.isHomeMint(host)) }) }
             if (host in state.silentMints) item(key = "silent $host") { MintLine(stringResource(R.string.notes_attention_silent)) }
             // Offline, a mint that wasn't answering stays here (the page stays open for it), saying why nothing is asked now.
-            if (host in state.silentWhileOffline) item(key = "offline $host") { MintLine(stringResource(R.string.notes_attention_offline)) }
+            if (host in state.silentWhileOffline)
+                item(key = "offline $host") { MintLine(state.tor?.let { torText(it) } ?: stringResource(R.string.notes_attention_offline)) }
             if (host in state.keyChangedMints)
                 item(key = "key $host") {
                     MintLine(
@@ -107,7 +110,7 @@ private fun Heading(text: String, mark: (@Composable () -> Unit)? = null) {
         // A mint's name with its distinctive part bolder, as in every list of mints.
         if (mark != null) {
             mark()
-            HostText(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+            HostText(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, shortOnion = true)
         } else Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
     }
 }
@@ -140,7 +143,7 @@ private fun TroubledNoteRow(note: Note, state: NotesState, actions: NotesActions
         statusText = noteStatusText(status),
         statusIcon = noteStatusIcon(status),
         age = recentTime(note.updatedAtMillis),
-        mint = note.host,
+        mint = shortenedOnion(note.host),
         host = note.host,
         trusted = state.mints.any { it.host == note.host && it.trusted },
         // Drawn as on its mint's page: one its mint doesn't know as out of the balance.

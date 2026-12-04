@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -56,6 +57,7 @@ import whitewallet.core.designsystem.PrimaryButton
 import whitewallet.core.designsystem.QrCode
 import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.SensitiveClipboard
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletCheckbox
@@ -65,6 +67,7 @@ import whitewallet.core.designsystem.WalletSnackbarHost
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.wallet.AddressEntry
 import whitewallet.core.wallet.AddressStatus
@@ -419,7 +422,7 @@ fun AddressesScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             WalletMintMark(host, host == state.homeHost)
-                            HostText(host, style = MaterialTheme.typography.titleSmall)
+                            HostText(host, style = MaterialTheme.typography.titleSmall, shortOnion = true)
                         }
                     }
                     items(entries, key = { it.address.address }) { entry -> AddressCard(entry, state, actions) }
@@ -439,7 +442,9 @@ private fun RegisterAgainDialog(fee: RegisterFee, actions: AddressActions) {
     WalletDialog(
         onDismissRequest = actions.onDismissRegisterAgain,
         title = { Text(stringResource(R.string.addresses_register_again_title)) },
-        text = { Text(stringResource(R.string.addresses_register_again_fee, fee.address.address, formatAmount(fee.feeMsat))) },
+        text = {
+            Text(stringResource(R.string.addresses_register_again_fee, shortenedOnion(fee.address.address), formatAmount(fee.feeMsat)))
+        },
         confirmButton = {
             WalletButton(kind = ButtonKind.Text, onClick = actions.onConfirmRegisterAgain) {
                 Text(stringResource(R.string.addresses_register_again))
@@ -462,7 +467,7 @@ private fun AddressCard(entry: AddressEntry, state: AddressesState, actions: Add
     WalletCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AddressText(a.address, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                AddressText(a.address, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, shortOnion = true)
                 if (entry.primary) {
                     Text(
                         stringResource(R.string.addresses_primary),
@@ -471,6 +476,7 @@ private fun AddressCard(entry: AddressEntry, state: AddressesState, actions: Add
                     )
                 }
             }
+            TorOnlyAddressWarning(a.address, textAlign = TextAlign.Start)
             if (a.feeInvoice != null) {
                 Text(stringResource(R.string.addresses_held), style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -589,15 +595,15 @@ private fun StatusLine(status: AddressStatus?) {
 @Composable
 private fun messageText(message: AddressesMessage): String =
     when (message) {
-        is AddressesMessage.FeeNotPaid -> stringResource(R.string.addresses_held_not_paid, message.address)
-        is AddressesMessage.Unregistered -> stringResource(R.string.addresses_unregistered, message.address)
-        is AddressesMessage.NotOurs -> stringResource(R.string.addresses_not_ours, message.address)
+        is AddressesMessage.FeeNotPaid -> stringResource(R.string.addresses_held_not_paid, shortenedOnion(message.address))
+        is AddressesMessage.Unregistered -> stringResource(R.string.addresses_unregistered, shortenedOnion(message.address))
+        is AddressesMessage.NotOurs -> stringResource(R.string.addresses_not_ours, shortenedOnion(message.address))
         is AddressesMessage.Failed ->
-            message.mintReason?.let { stringResource(R.string.addresses_unregister_failed, message.address, it) }
-                ?: stringResource(R.string.addresses_unregister_failed_plain, message.address)
-        is AddressesMessage.Unknown -> stringResource(R.string.addresses_unregister_unknown, message.address)
-        is AddressesMessage.PrimaryChanged -> stringResource(R.string.addresses_primary_changed, message.address)
-        is AddressesMessage.NotRegisteredAgain -> stringResource(R.string.addresses_not_registered_again, message.address)
+            message.mintReason?.let { stringResource(R.string.addresses_unregister_failed, shortenedOnion(message.address), it) }
+                ?: stringResource(R.string.addresses_unregister_failed_plain, shortenedOnion(message.address))
+        is AddressesMessage.Unknown -> stringResource(R.string.addresses_unregister_unknown, shortenedOnion(message.address))
+        is AddressesMessage.PrimaryChanged -> stringResource(R.string.addresses_primary_changed, shortenedOnion(message.address))
+        is AddressesMessage.NotRegisteredAgain -> stringResource(R.string.addresses_not_registered_again, shortenedOnion(message.address))
     }
 
 /** What went wrong (or isn't known), on the page until the next action. */
@@ -647,7 +653,7 @@ private fun UnregisterDialog(address: RegisteredAddress, onConfirm: () -> Unit, 
     var understood by remember(address) { mutableStateOf(false) }
     WalletDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.addresses_unregister_title, address.address)) },
+        title = { Text(stringResource(R.string.addresses_unregister_title, shortenedOnion(address.address))) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.addresses_unregister_body))

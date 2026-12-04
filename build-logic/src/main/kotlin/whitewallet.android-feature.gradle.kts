@@ -10,6 +10,8 @@ val libs = versionCatalogs.named("libs")
 dependencies {
     "implementation"(project(":core:designsystem"))
     "implementation"(project(":core:wallet"))
+    // What the screens say about Tor (TorReach).
+    "implementation"(project(":core:tor"))
     "implementation"(libs.findLibrary("androidx-lifecycle-runtime-compose").get())
     "implementation"(libs.findLibrary("androidx-lifecycle-viewmodel-compose").get())
     "implementation"(libs.findLibrary("androidx-hilt-lifecycle-viewmodel-compose").get())

@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.model.RegisteredAddress
 import whitewallet.core.wallet.AddressEntry
 import whitewallet.core.wallet.AddressStatus
@@ -58,6 +59,18 @@ class AddressesScreenTest {
         compose.mainClock.advanceTimeBy(20_000)
         compose.onNodeWithText(text(R.string.addresses_primary_changed, "alice@other.example")).assertDoesNotExist()
         assertEquals(message, shown)
+    }
+
+    @Test
+    fun anAddressAtATorOnlyMintWarns() {
+        val onion =
+            AddressEntry(
+                RegisteredAddress("alice", "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion", 0, share = 0),
+                primary = true,
+                status = AddressStatus.Ours,
+            )
+        show(AddressesState(listOf(onion, other), homeHost = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"))
+        compose.onAllNodesWithText(text(DesignR.string.home_tor_only_warning)).assertCountEquals(1)
     }
 
     @Test

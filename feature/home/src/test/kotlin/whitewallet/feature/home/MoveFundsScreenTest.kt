@@ -168,6 +168,13 @@ class MoveFundsScreenTest {
         assertEquals(1, again)
     }
 
+    @Test
+    fun notAnsweringOverTorWording() {
+        show(twoWallets.copy(overTor = true, result = MoveResult.Moved(3_000, listOf(stayed(StayReason.Unreachable)))))
+        compose.onNodeWithText(text(DesignR.string.mint_no_answer_over_tor, "mint-b.example")).assertExists()
+        compose.onNodeWithText(text(DesignR.string.mint_not_answering, "mint-b.example")).assertDoesNotExist()
+    }
+
     /** The anchors the screen asks the brand for, with their status. */
     private val decorated = mutableListOf<Pair<Anchor, WalletStatus>>()
 

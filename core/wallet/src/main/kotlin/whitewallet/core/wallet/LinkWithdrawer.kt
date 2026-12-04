@@ -9,6 +9,7 @@ import whitewallet.core.model.UnclaimedReason
 import whitewallet.lnurl.Lnurl
 import whitewallet.lnurl.LnurlResponse
 import whitewallet.lnurlcash.RevealsNoteSecret
+import whitewallet.lnurlcash.protocol.MintFee
 import whitewallet.lnurlcash.protocol.MintingPayRequest
 import whitewallet.lnurlcash.protocol.MutationOutcome
 import whitewallet.lnurlcash.protocol.NoteLink
@@ -184,7 +185,7 @@ internal class LinkWithdrawer(private val wallet: Wallet) {
                     acceptMaxMsat = pay.pay.maxSendable,
                     amountMsat = link.maxMsat,
                 )
-        return base.copy(amountMsat = amount, expectedMsat = pay.fee?.noteValue(amount) ?: amount)
+        return base.copy(amountMsat = amount, expectedMsat = MintFee.expectedNoteMsat(pay.fee, amount))
     }
 
     /**
@@ -279,7 +280,7 @@ internal class LinkWithdrawer(private val wallet: Wallet) {
             if (high < low) return null
             val whole = high - high % 1_000
             val amount = if (whole >= low) whole else high
-            return amount.takeIf { (pay.fee?.noteValue(it) ?: it) > 0 }
+            return amount.takeIf { MintFee.expectedNoteMsat(pay.fee, it) > 0 }
         }
     }
 }

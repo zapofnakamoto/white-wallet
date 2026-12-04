@@ -27,6 +27,8 @@ import whitewallet.brand.ui.DecorationContext
 import whitewallet.brand.ui.LocalBrandDesign
 import whitewallet.core.designsystem.MINT_KEY_WARNING_TAG
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.PayDestination
 import whitewallet.core.wallet.PayPreview
 import whitewallet.core.wallet.PayProblem
@@ -132,6 +134,43 @@ class SendScreenTest {
     }
 
     @Test
+    fun torStartingShowsPercent() {
+        compose.setContent {
+            SendScreen(
+                SendState(input = "lnbc1…", offline = true, tor = TorNote.Connecting(10)),
+                onBack = {},
+                onDone = {},
+                actions = actions(),
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 10)).assertExists()
+        compose.onNodeWithText(text(R.string.send_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun sendToAnOnionHostWaitsForTor() {
+        val state =
+            SendState(
+                preview = payLink,
+                amountText = "1",
+                quote = PayQuote.Ok(1_000, 0, "mint.example"),
+                paying = true,
+                tor = TorNote.Connecting(80),
+            )
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 80)).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Paying is the way to try again: it starts Tor again.
+        val state = SendState(preview = payLink, amountText = "1", quote = PayQuote.Ok(1_000, 0, "mint.example"), tor = TorNote.Failed)
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.send_pay_amount, "₿1")).performScrollTo().assertIsEnabled()
+    }
+
+    @Test
     fun offlineNothingCanBePaid() {
         val state = SendState(preview = payLink, amountText = "1", quote = PayQuote.Ok(1_000, 0, "mint.example"), offline = true)
         compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
@@ -158,6 +197,25 @@ class SendScreenTest {
         // Where it isn't known which mint, none is named.
         state = state.copy(result = PayResult.Failed(PayProblem.MintNotAnswering))
         compose.onNodeWithText(text(R.string.send_problem_mint_silent_unnamed)).assertExists()
+    }
+
+    @Test
+    fun aPaymentThatFailedBecauseTorDidNotStartSaysSo() {
+        val failed = PayResult.Failed(PayProblem.Unreachable)
+        var state by mutableStateOf(SendState(preview = payLink, result = failed, tor = TorNote.Failed))
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(R.string.send_problem_tor_failed)).assertExists()
+        // Tor is fine: it was the connection.
+        state = state.copy(tor = null)
+        compose.onNodeWithText(text(R.string.send_problem_unreachable)).assertExists()
+    }
+
+    @Test
+    fun beforePayingATorThatDidNotStartIsSaidOnce() {
+        val state = SendState(input = "lnbc1…", problem = PayProblem.Unreachable, tor = TorNote.Failed)
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(R.string.send_problem_unreachable)).assertDoesNotExist()
     }
 
     @Test
@@ -251,6 +309,20 @@ class SendScreenTest {
     }
 
     @Test
+    fun createNoteTorStartingShowsPercent() {
+        compose.setContent {
+            CreateNoteScreen(
+                CreateNoteState(availableMsat = 5_000_000, offline = true, tor = TorNote.Connecting(5)),
+                onBack = {},
+                onAmountChange = {},
+                onCreate = {},
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 5)).assertExists()
+        compose.onNodeWithText(text(R.string.send_offline)).assertDoesNotExist()
+    }
+
+    @Test
     fun offlineANoteKeepsItsFormAndSaysSo() {
         compose.setContent {
             CreateNoteScreen(
@@ -309,6 +381,15 @@ class SendScreenTest {
         compose.setContent { SendScreen(paid, onBack = {}, onDone = {}, actions = actions()) }
         compose.onNodeWithText(text(R.string.send_success_to, longPayee)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(text(DesignR.string.done)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theMintThatPaysHasItsOnionNameShortened() {
+        val onion = "hlun33ze4ddxdltw3vtovzgi3hrr4fkwgq6wjbsz7atf2i3wn4qlabid.onion"
+        val state = SendState(preview = payLink, amountText = "5000", quote = PayQuote.Ok(5_000_000, 0, onion), from = onion)
+        compose.setContent { SendScreen(state, onBack = {}, onDone = {}, actions = actions()) }
+        compose.onNodeWithText(text(R.string.send_from, shortenedOnion(onion))).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.send_from, onion)).assertDoesNotExist()
     }
 
     @Test

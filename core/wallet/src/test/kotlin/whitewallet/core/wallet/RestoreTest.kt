@@ -56,7 +56,7 @@ class RestoreTest {
         mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 0)), 4_000)
         mint.credit(Cp1.encode(keys.pubkey(KeySet.Share(0), 5)), 5_000)
 
-        val restored = assertIs<RestoreResult.Restored>(wallet.restore(words.joinToString(" "), mint.host, "Restored"))
+        val restored = wallet.restoreAt(words.joinToString(" "), mint.host, "Restored")
         assertEquals(5, restored.notes)
         assertEquals(15_000, restored.balanceMsat)
         assertEquals(15_000, wallet.balanceMsat.first())
@@ -77,7 +77,7 @@ class RestoreTest {
         mint.credit(key(mint.host, KeySet.Wallet, 0), 1_000)
         assertFailsWith<IllegalStateException>("a wallet set up is never removed this way") { wallet.abandonSetup() }
 
-        val restored = assertIs<RestoreResult.Restored>(wallet.restore(phrase, mint.host, "Restored"))
+        val restored = wallet.restoreAt(phrase, mint.host, "Restored")
         assertEquals(1_000, restored.balanceMsat)
         assertEquals(AbandonResult.Abandoned(remains = true), wallet.abandonSetup(), "the earlier account remains")
         assertEquals("a", store.currentAccountId())
@@ -86,44 +86,53 @@ class RestoreTest {
         assertTrue(store.notes(restored.accountId).first().isEmpty())
 
         // The money is still there: restoring again finds it.
-        assertEquals(1_000, assertIs<RestoreResult.Restored>(wallet.restore(phrase, mint.host, "Restored")).balanceMsat)
+        assertEquals(1_000, wallet.restoreAt(phrase, mint.host, "Restored").balanceMsat)
     }
 
     @Test
     fun `restoring a phrase that is already in the wallet is refused`() = withMint { mint, store, wallet ->
         store.addAccount("a", "Main", PrimaryAddress("alice", mint.host))
         seeds.save("a", words)
-        assertEquals(RestoreResult.AlreadyInWallet("Main"), wallet.restore(phrase, mint.host, "Restored"))
+        assertEquals(RestoreResult.AlreadyInWallet("Main"), wallet.restore(phrase, "Restored"))
         assertEquals(1, store.accounts.first().size)
     }
 
     @Test
-    fun `an invalid phrase or an unreachable mint leaves nothing behind`() = withMint { _, store, wallet ->
-        assertIs<RestoreResult.InvalidPhrase>(wallet.restore("abandon ability", "localhost:1", "Restored"))
-        assertIs<RestoreResult.NetworkError>(wallet.restore(phrase, "localhost:1", "Restored"))
-        assertTrue(store.accounts.first().isEmpty())
-        assertTrue(seeds.walletIds().isEmpty())
-    }
+    fun `an invalid phrase leaves nothing behind, and a mint that can't be reached isn't added to the restored wallet`() =
+        withMint { _, store, wallet ->
+            assertIs<RestoreResult.InvalidPhrase>(wallet.restore("abandon ability", "Restored"))
+            assertTrue(store.accounts.first().isEmpty())
+            assertTrue(seeds.walletIds().isEmpty())
+
+            // The phrase comes in without asking a mint; the mint is the next step, and one that can't be reached is no mint of it.
+            val restored = assertIs<RestoreResult.Restored>(wallet.restore(phrase, "Restored"))
+            assertIs<ConnectResult.Failed>(wallet.addMint("localhost:1"))
+            assertEquals(restored.accountId, store.currentAccountId(), "the restored wallet is the active one")
+            assertEquals(emptyList(), wallet.mints.first().map { it.host }, "and it has no mint")
+            assertEquals(1, store.accounts.first().size)
+        }
 
     @Test
     fun `a note being paid out counts as used, so the keys after it are looked up too`() =
         withMint(answering = { host, p -> "pending".takeIf { p == key(host, KeySet.Wallet, 0) } }) { mint, store, wallet ->
             // Key 0 is mid-melt, and 20 is the first key after a gap of 19: found only if key 0 counts as used.
             mint.credit(key(mint.host, KeySet.Wallet, 20), 1_000)
-            val restored = assertIs<RestoreResult.Restored>(wallet.restore(phrase, mint.host, "Restored"))
+            val restored = wallet.restoreAt(phrase, mint.host, "Restored")
             assertEquals(1_000, restored.balanceMsat)
             assertEquals(21, store.indexOf(restored.accountId, mint.host, KeySet.Wallet))
         }
 
     @Test
-    fun `a lookup the mint refuses ends the restore and leaves nothing behind`() =
+    fun `a lookup the mint refuses stops the scan, which keeps what it found and says it isn't finished`() =
         withMint(answering = { host, p -> "internal error".takeIf { p == key(host, KeySet.Wallet, 1) } }) { mint, store, wallet ->
             // Counted as unused, the refusal would end in a restore that misses key 2's note.
             mint.credit(key(mint.host, KeySet.Wallet, 0), 1_000)
             mint.credit(key(mint.host, KeySet.Wallet, 2), 2_000)
-            assertIs<RestoreResult.MintInvalid>(wallet.restore(phrase, mint.host, "Restored"))
-            assertTrue(store.accounts.first().isEmpty())
-            assertTrue(seeds.walletIds().isEmpty())
+            assertIs<RestoreResult.Restored>(wallet.restore(phrase, "Restored"))
+            val failed = assertIs<ConnectResult.Failed>(wallet.addMint(mint.host))
+            assertIs<OnboardResult.MintInvalid>(failed.result)
+            assertEquals(listOf(mint.host), wallet.unscannedMints.first().map { it.host })
+            assertEquals(1_000, wallet.balanceMsat.first(), "key 0's note stays; key 2's is still to be found")
         }
 
     private val seeds = InMemorySeedStore()

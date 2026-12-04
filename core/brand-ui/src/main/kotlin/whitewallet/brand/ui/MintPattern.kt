@@ -60,7 +60,11 @@ data class MintPattern(
          * its lower-case ASCII form, mixed (murmur3's finaliser) so each trait takes its own byte, and the seal a second word of its own.
          */
         fun of(host: String): MintPattern {
-            val ascii = runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrDefault(host).lowercase()
+            // The name alone, letters, digits and hyphens only (STD3): a fullwidth : or @ would turn into the ASCII one, and the host
+            // into another mint's. A name that isn't so stays as it is.
+            val name = if (host.startsWith('[')) host else host.substringBefore(':')
+            val named = runCatching { IDN.toASCII(name, IDN.ALLOW_UNASSIGNED or IDN.USE_STD3_ASCII_RULES) }.getOrDefault(name)
+            val ascii = (named + host.removePrefix(name)).lowercase()
             var fnv = 2166136261u
             for (byte in ascii.encodeToByteArray()) fnv = (fnv xor byte.toUByte().toUInt()) * 16777619u
             val h = mix(fnv)

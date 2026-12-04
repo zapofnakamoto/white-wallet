@@ -21,9 +21,10 @@ class BackOnlineTest {
     private val connection = MutableStateFlow(Connection.Offline)
 
     private fun TestScope.wallet() =
-        Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), connection = connection, scope = backgroundScope).also {
-            runCurrent()
-        }
+        Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), reach = Reachability.of(connection), scope = backgroundScope)
+            .also {
+                runCurrent()
+            }
 
     /** Every value [Wallet.offline] took for a screen that looks from now on. */
     private fun TestScope.seen(wallet: Wallet): List<Boolean> {
@@ -75,7 +76,14 @@ class BackOnlineTest {
 
     @Test
     fun `a network that comes before the state is first followed still waits to be found to work`() = runTest {
-        val wallet = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), connection = connection, scope = backgroundScope)
+        val wallet =
+            Wallet(
+                InMemoryWalletStore(),
+                InMemorySeedStore(),
+                LnurlcashClient(),
+                reach = Reachability.of(connection),
+                scope = backgroundScope,
+            )
         connection.value = Connection.Unverified
         runCurrent()
         advanceTimeBy(wait / 2)

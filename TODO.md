@@ -4,7 +4,23 @@
 
 Asked what to do next, take these first, in this order.
 
-1. **Paying the account's own address at another mint is refused, not offered as a move.** `Payer` returns
+1. **Tor: SOCKS credentials, so wallets (and accounts) never share a circuit.** Through Tor each mint has circuits of
+   its own (`IsolateDestAddr`, `KmpTorEngine`), and before another wallet is the one in use the wallet drops the
+   connections kept open and asks Tor for a new identity, waiting for both (`Wallet.activate`,
+   `Reachability.anotherWallet`). That is best effort: a request on its way keeps its connection, and Tor grants a
+   new identity only every ten seconds or so, so around a wallet switch a mint both wallets use can still see them
+   come the same way. Tor keeps apart whatever connects to its SOCKS port with
+   different usernames and passwords (`IsolateSOCKSAuth`, on by default; kmp-tor needs nothing): a label per wallet
+   and mint, or per account and mint, would separate them at all times. Open: OkHttp sends no SOCKS credentials and
+   Java's `Authenticator` is one for the whole app and doesn't see the destination, so this needs a thread-local
+   workaround or the app's own SOCKS5 socket factory (security-sensitive, to be tested against a real Tor);
+   `LnurlcashClient` doesn't know which wallet a request is for (`Route.Socks` would carry the label, `Routes` would
+   get the wallet), and its clients share one connection pool; whether to separate per wallet or per account. Best
+   done with the starter's routing if that takes this part over. Deferred by the user on 2026-12-03, before
+   feat/tor merged; put first by the user on 2026-12-04, after it merged. Since then the wallet also drops the
+   connections and asks for a new identity when the only wallet is deleted, so one made or restored next starts
+   apart; the limits above are unchanged.
+2. **Paying the account's own address at another mint is refused, not offered as a move.** `Payer` returns
    `PayProblem.OwnAddress` for any of the account's own addresses (`Payer.kt`, before the destination), even when
    the money would come from another mint and the payment would work. Recognise that case (a new problem, e.g. own
    address on another mint) and hand it to Move: "This is your own address at <mint>. Move your money there
@@ -16,17 +32,17 @@ Left open by the protocol hotfixes of 2026-11-15 (the note on them:
 `docs/plans/2026-11-15-protocol-hotfixes-result.md`, untracked). Each fails safe today: no note is dropped or marked
 spent on a guess.
 
-2. **Address-proof refusals are matched by substring.** `RegistrationRejection.fromReason` (`LnurlcashClient.kt`)
+3. **Address-proof refusals are matched by substring.** `RegistrationRejection.fromReason` (`LnurlcashClient.kt`)
    lowercases a mint's reason and looks for words in it (`"signature" in r`, `"cx1 already used" in r`, …), as
    `RejectionKind.fromReason` did before it was made exact. `AddressCheck.proveOwner` reads `Cx1AlreadyUsed` as "the
    address is ours". Match exactly: the spec's reasons and lnurl-mint's own sentences (read them from its source).
-3. **`already in use` at a combine or renew can't tell a burned input.** Since LUD-25 at 92e430f a mutation refuses a
+4. **`already in use` at a combine or renew can't tell a burned input.** Since LUD-25 at 92e430f a mutation refuses a
    burned input with `already in use`, the same reason as a `p1`/`p2` already used, which `NoteMutator` retries at
    the next index. Look the inputs up by `p` before retrying: a burned one is spent, not retried.
-4. **A received note refused `already in use` waits a week.** `ReceivedNotes` looks a refused claim's note up only
+5. **A received note refused `already in use` waits a week.** `ReceivedNotes` looks a refused claim's note up only
    when the mint words it spent or unknown (`UnknownNotes.GONE`); refused `already in use`, it is retried for a week
    and archived instead of shown gone. Look it up there too.
-5. **The Keys screen's scan doesn't stop on a refused key.** `KeyInspector` (Developer options → Keys) counts a
+6. **The Keys screen's scan doesn't stop on a refused key.** `KeyInspector` (Developer options → Keys) counts a
    `KeyProbe.Refused` key (`pending`, a spent note in a mint's own words, any other refusal) toward the gap, against
    LUD-26 "Recovery": any error but a note or `already in use` is asked again, never counted unused. It only advances
    the counter less. `IndexDiscovery` and `AddressScanner` stop there as they should.

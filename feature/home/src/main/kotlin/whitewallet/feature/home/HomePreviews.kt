@@ -15,6 +15,8 @@ import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
+import whitewallet.core.model.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.MaintenanceNotice
 import whitewallet.core.wallet.MoveCheck
@@ -173,6 +175,18 @@ private fun HomeWith(state: HomeState) =
 
 /** The phone has no connection: Home says what it shows may be out of date and updates by itself once it is back. */
 @WalletPreviews @Composable private fun HomeOfflinePreview() = HomeWith(homeState.copy(offline = true))
+
+/** Every connection goes through Tor, and it is starting: Home says how far, and updates by itself once it is ready. */
+@WalletPreviews
+@Composable
+private fun HomeTorStartingPreview() =
+    HomeWith(homeState.copy(offline = true, tor = TorNote.Connecting(60), torMark = TorStatus.Starting(60)))
+
+/** Tor connected: only the mark in the top bar says so. */
+@WalletPreviews @Composable private fun HomeTorReadyPreview() = HomeWith(homeState.copy(torMark = TorStatus.Ready))
+
+/** Tor couldn't connect: the mark in the error colour, and the line with Try again. */
+@WalletPreviews @Composable private fun HomeTorFailedPreview() = HomeWith(homeState.copy(tor = TorNote.Failed, torMark = TorStatus.Failed))
 
 /** The last refresh failed: Home says so and offers to try again. */
 @WalletPreviews @Composable private fun HomeUpdateFailedPreview() = HomeWith(homeState.copy(refreshFailed = true))

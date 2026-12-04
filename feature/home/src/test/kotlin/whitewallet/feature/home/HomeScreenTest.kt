@@ -52,6 +52,8 @@ import whitewallet.core.model.ActivityKind
 import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
+import whitewallet.core.model.TorStatus
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.HistoryFilterOption
 import whitewallet.core.wallet.MaintenanceNotice
@@ -68,6 +70,7 @@ class HomeScreenTest {
         onRefresh: () -> Unit = {},
         withNotesTab: Boolean = false,
         received: ReceivedNoteActions = ReceivedNoteActions(),
+        onOpenTor: () -> Unit = {},
     ) = compose.setContent {
         HomeScreen(
             "Wallet",
@@ -84,6 +87,7 @@ class HomeScreenTest {
             onOpenMint = onOpenMint,
             received = received,
             notesTab = if (withNotesTab) NotesTabSlot(refreshing = false, onRefresh = {}, content = { Text("the notes") }) else null,
+            onOpenTor = onOpenTor,
         )
     }
 
@@ -463,6 +467,96 @@ class HomeScreenTest {
         compose.onNodeWithText(text(DesignR.string.attention_not_answering_home_line)).assertExists()
         compose.onNodeWithText(text(DesignR.string.check_again)).performClick()
         assertEquals(1, refreshed)
+    }
+
+    @Test
+    fun theTorMarkSaysTorsStateAndOpensWhereItIsSwitched() {
+        var opened = 0
+        val states =
+            mapOf(
+                TorStatus.Off to text(DesignR.string.tor_not_connected),
+                TorStatus.Starting(40) to text(DesignR.string.tor_connecting, 40),
+                TorStatus.Ready to text(DesignR.string.tor_connected),
+                TorStatus.Failed to text(DesignR.string.tor_failed),
+            )
+        var mark by mutableStateOf<TorStatus?>(TorStatus.Off)
+        compose.setContent {
+            HomeScreen(
+                "Wallet",
+                HomeState(activeAccountId = "a", overTor = true, torMark = mark),
+                history = { emptyList() },
+                onSend = {},
+                onReceive = {},
+                onRefresh = {},
+                onSettings = {},
+                onBackup = {},
+                onDismissBackup = {},
+                accountActions = AccountActions({}, {}, {}),
+                onOpenTor = { opened++ },
+            )
+        }
+        for ((status, description) in states) {
+            mark = status
+            compose.waitForIdle()
+            compose.onNodeWithContentDescription(description).assertExists()
+        }
+        compose.onNodeWithContentDescription(text(DesignR.string.tor_failed)).performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theTorMarkSaysWhenOnlyTorOnlyMintsUseTor() {
+        show(HomeState(activeAccountId = "a", overTor = false, torMark = TorStatus.Ready))
+        val label = text(DesignR.string.tor_connected) + " " + text(R.string.home_tor_mark_mints_only)
+        compose.onNodeWithContentDescription(label).assertExists()
+    }
+
+    @Test
+    fun noTorMarkWhileTheWalletDoesNotUseTor() {
+        show(HomeState(activeAccountId = "a", torMark = null))
+        for (description in
+            listOf(
+                DesignR.string.tor_not_connected,
+                DesignR.string.tor_connected,
+                DesignR.string.tor_failed,
+            )) compose.onNodeWithContentDescription(text(description)).assertDoesNotExist()
+    }
+
+    @Test
+    fun withEverythingThroughTorAMintIsSaidNotToAnswerOverTor() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        show(HomeState(activeAccountId = "a", overTor = true, mints = listOf(mint(onion, 5_000, home = true, answering = false))))
+        // Its onion name short, as everywhere the mint is the wallet's own.
+        compose.onNodeWithText(text(R.string.home_mint_silent_title_home_tor, "2gzyxa5ihm\u2026wid.onion")).assertExists()
+    }
+
+    @Test
+    fun withEverythingThroughTorOtherMintsAreSaidNotToAnswerOverTor() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                overTor = true,
+                mints = listOf(mint("home.example", 5_000, home = true), mint("other.example", 2_000, answering = false)),
+            )
+        )
+        compose.onNodeWithText(text(R.string.home_mint_silent_title_tor, "other.example")).assertExists()
+    }
+
+    @Test
+    fun withEverythingThroughTorSeveralMintsAreSaidNotToAnswerOverTor() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                overTor = true,
+                mints =
+                    listOf(
+                        mint("home.example", 5_000, home = true),
+                        mint("b.example", 2_000, answering = false),
+                        mint("c.example", 1_000, answering = false),
+                    ),
+            )
+        )
+        compose.onNodeWithText(plural(R.plurals.home_mints_silent_title_tor, 2, 2)).assertExists()
     }
 
     @Test
@@ -1152,6 +1246,33 @@ class HomeScreenTest {
         compose.onNodeWithText(text(DesignR.string.received_unconfirmed, "₿1,000")).assertExists()
         compose.onNodeWithText(text(DesignR.string.received_locked)).assertExists()
         compose.onNodeWithText(text(DesignR.string.received_hint)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        show(
+            HomeState(
+                activeAccountId = "a",
+                offline = true,
+                tor = TorNote.Connecting(40),
+                mints = listOf(mint("home.example", 5_000, home = true)),
+            )
+        )
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 40)).assertExists()
+        compose.onNodeWithText(text(R.string.home_offline)).assertDoesNotExist()
+        compose.onAllNodesWithText(text(DesignR.string.try_again)).assertCountEquals(0)
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        var refreshed = 0
+        show(
+            HomeState(activeAccountId = "a", tor = TorNote.Failed, mints = listOf(mint("home.example", 5_000, home = true))),
+            onRefresh = { refreshed++ },
+        )
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).assertExists()
+        compose.onNodeWithText(text(DesignR.string.try_again)).performClick()
+        assertEquals(1, refreshed)
     }
 
     @Test

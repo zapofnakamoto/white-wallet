@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Release: https only. Debug builds override this file (app/src/debug) to reach the local regtest mint. -->
+<!-- Release: https only, but for onion hosts (Tor). Debug builds override this file (app/src/debug) to reach the local regtest mint. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
+    <!--
+      Onion hosts (*.onion) over plain http, as LUD-17 has them: Tor encrypts the connection to the onion service end to end, and the
+      app sends an onion host only through Tor (TorRoutes, NoOnionDns), never directly.
+    -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">onion</domain>
+    </domain-config>
 </network-security-config>

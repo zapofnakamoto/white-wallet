@@ -1,5 +1,6 @@
 package whitewallet.feature.home
 
+import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlin.test.AfterTest
@@ -12,12 +13,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -35,6 +35,7 @@ import whitewallet.core.wallet.MoveFailure
 import whitewallet.core.wallet.MoveResult
 import whitewallet.core.wallet.MoveStayed
 import whitewallet.core.wallet.StayReason
+import whitewallet.core.wallet.TestMain
 import whitewallet.core.wallet.Wallet
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -81,9 +82,19 @@ class MoveFundsViewModelTest {
     private fun note(id: String, at: String, msat: Long) = Note(id, "a", at, NoteKind.KeyPath, 0, 0, msat, null, NoteState.Outstanding, 0)
 
     // The view model runs on the test's dispatcher: a test waits for a state as it comes, with no clock of its own.
-    @BeforeTest fun setMain() = Dispatchers.setMain(StandardTestDispatcher())
+    private val main = TestMain()
 
-    @AfterTest fun resetMain() = Dispatchers.resetMain()
+    @BeforeTest fun setMain() = main.set()
+
+    /** The screens made, and their collectors: stopped, and waited for, before Main is reset. */
+    private val made = mutableListOf<MoveFundsViewModel>()
+    private val collectors = CoroutineScope(Dispatchers.Unconfined)
+
+    @AfterTest
+    fun resetMain() {
+        collectors.cancel()
+        main.reset(made.map { it.viewModelScope.coroutineContext.job })
+    }
 
     /** Two wallets of one account each, "b" the older; "a" is in use and holds one note of 3 sats at [host]. */
     private suspend fun screen(): MoveFundsViewModel {
@@ -91,7 +102,8 @@ class MoveFundsViewModelTest {
         store.addAccount("a", "Main", null, host)
         store.upsertNotes(listOf(note("n1", host, 3_000)))
         return MoveFundsViewModel(wallet, AppDefaults(emptyList(), allowMintChange = true)).also { screen ->
-            CoroutineScope(Dispatchers.Unconfined).launch { screen.state.collect {} }
+            made += screen
+            collectors.launch { screen.state.collect {} }
         }
     }
 

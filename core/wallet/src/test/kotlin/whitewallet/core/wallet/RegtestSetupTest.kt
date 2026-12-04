@@ -70,7 +70,7 @@ class RegtestSetupTest {
 
             val store = InMemoryWalletStore()
             val other = wallet(store)
-            assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), null, "Main"))
+            assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), "Main"))
             assertEquals(SetupStep.Mint, other.setupStep.first())
 
             val progress = mutableListOf<ScanProgress>()

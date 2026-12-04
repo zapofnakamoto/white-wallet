@@ -316,7 +316,7 @@ class RegtestRecoveryTest {
                 chain.proceed(chain.request()).also { if ("in use" in it.peekBody(4096).string()) inUse++ }
             }
             val phone2 = Wallet(InMemoryWalletStore(), InMemorySeedStore(), watching, policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
 
             // Both phones now hand out the same next wallet key. Phone 1 claims first; phone 2's claim is refused for
             // that key, finds the keys in use, and lands on a free one.
@@ -340,7 +340,7 @@ class RegtestRecoveryTest {
             }
             val store = InMemoryWalletStore()
             val phone2 = Wallet(store, InMemorySeedStore(), watching, policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
 
             // Phone 1 asks for invoices nobody pays. The mint holds their wallet keys for the notes they would make, so
             // they are in use for good, yet a lookup by key answers "unknown" for them.
@@ -382,8 +382,7 @@ class RegtestRecoveryTest {
                 policies = NotePolicies.InMemory(ManualStrategy.ID),
             )
 
-        suspend fun restore(phone: Regtest.Phone) =
-            assertIs<RestoreResult.Restored>(wallet.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+        suspend fun restore(phone: Regtest.Phone) = wallet.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
     }
 
     @Test
@@ -443,7 +442,7 @@ class RegtestRecoveryTest {
 
             val store = InMemoryWalletStore()
             val phone2 = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            val restored = assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            val restored = phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertEquals(held.size, restored.notes)
             assertEquals(phone1.balance(), phone2.balanceMsat.first())
             assertEquals(held.map { it.id }.toSet(), store.allNotes().filter { it.state == NoteState.Outstanding }.map { it.id }.toSet())
@@ -483,7 +482,7 @@ class RegtestRecoveryTest {
         }
 
     @Test
-    fun `a restore that can't reach the mint leaves nothing behind`() =
+    fun `a mint that can't be reached isn't added to a restored wallet, which holds nothing`() =
         runBlocking<Unit> {
             val phone1 = Regtest.phone()
             phone1.fund(1000)
@@ -495,9 +494,10 @@ class RegtestRecoveryTest {
                     Regtest.client { Regtest.dropped() },
                     policies = NotePolicies.InMemory(ManualStrategy.ID),
                 )
-            val result = offline.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
-            assertTrue(result is RestoreResult.NetworkError || result is RestoreResult.MintInvalid, "$result")
-            assertEquals(emptyList(), store.accounts.first())
+            val restored = assertIs<RestoreResult.Restored>(offline.restore(phone1.wallet.recoveryPhrase().joinToString(" "), "Main"))
+            assertIs<ConnectResult.Failed>(offline.addMint(HOST))
+            assertEquals(restored.accountId, store.currentAccountId(), "the restored wallet is the active one")
+            assertEquals(emptyList(), offline.mints.first().map { it.host }, "and it has no mint")
             assertEquals(emptyList(), store.allNotes())
         }
 

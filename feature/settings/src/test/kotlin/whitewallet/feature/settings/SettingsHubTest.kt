@@ -39,6 +39,14 @@ class SettingsHubTest {
     }
 
     @Test
+    fun anOnionHomeMintIsShortInTheMintsRow() {
+        val onion = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"
+        val state = SettingsState(accountName = "Main", address = address, backupVerified = true, homeHost = onion)
+        compose.setContent { AccountSettingsScreen(state, {}, {}) }
+        compose.onNodeWithText(text(R.string.addresses_home_mint, "2gzyxa5ihm\u2026wid.onion")).assertExists()
+    }
+
+    @Test
     fun aMissingBackupIsWarnedAboutOnTop() {
         val opened = mutableListOf<SettingsTarget>()
         compose.setContent {

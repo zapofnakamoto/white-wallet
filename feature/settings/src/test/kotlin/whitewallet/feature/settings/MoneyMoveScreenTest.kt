@@ -25,6 +25,7 @@ import whitewallet.brand.ui.BrandDesign
 import whitewallet.brand.ui.DecorationContext
 import whitewallet.brand.ui.LocalBrandDesign
 import whitewallet.core.designsystem.R as DesignR
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.MintMoveResult
 import whitewallet.core.wallet.MoneyMoved
 import whitewallet.core.wallet.MovePreview
@@ -52,6 +53,37 @@ class MoneyMoveScreenTest {
             collects = collects,
             preview = preview,
         )
+
+    @Test
+    fun aTorOnlyNewHomeWarns() {
+        compose.setContent {
+            MoneyMoveScreen(
+                MoneyMoveState(
+                    targets = listOf("2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion"),
+                    target = "2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion",
+                ),
+                {},
+                MoneyMoveActions(),
+            )
+        }
+        compose.onNodeWithText(text(DesignR.string.home_tor_only_warning)).performScrollTo().assertExists()
+    }
+
+    @Test
+    fun torStartingShowsPercent() {
+        compose.setContent {
+            MoneyMoveScreen(review(collects = false).copy(offline = true, tor = TorNote.Connecting(90)), {}, MoneyMoveActions())
+        }
+        compose.onNodeWithText(text(DesignR.string.tor_connecting, 90)).performScrollTo().assertExists()
+        compose.onNodeWithText(text(R.string.money_offline)).assertDoesNotExist()
+    }
+
+    @Test
+    fun torFailedShowsRetry() {
+        // Moving is the way to try again: it starts Tor again.
+        compose.setContent { MoneyMoveScreen(review(collects = false).copy(tor = TorNote.Failed), {}, MoneyMoveActions()) }
+        compose.onNodeWithText(text(DesignR.string.tor_failed)).performScrollTo().assertExists()
+    }
 
     @Test
     fun withoutCollectingTheUserChoosesWhatMovesOrNothing() {
