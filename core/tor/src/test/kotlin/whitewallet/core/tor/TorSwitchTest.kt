@@ -116,6 +116,20 @@ class TorSwitchTest {
     }
 
     @Test
+    fun tryingAgainStartsATorThatFailed() = runTest {
+        val engine = FakeTorEngine()
+        val tor = tor(engine)
+        val switch = switch(tor)
+        engine.throws = true
+        tor.socks()
+        assertEquals(TorStatus.Failed, tor.status.value)
+        engine.throws = false
+        switch.tryAgain()
+        advanceTimeBy(3_000)
+        assertEquals(TorStatus.Ready, tor.status.value)
+    }
+
+    @Test
     fun switchingOffStartsNothing() = runTest {
         val engine = FakeTorEngine()
         val switch = switch(tor(engine))

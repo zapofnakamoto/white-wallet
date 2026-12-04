@@ -88,8 +88,17 @@ class TorSwitch(
         if (!enabled) return
         scope.launch {
             dropConnections()
-            if (devProxy.first() == null) tor.hold().use { tor.socks() }
+            start()
         }
+    }
+
+    /** Starts Tor again after a start that failed, when the user asks for it where nothing else would ask Tor. */
+    fun tryAgain() {
+        scope.launch { start() }
+    }
+
+    private suspend fun start() {
+        if (devProxy.first() == null) tor.hold().use { tor.socks() }
     }
 
     /**

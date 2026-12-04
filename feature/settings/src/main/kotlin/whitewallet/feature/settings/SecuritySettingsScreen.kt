@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import whitewallet.brand.ui.ButtonKind
+import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.TorStatusLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletListItem
@@ -99,6 +100,9 @@ constructor(
         newIdentityTaken.value = true
     }
 
+    /** Tor didn't start: the page's own way to start it again, as nothing here asks a mint. */
+    fun tryTorAgain() = torSwitch.tryAgain()
+
     fun setConnectThroughTor(enabled: Boolean) {
         // In effect at the tap, Tor starting with it; written to the store after, also if this page is left meanwhile.
         torSwitch.set(enabled)
@@ -131,6 +135,7 @@ fun SecuritySettingsRoute(onBack: () -> Unit, viewModel: SecuritySettingsViewMod
         torOnlyMints = torOnlyMints == true,
         newTorIdentity = newTorIdentity,
         onNewTorIdentity = viewModel::newTorIdentity,
+        onTryTorAgain = viewModel::tryTorAgain,
     ) { enabled ->
         // Both ways ask for the phone's lock: whoever holds the unlocked phone can't quietly switch it off.
         DeviceAuth.authenticate(
@@ -174,6 +179,7 @@ fun SecuritySettingsScreen(
     /** A new Tor identity was taken on this visit: said in place of the button that takes one. */
     newTorIdentity: Boolean = false,
     onNewTorIdentity: () -> Unit = {},
+    onTryTorAgain: () -> Unit = {},
     onAppLock: (Boolean) -> Unit,
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.security_title), onBack) }) { padding ->
@@ -229,6 +235,12 @@ fun SecuritySettingsScreen(
                         WalletButton(kind = ButtonKind.Text, onClick = onNewTorIdentity, modifier = Modifier.padding(horizontal = 4.dp)) {
                             Text(stringResource(R.string.security_tor_new_identity))
                         }
+                    }
+                }
+                // Couldn't connect: the way to try again right under where it says so.
+                if (torStatus == TorStatus.Failed) {
+                    WalletButton(kind = ButtonKind.Text, onClick = onTryTorAgain, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text(stringResource(DesignR.string.try_again))
                     }
                 }
                 HorizontalDivider()

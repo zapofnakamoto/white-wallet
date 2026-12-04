@@ -25,9 +25,11 @@ class SecuritySettingsTorTest {
         torOnlyMints: Boolean = false,
         newIdentity: Boolean = false,
         onNewIdentity: () -> Unit = {},
+        onTryAgain: () -> Unit = {},
         onTor: (Boolean) -> Unit = {},
     ) = compose.setContent {
         SecuritySettingsScreen(
+            onTryTorAgain = onTryAgain,
             newTorIdentity = newIdentity,
             onNewTorIdentity = onNewIdentity,
             torStatus = status,
@@ -100,6 +102,20 @@ class SecuritySettingsTorTest {
         show(tor = true, status = TorStatus.Ready, newIdentity = true)
         compose.onNodeWithText(text(R.string.security_tor_new_identity_done)).assertExists()
         compose.onNodeWithText(text(R.string.security_tor_new_identity)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTorThatFailedCanBeTriedAgain() {
+        var asked = 0
+        show(tor = true, status = TorStatus.Failed, onTryAgain = { asked++ })
+        compose.onNodeWithText(text(DesignR.string.try_again)).performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun noTryAgainWhileTorConnects() {
+        show(tor = true, status = TorStatus.Starting(65))
+        compose.onNodeWithText(text(DesignR.string.try_again)).assertDoesNotExist()
     }
 
     @Test
