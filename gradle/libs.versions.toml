@@ -1,7 +1,7 @@
 [versions]
-agp = "9.5.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
-ksp = "2.3.12"
+ksp = "2.3.15"
 hilt = "2.60.1"
 work = "2.12.0"
 sqlcipher = "4.19.1"
@@ -35,10 +35,10 @@ roborazzi = "1.79.0"
 preview-scanner = "0.10.0"
 # The preview scanner's own; screenshots also reads the brand's code with it.
 classgraph = "4.8.184"
-spotless = "8.10.0"
+spotless = "8.12.0"
 ktfmt = "0.64"
 # 2.x: the first detekt on the K2 compiler (Kotlin 2.4); 1.23 can't read this project with types.
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 
 [libraries]
 # Build logic
