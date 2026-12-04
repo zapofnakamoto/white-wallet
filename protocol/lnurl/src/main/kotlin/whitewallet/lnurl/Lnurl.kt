@@ -66,7 +66,7 @@ public object Lnurl {
         val query = params.joinToString("&") { (k, v) -> "${encode(k)}=${encode(v)}" }
         val (base, fragment) = url.split('#', limit = 2).let { it[0] to it.getOrNull(1) }
         val sep = if ('?' in base) (if (base.endsWith('?') || base.endsWith('&')) "" else "&") else "?"
-        return base + sep + query + (fragment?.let { "#$it" } ?: "")
+        return base + sep + query + fragment?.let { "#$it" }.orEmpty()
     }
 
     /** Parses a query string into ordered key/value pairs, decoding percent-escapes. */

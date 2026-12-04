@@ -504,7 +504,7 @@ internal object Migration6To7 : Migration(6, 7) {
                 "wallets",
                 "CREATE TABLE IF NOT EXISTS `wallets_new` (`id` TEXT NOT NULL, `name` TEXT, `createdAtMillis` INTEGER NOT NULL, `setupStep` TEXT, `activeBeforeSetup` TEXT, PRIMARY KEY(`id`))",
                 listOf("id", "name", "createdAtMillis", "setupStep", "activeBeforeSetup"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "accounts",
@@ -518,7 +518,7 @@ internal object Migration6To7 : Migration(6, 7) {
                 "mints",
                 "CREATE TABLE IF NOT EXISTS `mints_new` (`walletId` TEXT NOT NULL, `host` TEXT NOT NULL, `withdrawUrl` TEXT NOT NULL, `mintPubkey` TEXT, `minSendableMsat` INTEGER NOT NULL, `maxSendableMsat` INTEGER NOT NULL, `feeBaseMsat` INTEGER, `feePpm` INTEGER, `scanStartedAtMillis` INTEGER, `scanFinishedAtMillis` INTEGER, PRIMARY KEY(`walletId`, `host`), FOREIGN KEY(`walletId`) REFERENCES `wallets`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 listOf("walletId", "host", "withdrawUrl", "mintPubkey", "minSendableMsat", "maxSendableMsat", "feeBaseMsat", "feePpm"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "notes",
@@ -615,25 +615,25 @@ internal object Migration6To7 : Migration(6, 7) {
                 "counters",
                 "CREATE TABLE IF NOT EXISTS `counters_new` (`accountId` TEXT NOT NULL, `host` TEXT NOT NULL, `purpose` INTEGER NOT NULL, `next` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `host`, `purpose`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 listOf("accountId", "host", "purpose", "next"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "key_counters",
                 "CREATE TABLE IF NOT EXISTS `key_counters_new` (`accountId` TEXT NOT NULL, `domain` TEXT NOT NULL, `counter` TEXT NOT NULL, `next` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `domain`, `counter`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 listOf("accountId", "domain", "counter", "next"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "address_scan",
                 "CREATE TABLE IF NOT EXISTS `address_scan_new` (`accountId` TEXT NOT NULL, `host` TEXT NOT NULL, `next` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `host`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 listOf("accountId", "host", "next"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "share_scan",
                 "CREATE TABLE IF NOT EXISTS `share_scan_new` (`accountId` TEXT NOT NULL, `host` TEXT NOT NULL, `share` INTEGER NOT NULL, `next` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `host`, `share`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
                 listOf("accountId", "host", "share", "next"),
-                listOf(),
+                emptyList(),
             ),
             Table(
                 "key_checks",
@@ -652,7 +652,7 @@ internal object Migration6To7 : Migration(6, 7) {
                     "reason",
                     "checkedAtMillis",
                 ),
-                listOf(),
+                emptyList(),
             ),
         )
 }
@@ -697,7 +697,7 @@ internal object Migration8To9 : Migration(8, 9) {
             "key_checks",
             "CREATE TABLE IF NOT EXISTS `key_checks_new` (`accountId` TEXT NOT NULL, `host` TEXT NOT NULL, `purpose` INTEGER NOT NULL, `share` INTEGER NOT NULL, `keyIndex` INTEGER NOT NULL, `result` TEXT NOT NULL, `amountMsat` INTEGER, `certified` INTEGER NOT NULL, `imported` INTEGER NOT NULL, `reason` TEXT, `checkedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`accountId`, `host`, `purpose`, `share`, `keyIndex`), FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
             "accountId, host, purpose, share, keyIndex, result, amountMsat, certified, imported, reason, checkedAtMillis",
-            listOf(),
+            emptyList(),
         )
 
         db.execSQL("DELETE FROM addresses WHERE share IS NULL")

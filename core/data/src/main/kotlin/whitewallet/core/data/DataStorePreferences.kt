@@ -310,7 +310,7 @@ private class PerWallet(
         return currentData
             .toMutablePreferences()
             .apply {
-                val value = remove(old).orEmpty()
+                val value = remove(old)
                 wallets.forEach { this[new(it)] = this[new(it)].orEmpty() + value }
             }
             .toPreferences()

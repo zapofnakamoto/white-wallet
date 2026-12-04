@@ -463,7 +463,7 @@ class RegtestRecoveryTest {
                 Regtest.phone(
                     client =
                         Regtest.client { chain ->
-                            if (dying && chain.request().url.isMutation) throw IllegalStateException("the app was killed")
+                            if (dying && chain.request().url.isMutation) error("the app was killed")
                             chain.proceed(chain.request())
                         }
                 )

@@ -31,7 +31,7 @@ object TestInvoices {
             tag(6, generateSequence(e) { it / 32 }.takeWhile { it > 0 }.map { (it % 32).toByte() }.toList().reversed())
         }
         words += List(104) { 0.toByte() }
-        return Bech32.encode("lnbcrt" + (amountMsat?.let(::hrpAmount) ?: ""), words.toTypedArray(), Bech32.Encoding.Bech32)
+        return Bech32.encode("lnbcrt" + amountMsat?.let(::hrpAmount).orEmpty(), words.toTypedArray(), Bech32.Encoding.Bech32)
     }
 
     private fun hrpAmount(msat: Long): String =

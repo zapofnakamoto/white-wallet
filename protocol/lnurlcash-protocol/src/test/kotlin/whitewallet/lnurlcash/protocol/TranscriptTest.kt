@@ -129,7 +129,8 @@ class TranscriptTest {
                 assertTrue(outcome.kind == RejectionKind.Pending || outcome.kind == RejectionKind.AlreadyInUse, "$outcome")
                 null
             }
-            else -> error("unexpected $outcome for $request")
+            is MutationOutcome.Unverifiable,
+            is MutationOutcome.Ambiguous -> error("unexpected $outcome for $request")
         }
     }
 

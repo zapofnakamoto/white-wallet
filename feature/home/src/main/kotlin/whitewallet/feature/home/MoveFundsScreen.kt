@@ -118,11 +118,15 @@ fun MoveFundsScreen(
             }
         // The account the money leaves and the wallet it goes to, as the form names them.
         val fromName =
-            state.from?.account?.let {
-                if (state.showWallets) stringResource(DesignR.string.account_in_wallet, walletLabel(state, it.walletId), it.name)
-                else it.name
-            } ?: ""
-        val toWallet = state.targets.firstOrNull { it.account.id == state.targetId }?.let { walletLabel(state, it.account.walletId) } ?: ""
+            state.from
+                ?.account
+                ?.let {
+                    if (state.showWallets) stringResource(DesignR.string.account_in_wallet, walletLabel(state, it.walletId), it.name)
+                    else it.name
+                }
+                .orEmpty()
+        val toWallet =
+            state.targets.firstOrNull { it.account.id == state.targetId }?.let { walletLabel(state, it.account.walletId) }.orEmpty()
         // Only part of the money can move (a mint isn't answering, say): nothing moves until the user chooses to move that part or
         // cancel. Drawn over the result screen too, as another try there can end in the same question.
         state.partial?.let { PartialDialog(it, fromName, toWallet, state.overTor, onConfirmPartial, onCancelPartial) }

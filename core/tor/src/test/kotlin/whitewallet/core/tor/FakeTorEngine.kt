@@ -42,7 +42,7 @@ class FakeTorEngine(
         }
         if (hangs) CompletableDeferred<Unit>().await()
         if (cancels) throw CancellationException("the engine gave up")
-        if (throws) throw IllegalStateException("tor didn't start")
+        if (throws) error("tor didn't start")
         return SocksAddress("127.0.0.1", 9050)
     }
 
@@ -50,7 +50,7 @@ class FakeTorEngine(
         delay(stopMillis)
         if (commandsHang) CompletableDeferred<Unit>().await()
         stops++
-        if (stopThrows) throw IllegalStateException("tor didn't stop")
+        if (stopThrows) error("tor didn't stop")
     }
 
     override suspend fun newIdentity() {

@@ -126,8 +126,8 @@ private fun ScanMintRow(mint: MintInfo, current: Boolean, progress: ScanProgress
 @Composable
 private fun scanningText(progress: ScanProgress?): String {
     if (progress?.mintAskedToWait == true) return stringResource(R.string.scan_mint_asked_to_wait)
-    if (progress == null || progress.notesToCheck == 0) return stringResource(R.string.scan_mint_scanning)
-    val total = progress.notesToCheck
+    val total = progress?.notesToCheck ?: 0
+    if (progress == null || total == 0) return stringResource(R.string.scan_mint_scanning)
     return pluralStringResource(R.plurals.scan_mint_checking_notes, total, minOf(progress.notesChecked + 1, total), total)
 }
 

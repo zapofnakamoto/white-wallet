@@ -44,7 +44,7 @@ class MintKeyTest {
                                         MockResponse(
                                             body =
                                                 """{"tag":"withdrawRequest","callback":"$base/w/cb","minWithdrawable":0,"maxWithdrawable":0""" +
-                                                    (discovery?.let { ""","mintPubkey":"${it.toHex()}"""" } ?: "") +
+                                                    discovery?.let { ""","mintPubkey":"${it.toHex()}"""" }.orEmpty() +
                                                     "}"
                                         )
                                 "/.well-known/lnurlp/mint" ->
@@ -52,7 +52,7 @@ class MintKeyTest {
                                         body =
                                             """{"tag":"payRequest","callback":"$base/p/cb","minSendable":1000,"maxSendable":1000000,""" +
                                                 """"metadata":"[[\"text/plain\",\"a mint\"]]","withdrawLink":"$base/w","commentAllowed":64""" +
-                                                (pay?.let { ""","mintPubkey":"${it.toHex()}"""" } ?: "") +
+                                                pay?.let { ""","mintPubkey":"${it.toHex()}"""" }.orEmpty() +
                                                 "}"
                                     )
                                 else -> MockResponse(code = 404)

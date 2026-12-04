@@ -623,7 +623,7 @@ private fun RotateOutcomeText(outcome: RotateOutcome) {
                 when (val r = outcome.result) {
                     is RotateResult.Rotated ->
                         stringResource(R.string.keys_renewed, formatAmount(r.amountMsat), r.fromIndex, r.toIndex) to false
-                    is RotateResult.Failed -> stringResource(R.string.keys_renew_failed, r.reason ?: "") to true
+                    is RotateResult.Failed -> stringResource(R.string.keys_renew_failed, r.reason.orEmpty()) to true
                     RotateResult.Pending -> stringResource(R.string.keys_renew_pending) to false
                     is RotateResult.NotRotatable -> stringResource(R.string.keys_renew_not_possible, r.reason) to true
                 }
@@ -734,7 +734,7 @@ private fun lookupText(probe: KeyProbe?): String {
                 ) + if (probe.imported) " · " + stringResource(R.string.keys_imported) else ""
             is KeyProbe.Spent -> stringResource(R.string.keys_status_spent)
             is KeyProbe.Unused -> stringResource(R.string.keys_lookup_unused)
-            is KeyProbe.Refused -> stringResource(R.string.keys_lookup_refused, probe.reason ?: "")
+            is KeyProbe.Refused -> stringResource(R.string.keys_lookup_refused, probe.reason.orEmpty())
             is KeyProbe.Failed -> stringResource(R.string.keys_lookup_failed, probe.reason)
         }
     return stringResource(R.string.keys_lookup, answer, time)

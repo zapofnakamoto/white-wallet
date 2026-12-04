@@ -182,7 +182,7 @@ class ParallelRefreshTest {
                         if (host == up.host) failed.await(5, TimeUnit.SECONDS)
                         if (host == broken.host) {
                             failed.countDown()
-                            throw IllegalStateException("not a failure any lane expects")
+                            error("not a failure any lane expects")
                         }
                     }
                     assertFailsWith<IllegalStateException> { phone.wallet.refresh() }
