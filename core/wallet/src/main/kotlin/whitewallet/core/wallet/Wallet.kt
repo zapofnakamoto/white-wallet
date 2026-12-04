@@ -295,7 +295,7 @@ class Wallet(
     fun linkHost(link: String): String? = Lnurl.resolve(link)?.let(Lnurl::host)
 
     /** Whether [host] not answering now is told as such ([Reachability.silenceCounts]). */
-    internal fun silenceCounts(host: String): Boolean = reach.silenceCounts(host)
+    fun silenceCounts(host: String): Boolean = reach.silenceCounts(host)
 
     /**
      * [host] answered, or ([answered] false) didn't: kept for [mintsNotAnswering]. No answer is only counted over a network known to reach
@@ -850,13 +850,14 @@ class Wallet(
     }
 
     /**
-     * Makes [accountId] the account in use (null: none). If that puts another wallet in use than [from] (the one in use now), nothing of
-     * [from]'s way to the mints is left for it first ([Reachability.anotherWallet]): the new wallet's first request already goes out apart.
+     * Makes [accountId] the account in use (null: none). If that takes [from] (the wallet in use now) out of use, nothing of its way to the
+     * mints is left first ([Reachability.anotherWallet]): the next wallet's first request already goes out apart, also a wallet made or
+     * restored only after the last one was deleted.
      */
     internal suspend fun activate(accountId: String?, from: String? = null) {
         val last = from ?: store.currentAccountId()?.let { walletOf(it) }
         val next = accountId?.let { walletOf(it) }
-        if (last != null && next != null && last != next) reach.anotherWallet()
+        if (last != null && last != next) reach.anotherWallet()
         store.setActiveAccount(accountId)
     }
 

@@ -72,4 +72,13 @@ class ReceiveTorTest {
         assertEquals(null, screen.state.first { it.receivingHost == "mint.example" }.tor)
         watching.cancel()
     }
+
+    @Test
+    fun aTorThatDidNotStartIsNotBlamedOnTheMint() {
+        tor.value = TorStatus.Failed
+        assertEquals(InvoiceProblem.NoAnswer, noInvoice(Connection.Online, onion.takeIf(reach::silenceCounts)))
+        tor.value = TorStatus.Ready
+        assertEquals(InvoiceProblem.MintNotAnswering(onion), noInvoice(Connection.Online, onion.takeIf(reach::silenceCounts)))
+        assertEquals(InvoiceProblem.Offline, noInvoice(Connection.Offline, onion))
+    }
 }

@@ -37,6 +37,17 @@ import whitewallet.core.wallet.noHome
 import whitewallet.core.wallet.runSuspendCatching
 
 /** Why no invoice could be made; each maps to a full string. */
+/**
+ * Why no invoice came, when no answer did: the phone is offline, or the mint is named ([silent]: its host, when its silence says something
+ * about it), or nobody is (a network not known to reach the internet, a Tor that didn't start).
+ */
+internal fun noInvoice(connection: Connection, silent: String?): InvoiceProblem =
+    when {
+        connection == Connection.Offline -> InvoiceProblem.Offline
+        silent != null -> InvoiceProblem.MintNotAnswering(silent)
+        else -> InvoiceProblem.NoAnswer
+    }
+
 sealed interface InvoiceProblem {
     data class OutOfRange(val minMsat: Long, val maxMsat: Long) : InvoiceProblem
 
@@ -356,12 +367,7 @@ constructor(
                         return@launch
                     }
                     is InvoiceRequest.OutOfRange -> InvoiceProblem.OutOfRange(result.minMsat, result.maxMsat)
-                    InvoiceRequest.Unreachable ->
-                        when (wallet.connection.value) {
-                            Connection.Offline -> InvoiceProblem.Offline
-                            Connection.Unverified -> InvoiceProblem.NoAnswer
-                            Connection.Online -> host?.let(InvoiceProblem::MintNotAnswering) ?: InvoiceProblem.NoAnswer
-                        }
+                    InvoiceRequest.Unreachable -> noInvoice(wallet.connection.value, host?.takeIf(wallet::silenceCounts))
                     InvoiceRequest.Refused -> InvoiceProblem.Refused
                     InvoiceRequest.KeyChanged -> host?.let(InvoiceProblem::KeyChanged) ?: InvoiceProblem.Refused
                 }

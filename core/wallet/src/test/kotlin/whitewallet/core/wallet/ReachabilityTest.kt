@@ -122,6 +122,16 @@ class ReachabilityTest {
     }
 
     @Test
+    fun theOnlyWalletDeletedLeavesNothingForTheNextOne() = runTest {
+        val wallet = wallet()
+        wallet.createWallet("One")
+        wallet.deleteActiveAccount()
+        assertEquals(1, otherWallets, "its connections and circuits would serve the wallet made next")
+        wallet.createWallet("Two")
+        assertEquals(1, otherWallets, "nothing is left to drop")
+    }
+
+    @Test
     fun aSilentMintIsOnlyKeptWhenItsSilenceCounts() = runTest {
         val wallet = wallet()
         counts = false
