@@ -20,8 +20,8 @@
     <string name="receive_address_lost">Payments to this address don\'t reach your wallet anymore.</string>
     <string name="receive_address_fix">Fix</string>
     <!-- Under the Lightning address, instead of receive_hint, when its mint didn't answer the last time. %1$s: the mint. -->
-    <string name="receive_address_mint_silent_tor">%1$s isn\'t answering over Tor, so payments to this address can\'t arrive right now.</string>
-    <string name="receive_invoice_mint_silent_tor">%1$s isn\'t answering over Tor, so no invoice can be created right now. Try again later.</string>
+    <string name="receive_address_mint_silent_tor">%1$s isn\'t answering through Tor, so payments to this address can\'t arrive right now.</string>
+    <string name="receive_invoice_mint_silent_tor">%1$s isn\'t answering through Tor, so no invoice can be created right now. Try again later.</string>
     <string name="receive_address_mint_silent">%1$s isn\'t answering, so payments to this address can\'t arrive right now.</string>
     <!-- The home mint makes the invoice, and didn't answer. %1$s: the mint. -->
     <string name="receive_invoice_mint_silent">%1$s isn\'t answering, so no invoice can be created right now. Try again later.</string>

@@ -474,10 +474,10 @@ class HomeScreenTest {
         var opened = 0
         val states =
             mapOf(
-                TorStatus.Off to R.string.home_tor_mark_off,
-                TorStatus.Starting(40) to R.string.home_tor_mark_starting,
-                TorStatus.Ready to R.string.home_tor_mark_ready,
-                TorStatus.Failed to R.string.home_tor_mark_failed,
+                TorStatus.Off to text(DesignR.string.tor_not_connected),
+                TorStatus.Starting(40) to text(DesignR.string.tor_connecting, 40),
+                TorStatus.Ready to text(DesignR.string.tor_connected),
+                TorStatus.Failed to text(DesignR.string.tor_failed),
             )
         var mark by mutableStateOf<TorStatus?>(TorStatus.Off)
         compose.setContent {
@@ -498,16 +498,16 @@ class HomeScreenTest {
         for ((status, description) in states) {
             mark = status
             compose.waitForIdle()
-            compose.onNodeWithContentDescription(text(description)).assertExists()
+            compose.onNodeWithContentDescription(description).assertExists()
         }
-        compose.onNodeWithContentDescription(text(R.string.home_tor_mark_failed)).performClick()
+        compose.onNodeWithContentDescription(text(DesignR.string.tor_failed)).performClick()
         assertEquals(1, opened)
     }
 
     @Test
     fun theTorMarkSaysWhenOnlyTorOnlyMintsUseTor() {
         show(HomeState(activeAccountId = "a", overTor = false, torMark = TorStatus.Ready))
-        val label = text(R.string.home_tor_mark_mints_only, text(R.string.home_tor_mark_ready))
+        val label = text(DesignR.string.tor_connected) + " " + text(R.string.home_tor_mark_mints_only)
         compose.onNodeWithContentDescription(label).assertExists()
     }
 
@@ -516,10 +516,9 @@ class HomeScreenTest {
         show(HomeState(activeAccountId = "a", torMark = null))
         for (description in
             listOf(
-                R.string.home_tor_mark_off,
-                R.string.home_tor_mark_starting,
-                R.string.home_tor_mark_ready,
-                R.string.home_tor_mark_failed,
+                DesignR.string.tor_not_connected,
+                DesignR.string.tor_connected,
+                DesignR.string.tor_failed,
             )) compose.onNodeWithContentDescription(text(description)).assertDoesNotExist()
     }
 

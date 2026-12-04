@@ -70,19 +70,23 @@ fun TorStatusIcon(status: TorStatus, contentDescription: String?, modifier: Modi
     )
 }
 
+/** Tor's state in words, the same wherever it is said or read aloud. */
+@Composable
+fun torStatusText(status: TorStatus): String =
+    when (status) {
+        is TorStatus.Starting -> stringResource(R.string.tor_connecting, status.percent)
+        TorStatus.Ready -> stringResource(R.string.tor_connected)
+        TorStatus.Failed -> stringResource(R.string.tor_failed)
+        TorStatus.Off -> stringResource(R.string.tor_not_connected)
+    }
+
 /**
  * Tor's state as a line of its own under a Tor switch: the onion as on Home and what it means in words. Connecting says how far; the words
  * keep a readable colour (couldn't connect in the error colour), the onion carries the state's colour.
  */
 @Composable
 fun TorStatusLine(status: TorStatus, modifier: Modifier = Modifier) {
-    val text =
-        when (status) {
-            is TorStatus.Starting -> stringResource(R.string.tor_connecting, status.percent)
-            TorStatus.Ready -> stringResource(R.string.tor_connected)
-            TorStatus.Failed -> stringResource(R.string.tor_failed)
-            TorStatus.Off -> stringResource(R.string.tor_not_connected)
-        }
+    val text = torStatusText(status)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         TorStatusIcon(status, contentDescription = null, Modifier.size(20.dp))
         Text(

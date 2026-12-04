@@ -121,7 +121,7 @@ Keys say `mint` where the text does (`<screen>_<what it says>`):
 | `onboarding_add_elsewhere_title` | Address on another mint |
 | `onboarding_add_elsewhere_body` | A name for this account on another mint, with the same recovery phrase. Payments to it arrive as notes on that mint, in this account. Your primary address stays where it is. |
 | `settings_home_mint` | Home mint |
-| `security_tor_mints_only` | Mints only reachable through Tor still connect through Tor; everything else connects directly. |
+| `security_tor_mints_only` | Mints that need Tor still use it; everything else connects directly. |
 | `money_move_target_home` | Home mint · %1$s here |
 | `settings_mints` | Mints |
 | `settings_scan` | Scan for notes |
@@ -185,10 +185,10 @@ Keys say `mint` where the text does (`<screen>_<what it says>`):
 | `home_mint_is_home_not_answering` | Home mint · not answering |
 | `home_mint_is_home_key_changed` | Home mint · signing key doesn't match |
 | `home_mint_silent_title_home` | Your home mint, %1$s, isn't answering |
-| `home_mint_silent_title_home_tor` | Your home mint, %1$s, isn't answering over Tor |
+| `home_mint_silent_title_home_tor` | Your home mint, %1$s, isn't answering through Tor |
 | `home_mints_silent_title` | %1$d mint isn't answering / %1$d mints aren't answering (plural) |
-| `home_mints_silent_title_tor` | %1$d mint isn't answering over Tor / %1$d mints aren't answering over Tor (plural) |
-| `home_tor_mark_mints_only` | %1$s, only for mints reachable only through Tor |
+| `home_mints_silent_title_tor` | %1$d mint isn't answering through Tor / %1$d mints aren't answering through Tor (plural) |
+| `home_tor_mark_mints_only` | Only for mints that need Tor. |
 | `home_more_mints` | %1$d more mint / %1$d more mints (plural) |
 | `receive_no_mint` | This wallet has no mint yet. Add one to receive. |
 | `receive_no_mint_action` | Add mint |

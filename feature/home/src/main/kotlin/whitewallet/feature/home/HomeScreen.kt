@@ -124,6 +124,7 @@ import whitewallet.core.designsystem.loadingPhase
 import whitewallet.core.designsystem.needsUser
 import whitewallet.core.designsystem.recentTime
 import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torStatusText
 import whitewallet.core.designsystem.waitsFor
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
@@ -229,16 +230,11 @@ fun HomeRoute(
  */
 @Composable
 private fun TorMark(status: TorStatus, everything: Boolean, onClick: () -> Unit) {
-    val description =
-        when (status) {
-            TorStatus.Ready -> R.string.home_tor_mark_ready
-            is TorStatus.Starting -> R.string.home_tor_mark_starting
-            TorStatus.Off -> R.string.home_tor_mark_off
-            TorStatus.Failed -> R.string.home_tor_mark_failed
-        }
+    val state = torStatusText(status)
     // Read out: only mints reachable only through Tor use it, where the switch is off (the same onion either way; Security says more).
     val label =
-        if (everything) stringResource(description) else stringResource(R.string.home_tor_mark_mints_only, stringResource(description))
+        if (everything) state
+        else stringResource(R.string.home_tor_mark_sentences, state, stringResource(R.string.home_tor_mark_mints_only))
     IconButton(onClick = onClick) { TorStatusIcon(status, label) }
 }
 

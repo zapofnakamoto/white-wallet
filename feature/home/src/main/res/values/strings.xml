@@ -16,7 +16,7 @@
     <!-- A card on the home screen: a mint the account uses didn't answer. %1$s: the mint. -->
     <string name="home_mint_silent_title_home">Your home mint, %1$s, isn\'t answering</string>
     <!-- As home_mint_silent_title_home, while every connection goes through Tor ("Connect through Tor"): the mint may block Tor. -->
-    <string name="home_mint_silent_title_home_tor">Your home mint, %1$s, isn\'t answering over Tor</string>
+    <string name="home_mint_silent_title_home_tor">Your home mint, %1$s, isn\'t answering through Tor</string>
     <!-- A card on the home screen: several mints the account uses, none the home mint, didn't answer. %1$d: how many (always 2 or more). -->
     <plurals name="home_mints_silent_title">
         <item quantity="one">%1$d mint isn\'t answering</item>
@@ -24,12 +24,13 @@
     </plurals>
     <!-- As home_mints_silent_title, while every connection goes through Tor. -->
     <plurals name="home_mints_silent_title_tor">
-        <item quantity="one">%1$d mint isn\'t answering over Tor</item>
-        <item quantity="other">%1$d mints aren\'t answering over Tor</item>
+        <item quantity="one">%1$d mint isn\'t answering through Tor</item>
+        <item quantity="other">%1$d mints aren\'t answering through Tor</item>
     </plurals>
-    <!-- Home's Tor mark, read out by a screen reader, while "Connect through Tor" is off and only mints reachable only through Tor use it.
-         %1$s: the mark's state (home_tor_mark_ready, …). -->
-    <string name="home_tor_mark_mints_only">%1$s, only for mints reachable only through Tor</string>
+    <!-- Home's Tor mark, read out by a screen reader after Tor's state ("Connected through Tor."), while "Connect through Tor" is off
+         and only mints reachable only through Tor use it. -->
+    <string name="home_tor_mark_sentences" translatable="false">%1$s %2$s</string>
+    <string name="home_tor_mark_mints_only">Only for mints that need Tor.</string>
     <!-- The mints without a row of their own under the balance, as one row. %1$d: how many. -->
     <plurals name="home_more_mints">
         <item quantity="one">%1$d more mint</item>
@@ -97,13 +98,8 @@
 
     <!-- A card on the home screen: a mint the account uses (not the home mint) didn't answer. %1$s: the mint. -->
     <string name="home_mint_silent_title">%1$s isn\'t answering</string>
-    <!-- Read aloud for the Tor mark in the top bar, while the wallet uses Tor; tapping it opens Security. -->
-    <string name="home_tor_mark_off">Tor: not connected</string>
-    <string name="home_tor_mark_starting">Tor: connecting</string>
-    <string name="home_tor_mark_ready">Tor: connected</string>
-    <string name="home_tor_mark_failed">Tor: couldn\'t connect</string>
     <!-- As home_mint_silent_title, while every connection goes through Tor. -->
-    <string name="home_mint_silent_title_tor">%1$s isn\'t answering over Tor</string>
+    <string name="home_mint_silent_title_tor">%1$s isn\'t answering through Tor</string>
     <string name="home_link_unreadable">This link can\'t be used here.</string>
     <string name="home_receive">Receive</string>
     <string name="home_empty">No payments yet. What you receive and send shows up here.</string>

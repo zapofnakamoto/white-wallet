@@ -9,17 +9,13 @@
     <string name="home_mint_is_home_key_changed">Haupt-Mint · Signaturschlüssel passt nicht</string>
     <string name="home_mint_silent_title_home">Deine Haupt-Mint, %1$s, antwortet nicht</string>
     <string name="home_mint_silent_title">%1$s antwortet nicht</string>
-    <string name="home_tor_mark_off">Tor: nicht verbunden</string>
-    <string name="home_tor_mark_starting">Tor: verbindet</string>
-    <string name="home_tor_mark_ready">Tor: verbunden</string>
-    <string name="home_tor_mark_failed">Tor: keine Verbindung</string>
     <string name="home_mint_silent_title_home_tor">Deine Haupt-Mint, %1$s, antwortet nicht über Tor</string>
     <string name="home_mint_silent_title_tor">%1$s antwortet nicht über Tor</string>
     <plurals name="home_mints_silent_title_tor">
         <item quantity="one">%1$d Mint antwortet nicht über Tor</item>
         <item quantity="other">%1$d Mints antworten nicht über Tor</item>
     </plurals>
-    <string name="home_tor_mark_mints_only">%1$s, nur für Mints, die nur über Tor erreichbar sind</string>
+    <string name="home_tor_mark_mints_only">Nur für Mints, die Tor brauchen.</string>
     <plurals name="home_mints_silent_title">
         <item quantity="one">%1$d Mint antwortet nicht</item>
         <item quantity="other">%1$d Mints antworten nicht</item>

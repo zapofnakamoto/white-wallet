@@ -194,7 +194,7 @@
     <string name="tor_connected">Connected through Tor.</string>
     <string name="tor_not_connected">Not connected to Tor.</string>
     <string name="tor_only">Only reachable through Tor.</string>
-    <string name="mint_no_answer_over_tor">%1$s doesn\'t answer over Tor. Try again later.</string>
+    <string name="mint_no_answer_over_tor">%1$s isn\'t answering through Tor. Try again later.</string>
     <!-- After a Tor-only mint's host: a name, never translated. -->
     <string name="tor_label" translatable="false">Tor</string>
     <string name="home_tor_only_warning">Most wallets can\'t pay a Lightning address that is only reachable through Tor.</string>
