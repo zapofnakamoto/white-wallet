@@ -29,10 +29,10 @@ class TorRoutesTest {
 
     private fun TestScope.routes(
         engine: FakeTorEngine,
-        tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, testScheduler.timeSource),
-    ) = TorRoutes(tor, everything, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000, offline = { offline })
+        tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, testScheduler.timeSource, offline),
+    ) = TorRoutes(tor, everything, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
 
-    private var offline = false
+    private val offline = MutableStateFlow(false)
 
     @Test
     fun clearnetDirectWhenSwitchOff() = runTest {
@@ -74,7 +74,7 @@ class TorRoutesTest {
     fun offlineARequestThatNeedsTorIsRefusedAtOnceAndTorIsNotStarted() = runTest {
         val engine = FakeTorEngine(hangs = true)
         val routes = routes(engine)
-        offline = true
+        offline.value = true
         var sent = false
         val refused = assertFailsWith<RouteRefused> { routes.withRoute("mint.onion") { sent = true } }
         assertEquals(RouteRefused.Reason.Offline, refused.reason)
@@ -84,15 +84,31 @@ class TorRoutesTest {
         assertEquals(0, engine.starts)
         assertEquals(0, currentTime, "no wait for a start that can't succeed")
         // Back online, the next request starts it.
-        offline = false
+        offline.value = false
         engine.hangs = false
         assertEquals(socks, routes.withRoute("mint.onion") { it })
     }
 
     @Test
+    fun goingOfflineWhileTorStartsRefusesTheRequestAsOffline() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val routes = routes(engine)
+        val memory = RouteMemory()
+        val asked = async { assertFailsWith<RouteRefused> { withContext(memory) { routes.withRoute("mint.onion") {} } } }
+        advanceTimeBy(5_000)
+        offline.value = true
+        runCurrent()
+        // Back at once: the request still hears that it was the connection, not Tor.
+        offline.value = false
+        assertEquals(RouteRefused.Reason.Offline, asked.await().reason)
+        assertEquals(5_000, currentTime, "the start isn't waited out")
+        assertFalse(memory.unavailable, "nothing was learned about Tor")
+    }
+
+    @Test
     fun offlineADirectRequestGoesOutAsBefore() = runTest {
         val engine = FakeTorEngine()
-        offline = true
+        offline.value = true
         assertEquals(Route.Direct, routes(engine).withRoute("example.com") { it })
     }
 
