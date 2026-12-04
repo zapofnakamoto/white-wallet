@@ -14,6 +14,9 @@ publishes its section as the GitHub release notes, which brands that follow Whit
   they would say you're offline, and "Couldn't connect to Tor" with a way to try again when it didn't start. A mint that
   doesn't answer then is said not to answer over Tor (some block it). The app's Tor runs while the app is open and stops
   a few minutes after you leave it; background sync starts it within its own time limit.
+- Without a connection, the app says you're offline and leaves Tor alone: Tor isn't started, a start under way is given
+  up once the phone has been offline for a few seconds (changing from Wi-Fi to mobile data doesn't count), and nothing
+  waits for it. Back online, Tor starts again by itself. That is never said as "Couldn't connect to Tor".
 - Through Tor, each mint is reached over connections of its own, so one mint's side of Tor doesn't see the others, and
   another wallet in use starts with fresh ones: a mint both wallets use doesn't see them come the same way.
 - "New identity" under "Connect through Tor" while Tor is connected: your next connections take new paths through Tor,
@@ -21,14 +24,28 @@ publishes its section as the GitHub release notes, which brands that follow Whit
 - A mint reached through Tor (a Tor-only mint, or any while "Connect through Tor" is on) shows its website on its page
   without "Open": a browser would open it outside Tor.
 - A "Tor" label after a Tor-only mint's name, and a warning where such a mint becomes your home mint or its Lightning
-  address is shown: most wallets can't pay an address that is only reachable through Tor.
+  address is shown: most wallets can't pay an address that is only reachable through Tor. Such an address isn't said
+  to be payable by anyone.
+- A mint's onion name is shortened in the middle ("2gzyxa5ihm…wid.onion") where the mint is already in your wallet and
+  in the list of mints to pick from; where you first meet a mint, its whole name is shown.
 - For brands: `network.tor` in `brand.properties`, the default of "Connect through Tor" (`off` or `on`). New strings
   `tor_connecting`, `tor_failed`, `tor_only`, `mint_no_answer_over_tor`, `home_tor_only_warning`, `security_tor`,
-  `security_tor_hint`, `security_tor_new_identity`, `security_tor_new_identity_done`; none names the mint or the note.
+  `security_tor_hint`, `security_tor_new_identity`, `security_tor_new_identity_done`, `tor_first_connection`,
+  `receive_address_mint_silent_tor`, `receive_invoice_mint_silent_tor`; none names the mint or the note. Four more do,
+  and are brand terms (docs/WHITE_LABEL.md): `home_mint_silent_title_home_tor`, `home_mints_silent_title_tor`,
+  `home_tor_mark_mints_only`, `security_tor_mints_only`.
 - For developers: the wallet asks how its mints are reached through `Reachability` (`core:wallet`), which replaces
   `Wallet`'s `connection` parameter (`Reachability.of(connection)` for the phone's connection alone). Tor answers it
   from its own module (`TorReach` in `core:tor`), which also holds what the screens say about Tor; `core:wallet` and
   `core:designsystem` don't depend on `core:tor`.
+- For developers: `Reachability` also says whether the way to the mints failed to set up (`preparationFailed`) and is
+  told before another wallet is the one in use (`anotherWallet`). `Routes` in `lnurlcash-client` decides how each
+  request goes out; a request with no route is refused before anything is sent (`RouteRefused`, with why: an onion
+  host without Tor, Tor that didn't start, the phone offline), and `RouteMemory` keeps one piece of work from waiting
+  for the same failed start twice. `Wallet.refresh(asked)` tells a refresh the user asked for from the app's own.
+- For developers, in `wallet.properties`: Tor's waits (`tor.start.wait.millis`, 3 minutes;
+  `tor.start.offline.wait.millis`; `tor.start.again.after.millis`; `tor.answer.wait.millis`;
+  `tor.stop.after.background.millis`) and its timeouts.
 - For developers: Developer options → Tor proxy (a SOCKS proxy instead of the app's own Tor) and Tor's state; the
   regtest stack has a Tor-only mint (`mint4`, through its SOCKS proxy on 127.0.0.1:8119, or on the real Tor network with
   `up --tor`).
