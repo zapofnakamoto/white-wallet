@@ -72,6 +72,9 @@ public class RouteRefused(public val host: String, public val reason: Reason) : 
 
         /** Tor is needed, and didn't start or answer in time. */
         TorUnavailable,
+
+        /** Tor is needed, and the phone is offline: Tor can't connect, so it isn't started and waited for. */
+        Offline,
     }
 }
 

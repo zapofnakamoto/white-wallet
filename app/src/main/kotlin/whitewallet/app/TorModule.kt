@@ -16,6 +16,7 @@ import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorRoutes
 import whitewallet.core.tor.TorSwitch
 import whitewallet.core.wallet.AppPreferences
+import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.WalletSettings
 import whitewallet.lnurlcash.client.LnurlcashClient
 
@@ -58,7 +59,7 @@ object TorModule {
 
     @Provides
     @Singleton
-    fun torRoutes(tor: TorLifecycle, switch: TorSwitch): TorRoutes =
+    fun torRoutes(tor: TorLifecycle, switch: TorSwitch, connection: ConnectionState): TorRoutes =
         TorRoutes(
             tor,
             // Null until read: a request waits for it rather than going direct on a guess.
@@ -66,5 +67,6 @@ object TorModule {
             devProxy = switch.devProxy,
             connectTimeoutMillis = settings.torTimeoutConnectMillis,
             readTimeoutMillis = settings.torTimeoutReadMillis,
+            offline = { connection.connection.value == Connection.Offline },
         )
 }
