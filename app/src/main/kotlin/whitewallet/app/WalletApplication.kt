@@ -14,6 +14,7 @@ import whitewallet.core.designsystem.warmHostText
 import whitewallet.core.tor.TorLifecycle
 import whitewallet.core.tor.TorReach
 import whitewallet.core.tor.TorSwitch
+import whitewallet.core.wallet.Connection
 import whitewallet.core.wallet.ReleaseNoteTracker
 
 @HiltAndroidApp
@@ -32,7 +33,8 @@ class WalletApplication : Application() {
         // Tor runs while the app is open and the wallet uses it: ready before the first request, and Home's Tor mark means something.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             val foreground = ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
-            launch { tor.startWhileUsed(foreground, reach.uses, torSwitch.devProxy) }
+            val online = reach.connection.map { it != Connection.Offline }
+            launch { tor.startWhileUsed(foreground, online, reach.uses, torSwitch.devProxy) }
         }
         applyAppearance(this)
         SyncWorker.schedule(this)

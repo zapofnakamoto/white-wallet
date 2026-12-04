@@ -3,12 +3,15 @@
 package whitewallet.lnurlcash.client
 
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -46,6 +49,26 @@ class RoutesTest {
                 client.dropConnections()
                 client.get(url)
                 assertEquals(1, server.takeRequest().connectionIndex, "a connection opened before isn't used after")
+            }
+        }
+
+    @Test
+    fun aConnectionInUseWhileConnectionsAreDroppedIsNotKeptAfterItsAnswer() =
+        runBlocking<Unit> {
+            MockWebServer().use { server ->
+                server.start()
+                server.enqueue(MockResponse.Builder().body(ok).headersDelay(500, TimeUnit.MILLISECONDS).build())
+                server.enqueue(MockResponse.Builder().body(ok).build())
+                val client = LnurlcashClient()
+                val url = "http://127.0.0.1:${server.port}/w"
+                // On a thread of its own: this one waits for the server to have the request.
+                val onItsWay = async(Dispatchers.IO) { client.get(url) }
+                // The request has reached the server when the connections are dropped.
+                assertEquals(0, server.takeRequest().connectionIndex)
+                client.dropConnections()
+                onItsWay.await()
+                client.get(url)
+                assertEquals(1, server.takeRequest().connectionIndex, "the connection of the request on its way was closed after it")
             }
         }
 

@@ -36,6 +36,7 @@ object TorModule {
             startWaitMillis = settings.torStartWaitMillis,
             stopAfterMillis = settings.torStopAfterBackgroundMillis,
             answerWaitMillis = settings.torAnswerWaitMillis,
+            startAgainAfterMillis = settings.torStartAgainAfterMillis,
         )
 
     @Provides

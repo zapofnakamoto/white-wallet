@@ -6,6 +6,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,10 +88,15 @@ public class LnurlcashClient(
      */
     private val socksClients = ConcurrentHashMap<Pair<Route.Socks, Boolean>, OkHttpClient>()
 
+    /** How often [dropConnections] was called. */
+    private val drops = AtomicInteger(0)
+
     private fun clientFor(route: Route, fresh: Boolean): OkHttpClient =
         when (route) {
             Route.Direct -> if (fresh) freshConnectionHttp else http
-            is Route.Socks ->
+            is Route.Socks -> {
+                // Tor listens at another port after each start: the clients of a proxy no longer asked for aren't kept.
+                socksClients.keys.removeIf { it.first != route }
                 socksClients.getOrPut(route to fresh) {
                     // A SOCKS proxy given an unresolved address gets the host's name: OkHttp resolves nothing for it.
                     (if (fresh) freshConnectionHttp else http)
@@ -100,14 +106,16 @@ public class LnurlcashClient(
                         .readTimeout(route.readTimeoutMillis, TimeUnit.MILLISECONDS)
                         .build()
                 }
+            }
         }
 
     /**
      * Closes the connections kept open between requests, on every route (they share one pool): what is asked next opens its own. For when a
      * kept connection would tell a host more than a new one: after "Connect through Tor" is switched on, or for another wallet. A request
-     * on its way keeps its connection.
+     * on its way keeps its connection until it has its answer, and that connection is closed then.
      */
     public suspend fun dropConnections() {
+        drops.incrementAndGet()
         // Closing a pooled TLS connection writes to it: never on the caller's thread, which may be Android's main thread.
         withContext(io) { http.connectionPool.evictAll() }
     }
@@ -272,11 +280,15 @@ public class LnurlcashClient(
 
     private suspend fun execute(request: Request, client: OkHttpClient): HttpResult =
         withContext(io) {
+            val dropsBefore = drops.get()
             try {
                 val attempt = request.newBuilder().tag(SentOnce.Attempt::class.java, SentOnce.Attempt()).build()
                 client.newCall(attempt).execute().use { response -> HttpResult.Response(response.code, response.body.string()) }
             } catch (e: IOException) {
                 HttpResult.TransportFailure(e.message ?: e.javaClass.simpleName)
+            } finally {
+                // Connections were dropped while this request was on its way: the one it used is back among the kept ones now.
+                if (drops.get() != dropsBefore) http.connectionPool.evictAll()
             }
         }
 

@@ -29,7 +29,7 @@ class TorRoutesTest {
 
     private fun TestScope.routes(
         engine: FakeTorEngine,
-        tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000),
+        tor: TorLifecycle = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, testScheduler.timeSource),
     ) = TorRoutes(tor, everything, devProxy, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
 
     @Test
@@ -107,10 +107,37 @@ class TorRoutesTest {
     }
 
     @Test
+    fun workNobodyAskedForLeavesATorThatJustFailedAlone() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val routes = routes(engine)
+        assertFailsWith<RouteRefused> { routes.withRoute("mint.onion") {} }
+        assertEquals(1, engine.starts)
+        // The next refresh by itself: refused at once, the wallet isn't kept busy by the same start again.
+        val before = currentTime
+        assertFailsWith<RouteRefused> { withContext(RouteMemory(unasked = true)) { routes.withRoute("mint.onion") {} } }
+        assertEquals(1, engine.starts)
+        assertEquals(before, currentTime)
+        // What the user asks for starts it whenever.
+        engine.hangs = false
+        assertEquals(socks, withContext(RouteMemory()) { routes.withRoute("mint.onion") { it } })
+        assertEquals(2, engine.starts)
+    }
+
+    @Test
+    fun workNobodyAskedForStartsTorAgainAfterAWhile() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val routes = routes(engine)
+        assertFailsWith<RouteRefused> { routes.withRoute("mint.onion") {} }
+        advanceTimeBy(61_000)
+        engine.hangs = false
+        assertEquals(socks, withContext(RouteMemory(unasked = true)) { routes.withRoute("mint.onion") { it } })
+    }
+
+    @Test
     fun waitsForTheDevelopersProxySettingBeforeStartingTor() = runTest {
         val engine = FakeTorEngine()
         val unread = MutableSharedFlow<SocksAddress?>(replay = 1)
-        val tor = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000)
+        val tor = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, testScheduler.timeSource)
         val routes = TorRoutes(tor, everything, unread, connectTimeoutMillis = 60_000, readTimeoutMillis = 60_000)
         val next = async { routes.withRoute("mint.onion") { it } }
         advanceTimeBy(3_000)

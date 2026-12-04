@@ -55,6 +55,7 @@ class RegtestTorTest {
                     startWaitMillis = 1_000,
                     stopAfterMillis = 1_000,
                     answerWaitMillis = 1_000,
+                    startAgainAfterMillis = 1_000,
                 ),
                 forEverything = MutableStateFlow(everything),
                 devProxy = MutableStateFlow(SocksAddress("127.0.0.1", 8119)),

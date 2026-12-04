@@ -25,7 +25,14 @@ class TorSwitchTest {
     private val devProxy = MutableStateFlow<SocksAddress?>(null)
 
     private fun TestScope.tor(engine: TorEngine) =
-        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
+        TorLifecycle(
+            engine,
+            backgroundScope,
+            startWaitMillis = 120_000,
+            stopAfterMillis = 300_000,
+            answerWaitMillis = 10_000,
+            startAgainAfterMillis = 60_000,
+        )
 
     private var dropped = 0
 
@@ -193,5 +200,52 @@ class TorSwitchTest {
         unread.emit(SocksAddress("127.0.0.1", 8119))
         advanceTimeBy(3_000)
         assertEquals(0, engine.starts, "the proxy stands in")
+    }
+
+    @Test
+    fun aWordFromTheStoreOlderThanTheLastTapIsNotTaken() = runTest {
+        stored.value = true
+        // A store slow to answer a read, once [slow]: each answer comes when let through.
+        val reads = Channel<Unit>(Channel.UNLIMITED)
+        var slow = false
+        val slowStore = flow {
+            stored.collect {
+                if (slow) reads.receive()
+                emit(it)
+            }
+        }
+        val writes = Channel<Unit>(Channel.UNLIMITED)
+        val switch =
+            TorSwitch(
+                slowStore,
+                {
+                    writes.receive()
+                    stored.value = it
+                },
+                tor(FakeTorEngine()),
+                devProxy,
+                backgroundScope,
+            )
+        runCurrent()
+        switch.set(false)
+        switch.set(true)
+        val seen = mutableListOf<Boolean?>()
+        backgroundScope.launch { switch.on.collect { seen += it } }
+        slow = true
+        // Off is written, and the store is asked what it holds: off, an answer still on its way...
+        writes.send(Unit)
+        reads.send(Unit)
+        runCurrent()
+        // ...when on is written.
+        writes.send(Unit)
+        runCurrent()
+        // The answer from before arrives: older than the last tap, it isn't taken, and the store is asked again.
+        reads.send(Unit)
+        runCurrent()
+        assertEquals(true, switch.on.value, "what the store said before the last tap was written")
+        repeat(8) { reads.send(Unit) }
+        runCurrent()
+        assertEquals(true, stored.value)
+        assertEquals(listOf<Boolean?>(true), seen, "never off after the last tap: no request goes direct")
     }
 }

@@ -18,8 +18,18 @@ import kotlinx.coroutines.test.runTest
 import whitewallet.core.model.TorStatus
 
 class TorLifecycleTest {
+    /** The phone has a connection. */
+    private val online = MutableStateFlow(true)
+
     private fun TestScope.tor(engine: TorEngine) =
-        TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
+        TorLifecycle(
+            engine,
+            backgroundScope,
+            startWaitMillis = 120_000,
+            stopAfterMillis = 300_000,
+            answerWaitMillis = 10_000,
+            startAgainAfterMillis = 60_000,
+        )
 
     @Test
     fun startsOnDemandAndReportsProgress() = runTest {
@@ -75,7 +85,7 @@ class TorLifecycleTest {
         val foreground = MutableStateFlow(false)
         val uses = MutableStateFlow(false)
         val proxy = MutableStateFlow<SocksAddress?>(null)
-        backgroundScope.launch { tor.startWhileUsed(foreground, uses, proxy) }
+        backgroundScope.launch { tor.startWhileUsed(foreground, online, uses, proxy) }
         // The app open, but the wallet doesn't use Tor: nothing.
         foreground.value = true
         advanceTimeBy(3_000)
@@ -93,7 +103,7 @@ class TorLifecycleTest {
         val tor = tor(engine)
         val foreground = MutableStateFlow(false)
         val proxy = MutableStateFlow<SocksAddress?>(SocksAddress("127.0.0.1", 8119))
-        backgroundScope.launch { tor.startWhileUsed(foreground, MutableStateFlow(true), proxy) }
+        backgroundScope.launch { tor.startWhileUsed(foreground, online, MutableStateFlow(true), proxy) }
         advanceTimeBy(3_000)
         foreground.value = true
         advanceTimeBy(3_000)
@@ -232,7 +242,7 @@ class TorLifecycleTest {
     fun torDyingWhileTheAppIsOpenIsStartedAgain() = runTest {
         val engine = FakeTorEngine()
         val tor = tor(engine)
-        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), MutableStateFlow(true), MutableStateFlow(null)) }
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), online, MutableStateFlow(true), MutableStateFlow(null)) }
         advanceTimeBy(3_000)
         assertEquals(TorStatus.Ready, tor.status.value)
         engine.dies()
@@ -246,7 +256,7 @@ class TorLifecycleTest {
         val engine = FakeTorEngine()
         val tor = tor(engine)
         val uses = MutableStateFlow(true)
-        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), uses, MutableStateFlow(null)) }
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), online, uses, MutableStateFlow(null)) }
         advanceTimeBy(3_600_000)
         assertTrue(engine.running, "held for as long as the app is open and the wallet uses Tor")
         // "Connect through Tor" switched off, no Tor-only mint: nothing keeps Tor, also with the app still open.
@@ -305,5 +315,52 @@ class TorLifecycleTest {
         assertEquals(TorStatus.Failed, tor.status.value)
         engine.cancels = false
         assertEquals(SocksAddress("127.0.0.1", 9050), tor.hold().use { tor.socks() })
+    }
+
+    @Test
+    fun notStartedWithoutAConnectionAndAFailureFromThenIsTriedAgainOnceItIsBack() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val tor = tor(engine)
+        online.value = false
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), online, MutableStateFlow(true), MutableStateFlow(null)) }
+        advanceTimeBy(3_000)
+        assertEquals(0, engine.starts, "Tor can't connect without the phone's connection")
+        // A request started it meanwhile, and it failed for want of a network.
+        assertNull(tor.socks())
+        assertEquals(TorStatus.Failed, tor.status.value)
+        engine.hangs = false
+        online.value = true
+        advanceTimeBy(3_000)
+        assertEquals(2, engine.starts)
+        assertEquals(TorStatus.Ready, tor.status.value)
+    }
+
+    @Test
+    fun aStartMadeWhileTheAppIsOpenThatFailedIsNotTriedAgainByItself() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val tor = tor(engine)
+        backgroundScope.launch { tor.startWhileUsed(MutableStateFlow(true), online, MutableStateFlow(true), MutableStateFlow(null)) }
+        advanceTimeBy(600_000)
+        assertEquals(1, engine.starts)
+        assertEquals(TorStatus.Failed, tor.status.value)
+    }
+
+    @Test
+    fun failedLatelyUntilSomeTimePassedOrTorStarted() = runTest {
+        val engine = FakeTorEngine(hangs = true)
+        val tor = TorLifecycle(engine, backgroundScope, 120_000, 300_000, 10_000, 60_000, testScheduler.timeSource)
+        assertFalse(tor.failedLately())
+        assertNull(tor.socks())
+        assertTrue(tor.failedLately())
+        advanceTimeBy(59_000)
+        assertTrue(tor.failedLately())
+        advanceTimeBy(2_000)
+        assertFalse(tor.failedLately())
+        // Failed again, then started: nothing failed lately.
+        assertNull(tor.socks())
+        assertTrue(tor.failedLately())
+        engine.hangs = false
+        tor.hold().use { tor.socks() }
+        assertFalse(tor.failedLately())
     }
 }

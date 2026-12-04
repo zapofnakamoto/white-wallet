@@ -33,7 +33,15 @@ class SyncTorTest {
     @Test
     fun syncHoldsTorWhileRefreshing() = runTest {
         val engine = Engine()
-        val tor = TorLifecycle(engine, backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
+        val tor =
+            TorLifecycle(
+                engine,
+                backgroundScope,
+                startWaitMillis = 120_000,
+                stopAfterMillis = 300_000,
+                answerWaitMillis = 10_000,
+                startAgainAfterMillis = 60_000,
+            )
         var runningLate = false
         val result =
             sync(tor) {
@@ -49,7 +57,15 @@ class SyncTorTest {
 
     @Test
     fun torFailedRetriesLater() = runTest {
-        val tor = TorLifecycle(Engine(), backgroundScope, startWaitMillis = 120_000, stopAfterMillis = 300_000, answerWaitMillis = 10_000)
+        val tor =
+            TorLifecycle(
+                Engine(),
+                backgroundScope,
+                startWaitMillis = 120_000,
+                stopAfterMillis = 300_000,
+                answerWaitMillis = 10_000,
+                startAgainAfterMillis = 60_000,
+            )
         val result = sync(tor) { throw RouteRefused("mint.onion", RouteRefused.Reason.TorUnavailable) }
         assertEquals(ListenableWorker.Result.retry(), result)
     }

@@ -322,7 +322,7 @@ class HomeViewModel(
             wallet.switchAccount(id)
             // The backup prompt is per account; a dismissal applies to the one it was shown for.
             status.update { it.copy(backupPromptDismissed = false) }
-            refresh()
+            refresh(asked = false)
         }
     }
 
@@ -334,7 +334,7 @@ class HomeViewModel(
     fun dismissBackupPrompt() = status.update { it.copy(backupPromptDismissed = true) }
 
     init {
-        refresh()
+        refresh(asked = false)
         viewModelScope.launch { collectNotices() }
         viewModelScope.launch {
             wallet.accountMints.collect { mints ->
@@ -382,7 +382,7 @@ class HomeViewModel(
         status.update { it.copy(offline = offline) }
         if (back) {
             status.first { !it.refreshing }
-            refresh()
+            refresh(asked = false)
         }
     }
 
@@ -455,14 +455,15 @@ class HomeViewModel(
     /** The message was shown (or the user dismissed it). */
     fun noticeShown() = status.update { it.copy(notice = null) }
 
-    fun refresh() {
+    /** Refreshes the wallet. [asked]: by the user now (a pull, Try again), not by the screen itself ([Wallet.refresh]). */
+    fun refresh(asked: Boolean = true) {
         if (status.value.refreshing) return
         status.update { it.copy(refreshing = true, refreshFailed = false) }
         viewModelScope.launch {
             var keyChanged: String? = null
             val failed =
                 try {
-                    keyChanged = wallet.refresh().keyChanged.firstOrNull()
+                    keyChanged = wallet.refresh(asked).keyChanged.firstOrNull()
                     false
                 } catch (e: IOException) {
                     true

@@ -243,22 +243,28 @@ class Wallet(
      * what couldn't be asked when it turns false. Back on a network, it stays true until the network is found to reach the internet
      * ([Connection.Online]), at most `back.online.verified.wait.millis` (a network that blocks the system's check never is): asked sooner,
      * the first requests could go out before the network carries them, and a screen would take back "offline" only to say a mint doesn't
-     * answer.
+     * answer. That wait is for the phone's own connection: where only the way to the mints was still being set up
+     * ([Reachability.preparing]), there is no network to wait for.
      */
     val offline: StateFlow<Boolean> =
         // Read once: the state starts from it, and the wait applies if the network comes before the state is first followed.
-        blocked().let { atStart ->
+        (blocked() to (connection.value == Connection.Offline)).let { (atStart, phoneAtStart) ->
             channelFlow {
                     var wasOffline = atStart
-                    combine(connection, reach.preparing) { _, _ -> blocked() }
+                    // The phone itself had no connection since the wallet could last ask.
+                    var phoneWasOffline = phoneAtStart
+                    combine(connection, reach.preparing) { _, _ -> (connection.value == Connection.Offline) to blocked() }
                         .distinctUntilChanged()
-                        .collectLatest { nowOffline ->
+                        .collectLatest { (phoneOffline, nowOffline) ->
+                            if (phoneOffline) phoneWasOffline = true
                             val back = wasOffline && !nowOffline
                             wasOffline = nowOffline
-                            if (back)
+                            if (back && phoneWasOffline)
                                 withTimeoutOrNull(settings.backOnlineVerifiedWaitMillis) { connection.first { it == Connection.Online } }
-                            // No longer offline, yet not back, after a set-up that left no way to the mints.
-                            if (back && !reach.preparationFailed()) returns.incrementAndGet()
+                            // No longer offline, yet not back, after a set-up that left no way to the mints. The phone's own return is
+                            // one whatever a set-up came to while it was away: that says nothing about now.
+                            if (back && (phoneWasOffline || !reach.preparationFailed())) returns.incrementAndGet()
+                            if (!nowOffline) phoneWasOffline = false
                             send(nowOffline)
                         }
                 }
@@ -1569,8 +1575,11 @@ class Wallet(
      * use them in turn. A lookup for an unused key, the answer to most of them, carries no key, so the key is compared before any lookup:
      * once per app session, and on each refresh for a mint whose key doesn't match, which gets none of the wallet's keys. A mint that
      * doesn't answer ends its own lane alone, and a lane that fails lets the others finish before the refresh does.
+     *
+     * [asked]: the user asked for it now (pulled to refresh, tapped Try again). One the app starts by itself doesn't set up again a way to
+     * the mints that just couldn't be: it would keep the wallet from what the user does meanwhile for as long as that takes.
      */
-    suspend fun refresh(): RefreshResult = locked { refreshUnderLock() }
+    suspend fun refresh(asked: Boolean = false): RefreshResult = locked(unasked = !asked) { refreshUnderLock() }
 
     private suspend fun refreshUnderLock(): RefreshResult =
         if (asksMints()) working(WalletTask.Updating) { refreshLocked() } else refreshLocked()
@@ -1709,24 +1718,26 @@ class Wallet(
     suspend fun requestInvoice(amountMsat: Long, on: String? = null): InvoiceRequest = locked { invoices.request(amountMsat, on) }
 
     /** Looks up whether invoice [id] was paid; a paid one's note is in the wallet afterwards. */
-    suspend fun invoiceStatus(id: String): InvoiceStatus = locked {
-        invoices.status(id).also { if (it is InvoiceStatus.Paid) applyPolicies(activeId()) }
-    }
+    suspend fun invoiceStatus(id: String): InvoiceStatus =
+        locked(unasked = true) {
+            invoices.status(id).also { if (it is InvoiceStatus.Paid) applyPolicies(activeId()) }
+        }
 
     /**
      * Looks for payments to [address], one of the active account's: only its share is looked up, at its own mint, from where the last look
      * stopped (see [AddressScanner]). What Receive asks while it shows the address; [refresh] does the rest. Nothing is asked of a mint
      * whose signing key doesn't match ([RefreshResult.keyChanged]).
      */
-    suspend fun lookForPayments(address: String): RefreshResult = locked {
-        val id = activeId()
-        val registered = store.addresses(id).first().firstOrNull { it.address == address && it.feeInvoice == null }
-        val host = registered?.host ?: return@locked RefreshResult(0, 0)
-        val result = scanner.scan(id, host, KeySet.Share(registered.share), LookupRun(settings))
-        // As with a paid invoice: the note strategies see the money at once.
-        if (result.receivedMsat > 0) applyPolicies(id)
-        result
-    }
+    suspend fun lookForPayments(address: String): RefreshResult =
+        locked(unasked = true) {
+            val id = activeId()
+            val registered = store.addresses(id).first().firstOrNull { it.address == address && it.feeInvoice == null }
+            val host = registered?.host ?: return@locked RefreshResult(0, 0)
+            val result = scanner.scan(id, host, KeySet.Share(registered.share), LookupRun(settings))
+            // As with a paid invoice: the note strategies see the money at once.
+            if (result.receivedMsat > 0) applyPolicies(id)
+            result
+        }
 
     suspend fun previewClaim(input: String): ClaimPreview = offMain { claimer.preview(input, activeId()) }
 
@@ -1996,9 +2007,12 @@ class Wallet(
     /**
      * Runs [block] under the wallet's lock, off the caller's thread: an entry point that asks mints, works out keys or checks signatures is
      * safe to call from the main thread ([compute]). One piece of work for the routes ([RouteMemory]): a way to the mints that couldn't be
-     * set up for one of its requests isn't set up again for each of the next.
+     * set up for one of its requests isn't set up again for each of the next. [unasked]: work the wallet does by itself (a refresh, a look
+     * for payments while a screen is open), which keeps the lock from what the user asks for meanwhile and so doesn't set up again a way
+     * that just couldn't be ([RouteMemory.unasked]).
      */
-    private suspend fun <T> locked(block: suspend () -> T): T = withContext(compute + RouteMemory()) { lock.withLock { block() } }
+    private suspend fun <T> locked(unasked: Boolean = false, block: suspend () -> T): T =
+        withContext(compute + RouteMemory(unasked)) { lock.withLock { block() } }
 
     /**
      * Runs [block] off the caller's thread, like [locked] without the lock: for what only reads, or asks a mint without changing anything.

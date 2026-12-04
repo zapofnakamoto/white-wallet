@@ -15,7 +15,8 @@ import whitewallet.lnurlcash.client.Routes
  * The app's routes: an onion host always through Tor, every host while [forEverything] ("Connect through Tor") is on, the rest direct. A
  * request that needs Tor holds it until it returns and waits while it starts; it never goes direct instead. A developer's SOCKS proxy
  * ([devProxy], null outside developer mode) replaces the app's own Tor; a request that needs Tor waits until that setting is read too. Tor
- * that didn't start for one request of a piece of work ([RouteMemory]) isn't started again for its next ones: they are refused at once.
+ * that didn't start for one request of a piece of work ([RouteMemory]) isn't started again for its next ones: they are refused at once. So
+ * is work nobody asked for now ([RouteMemory.unasked]) while Tor failed to start lately ([TorLifecycle.failedLately]).
  */
 class TorRoutes(
     private val tor: TorLifecycle,
@@ -33,7 +34,9 @@ class TorRoutes(
             return send(it.route(connectTimeoutMillis, readTimeoutMillis))
         }
         val memory = currentCoroutineContext()[RouteMemory]
-        if (memory?.unavailable == true) throw RouteRefused(host, RouteRefused.Reason.TorUnavailable)
+        if (memory?.unavailable == true || (memory?.unasked == true && tor.failedLately())) {
+            throw RouteRefused(host, RouteRefused.Reason.TorUnavailable)
+        }
         return tor.hold().use {
             val socks = tor.socks()
             if (socks == null) {

@@ -1,6 +1,9 @@
 package whitewallet.core.tor
 
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +40,9 @@ class TorLifecycle(
     private val startWaitMillis: Long,
     private val stopAfterMillis: Long,
     private val answerWaitMillis: Long,
+    /** How long a start that failed counts as "lately" ([failedLately]). */
+    private val startAgainAfterMillis: Long,
+    private val time: TimeSource = TimeSource.Monotonic,
 ) {
     private val state = MutableStateFlow<TorStatus>(TorStatus.Off)
     val status: StateFlow<TorStatus> = state.asStateFlow()
@@ -72,22 +78,38 @@ class TorLifecycle(
         scope.launch { Worker().follow() }
     }
 
+    /** When the last start failed, if none has succeeded since. */
+    @Volatile private var failedAt: TimeMark? = null
+
+    /**
+     * Whether Tor failed to start within the last [startAgainAfterMillis] and hasn't started since: what the app does by itself leaves it
+     * alone meanwhile, rather than wait for the same start again. What the user asks for starts it whenever.
+     */
+    fun failedLately(): Boolean = failedAt?.let { it.elapsedNow() < startAgainAfterMillis.milliseconds } ?: false
+
     /** Tor's SOCKS port, starting Tor if it isn't running; null if it didn't start in time. Call it under a [hold]. */
     suspend fun socks(): SocksAddress? = CompletableDeferred<SocksAddress?>().also { events.trySend(Event.Needed(it)) }.await()
 
     /**
-     * Starts Tor and keeps it running for as long as the app is open ([foreground]) and the wallet [uses] it, unless a developer's SOCKS
-     * proxy ([devProxy]) stands in: Tor is ready before anything asks for it, what Home shows of it means something from the start, and a
-     * Tor that ends by itself is started again. A start that failed isn't tried again here: the next request does. Runs until cancelled.
+     * Starts Tor and keeps it running for as long as the app is open ([foreground]), the phone has a connection ([online]) and the wallet
+     * [uses] it, unless a developer's SOCKS proxy ([devProxy]) stands in: Tor is ready before anything asks for it, what Home shows of it
+     * means something from the start, and a Tor that ends by itself is started again. Without a connection Tor can't start, so it isn't
+     * tried; a start that was going or had failed when the connection came says nothing about now, and is tried again, once. A start made
+     * here that failed isn't tried again here: the next request does. Runs until cancelled.
      */
-    suspend fun startWhileUsed(foreground: Flow<Boolean>, uses: Flow<Boolean>, devProxy: Flow<SocksAddress?>) {
-        combine(foreground, uses, devProxy) { open, used, proxy -> open && used && proxy == null }
+    suspend fun startWhileUsed(foreground: Flow<Boolean>, online: Flow<Boolean>, uses: Flow<Boolean>, devProxy: Flow<SocksAddress?>) {
+        combine(foreground, online, uses, devProxy) { open, connected, used, proxy -> open && connected && used && proxy == null }
             .distinctUntilChanged()
             .collectLatest { start ->
                 if (!start) return@collectLatest
                 hold().use {
-                    if (status.value == TorStatus.Failed) socks()
-                    status.collect { if (it == TorStatus.Off) socks() }
+                    // What Tor stood at before this: begun, or failed, while the app was closed or the phone offline.
+                    var before = true
+                    status.collect {
+                        val again = it == TorStatus.Off || (it == TorStatus.Failed && before)
+                        if (it == TorStatus.Ready || again) before = false
+                        if (again) socks()
+                    }
                 }
             }
     }
@@ -183,6 +205,7 @@ class TorLifecycle(
             starting = null
             if (at == null) return stop(TorStatus.Failed)
             address = at
+            failedAt = null
             state.value = TorStatus.Ready
             answer(at)
             if (holds == 0) beginGrace()
@@ -203,6 +226,7 @@ class TorLifecycle(
             endGrace()
             // Stopped or not, nothing is sent through it anymore.
             withContext(NonCancellable) { asked { engine.stop() } }
+            failedAt = if (status == TorStatus.Failed) time.markNow() else failedAt
             state.value = status
             answer(null)
         }

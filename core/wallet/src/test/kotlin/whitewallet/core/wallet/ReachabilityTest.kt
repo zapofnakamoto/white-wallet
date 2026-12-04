@@ -83,6 +83,32 @@ class ReachabilityTest {
     }
 
     @Test
+    fun thePhonesOwnReturnIsOneWhateverTheSetUpCameToMeanwhile() = runTest {
+        phone.value = Connection.Offline
+        // Set up while the phone had no connection: it failed, which says nothing about now.
+        failed = true
+        val wallet = wallet()
+        val backs = mutableListOf<Boolean>()
+        backgroundScope.launch { wallet.followOffline { _, back -> backs += back } }
+        runCurrent()
+        phone.value = Connection.Online
+        runCurrent()
+        assertEquals(listOf(false, true), backs)
+    }
+
+    @Test
+    fun noWaitForAVerifiedNetworkWhenOnlyTheWayWasSetUp() = runTest {
+        // A network the system can't check: never Online.
+        phone.value = Connection.Unverified
+        settingUp.value = true
+        val wallet = wallet()
+        assertTrue(wallet.offline.value)
+        settingUp.value = false
+        runCurrent()
+        assertFalse(wallet.offline.value, "the phone's connection didn't change: there is nothing to wait for")
+    }
+
+    @Test
     fun anotherWalletIsToldBeforeItIsTheOneInUse() = runTest {
         val wallet = wallet()
         val first = (wallet.createWallet("One") as CreateAccountResult.Created).accountId

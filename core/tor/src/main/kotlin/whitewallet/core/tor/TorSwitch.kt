@@ -43,16 +43,26 @@ class TorSwitch(
     /** The taps still to be written, in order. */
     private val taps = Channel<Boolean>(Channel.UNLIMITED)
 
-    /** How many taps aren't written yet; with [state], changed only under [lock]. */
+    /** How many taps aren't written yet, and how many are ([written]); with [state], changed only under [lock]. */
     private var unwritten = 0
+    private var written = 0
     private val lock = Any()
 
     init {
         scope.launch {
-            stored.collect { read ->
-                // What arrives here may be older than the last tap's write: the store is asked what it holds now.
-                val held = if (read == state.value) read else stored.first()
-                synchronized(lock) { if (unwritten == 0) state.value = held }
+            stored.collect {
+                // What arrives here may be older than the last tap's write: the store is asked what it holds now, and again if a tap was
+                // written while it answered.
+                do {
+                    val writtenBefore = synchronized(lock) { written }
+                    val held = stored.first()
+                    val settled =
+                        synchronized(lock) {
+                            if (unwritten == 0 && written == writtenBefore) state.value = held
+                            // With a tap still to be written, its write brings the next word from the store.
+                            unwritten > 0 || written == writtenBefore
+                        }
+                } while (!settled)
             }
         }
         scope.launch {
@@ -60,7 +70,10 @@ class TorSwitch(
                 try {
                     save(tap)
                 } finally {
-                    synchronized(lock) { unwritten-- }
+                    synchronized(lock) {
+                        unwritten--
+                        written++
+                    }
                 }
             }
         }

@@ -51,7 +51,13 @@ public interface Routes {
  * a route that couldn't be set up for one request ([unavailable]) isn't set up again for the next ones, which are refused at once. The next
  * piece of work tries again.
  */
-public class RouteMemory : AbstractCoroutineContextElement(RouteMemory) {
+public class RouteMemory(
+    /**
+     * Nobody asked for this work now (a refresh the app starts by itself, a background sync): it doesn't set up again a route that couldn't
+     * be set up a moment ago, as what the user asks for meanwhile would wait behind it.
+     */
+    public val unasked: Boolean = false
+) : AbstractCoroutineContextElement(RouteMemory) {
     /** The route that needs setting up (Tor) couldn't be: nothing more goes that way in this piece of work. */
     @Volatile public var unavailable: Boolean = false
 
