@@ -47,6 +47,7 @@ import whitewallet.core.designsystem.WalletSheet
 import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.model.AmountUnit
 import whitewallet.core.model.HandedOut
@@ -78,7 +79,7 @@ internal fun NoteSheet(note: Note, state: NotesState, actions: NotesActions) {
                 status = noteStatus(note),
                 statusText = noteStatusText(noteStatus(note), handedOut = note.handedOut != null),
                 age = recentTime(note.updatedAtMillis),
-                mint = note.host,
+                mint = shortenedOnion(note.host),
                 host = note.host,
                 trusted = state.openTrusted,
                 enabled = NotesViewModel.selectable(note) && !state.busy,
@@ -86,7 +87,7 @@ internal fun NoteSheet(note: Note, state: NotesState, actions: NotesActions) {
                 certified = note.certificate != null,
             )
             Text(
-                stringResource(R.string.notes_sheet_where, note.host, recentTime(note.updatedAtMillis)),
+                stringResource(R.string.notes_sheet_where, shortenedOnion(note.host), recentTime(note.updatedAtMillis)),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (state.openTrusted) {
@@ -264,7 +265,7 @@ internal fun SplitDialog(d: NotesDialog.Split, undoneBy: NoteStrategy?, actions:
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
                 d.amountMsat?.let { amount ->
-                    Text(stringResource(R.string.notes_split_preview, formatAmount(amount), formatAmount(d.limits.maxMsat + 1 - amount)))
+                    Text(stringResource(R.string.notes_split_preview, formatAmount(amount), formatAmount(d.changeMsat ?: 0)))
                 }
                 Text(
                     if (d.limits.feeMsat > 0) stringResource(DesignR.string.fee, formatAmount(d.limits.feeMsat))
@@ -310,7 +311,9 @@ internal fun MoveDialog(d: NotesDialog.Move, state: NotesState, actions: NotesAc
                 val suggestions = state.knownHosts.filter { it != from && it != d.target }
                 if (suggestions.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suggestions.forEach { host -> WalletAssistChip(onClick = { actions.moveTarget(host) }, label = { Text(host) }) }
+                        suggestions.forEach { host ->
+                            WalletAssistChip(onClick = { actions.moveTarget(host) }, label = { Text(shortenedOnion(host)) })
+                        }
                     }
                 }
                 when {
@@ -322,7 +325,7 @@ internal fun MoveDialog(d: NotesDialog.Move, state: NotesState, actions: NotesAc
                                 R.string.notes_move_quote,
                                 formatAmount(d.quote.amountMsat),
                                 formatAmount(d.quote.expectedMsat),
-                                d.quote.toHost,
+                                shortenedOnion(d.quote.toHost),
                             )
                         )
                         Text(

@@ -28,7 +28,7 @@ spotless {
 val robolectricRuntimes =
     listOf(
         // SDK 36: build-logic/test-resources/robolectric.properties, which every module's tests read.
-        "16-robolectric-13921718-i7"
+        "16-robolectric-13921718-2-i7"
     )
 
 tasks.register<Sync>("robolectricRuntimes") {

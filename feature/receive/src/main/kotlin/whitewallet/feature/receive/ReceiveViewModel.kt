@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,11 +15,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AddressStatus
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.Connection
@@ -33,6 +37,17 @@ import whitewallet.core.wallet.noHome
 import whitewallet.core.wallet.runSuspendCatching
 
 /** Why no invoice could be made; each maps to a full string. */
+/**
+ * Why no invoice came, when no answer did: the phone is offline, or the mint is named ([silent]: its host, when its silence says something
+ * about it), or nobody is (a network not known to reach the internet, a Tor that didn't start).
+ */
+internal fun noInvoice(connection: Connection, silent: String?): InvoiceProblem =
+    when {
+        connection == Connection.Offline -> InvoiceProblem.Offline
+        silent != null -> InvoiceProblem.MintNotAnswering(silent)
+        else -> InvoiceProblem.NoAnswer
+    }
+
 sealed interface InvoiceProblem {
     data class OutOfRange(val minMsat: Long, val maxMsat: Long) : InvoiceProblem
 
@@ -92,6 +107,8 @@ data class ReceiveState(
     val loaded: Boolean = true,
     /** The mint of the [address] shown didn't answer the last time the wallet asked: payments to it can't arrive until it does. */
     val addressMintNotAnswering: Boolean = false,
+    /** "Connect through Tor" is on: a mint not answering is said not to answer over Tor (it may block Tor), as on Home. */
+    val overTor: Boolean = false,
     /** The signing key of the [address]'s mint doesn't match the pinned one: payments to it wait there until it does. */
     val addressKeyChanged: Boolean = false,
     /** The [address]'s mint said, when last asked, that it doesn't route the name to this wallet: payments to it don't arrive. */
@@ -100,6 +117,8 @@ data class ReceiveState(
     val keyChecking: Set<String> = emptySet(),
     /** The phone is offline: no invoice can be made, and the amount form says so before the user tries. */
     val offline: Boolean = false,
+    /** What the screen says about Tor in place of the offline line, while the mint received on waits for it ([TorReach.noteFor]). */
+    val tor: TorNote? = null,
     /** The mint the user picked to receive on; null leaves it to the wallet (the address it offers first, else the home mint). */
     val on: String? = null,
     val homeHost: String? = null,
@@ -186,6 +205,7 @@ constructor(
     private val faucet: RegtestFaucet,
     private val defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     private val timings = defaults.timings
     private val received = MutableStateFlow(Arrivals())
@@ -196,6 +216,7 @@ constructor(
     /** The mints whose signing key is being asked for; null until it is known which are: nothing is drawn before. */
     private val checking = MutableStateFlow<Set<String>?>(null)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<ReceiveState> =
         combine(addressChoice(), received, ui, faucet.available, wallet.noHome) { choice, arrivals, u, canFaucet, noHome ->
                 ReceiveState(
@@ -231,6 +252,9 @@ constructor(
                 )
             }
             .combine(wallet.offline) { state, offline -> state.copy(offline = offline) }
+            .combine(tor.everything) { state, everything -> state.copy(overTor = everything) }
+            // The mint received on: a Tor-only one waits for Tor with the switch off too.
+            .flatMapLatest { state -> tor.noteFor(state.receivingHost).map { state.copy(tor = it) } }
             .combine(checking) { state, asking -> asking?.let { state.copy(keyChecking = it) } ?: state.copy(loaded = false) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReceiveState(loaded = false))
 
@@ -346,12 +370,7 @@ constructor(
                         return@launch
                     }
                     is InvoiceRequest.OutOfRange -> InvoiceProblem.OutOfRange(result.minMsat, result.maxMsat)
-                    InvoiceRequest.Unreachable ->
-                        when (wallet.connection.value) {
-                            Connection.Offline -> InvoiceProblem.Offline
-                            Connection.Unverified -> InvoiceProblem.NoAnswer
-                            Connection.Online -> host?.let(InvoiceProblem::MintNotAnswering) ?: InvoiceProblem.NoAnswer
-                        }
+                    InvoiceRequest.Unreachable -> noInvoice(wallet.connection.value, host?.takeIf(wallet::silenceCounts))
                     InvoiceRequest.Refused -> InvoiceProblem.Refused
                     InvoiceRequest.KeyChanged -> host?.let(InvoiceProblem::KeyChanged) ?: InvoiceProblem.Refused
                 }

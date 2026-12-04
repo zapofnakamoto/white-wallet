@@ -19,6 +19,11 @@ class ConnectionState @Inject constructor() {
 
     val connection: StateFlow<Connection> = state.asStateFlow()
 
+    private val offlineState = MutableStateFlow(false)
+
+    /** Whether [connection] is offline, changed with it at once: what Tor goes by, which can't start without a connection. */
+    val offline: StateFlow<Boolean> = offlineState.asStateFlow()
+
     @Synchronized
     fun system(connection: Connection) {
         system = connection
@@ -33,5 +38,6 @@ class ConnectionState @Inject constructor() {
 
     private fun update() {
         state.value = if (simulatedOffline) Connection.Offline else system
+        offlineState.value = state.value == Connection.Offline
     }
 }

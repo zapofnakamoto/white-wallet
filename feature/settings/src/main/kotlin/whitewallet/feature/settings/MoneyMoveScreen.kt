@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.brand.ProblemKind
@@ -54,13 +55,18 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCheckbox
 import whitewallet.core.designsystem.WalletLinearProgress
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.ConnectResult
 import whitewallet.core.wallet.MintKeyChangedException
@@ -125,6 +131,8 @@ data class MoneyMoveState(
     val canAddMint: Boolean = false,
     /** The phone is offline: nothing can be asked or moved, and the page says so before the user tries. */
     val offline: Boolean = false,
+    /** What the page says about Tor: while every request goes through it, or while the mints moved between wait for it. */
+    val tor: TorNote? = null,
     /** What the account holds on each of [targets], said where one is picked. */
     val held: Map<String, Long> = emptyMap(),
     /** Of [targets], those that didn't answer the last time the wallet asked, and those whose signing key doesn't match (not picked). */
@@ -167,7 +175,9 @@ data class MoneyMoveState(
 }
 
 @HiltViewModel
-class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private val defaults: AppDefaults) : ViewModel() {
+class MoneyMoveViewModel
+@Inject
+constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     private val _state = MutableStateFlow(MoneyMoveState(loaded = false))
     val state: StateFlow<MoneyMoveState> = _state
     private var initialized = false
@@ -183,6 +193,9 @@ class MoneyMoveViewModel @Inject constructor(private val wallet: Wallet, private
                     it.copy(offline = offline, error = it.error.takeUnless { (offline || back) && it == MoneyMoveError.Network })
                 }
             }
+        }
+        viewModelScope.launch {
+            tor.noteFollowing(_state.map { listOf(it.from, it.target) }).collect { note -> _state.update { it.copy(tor = note) } }
         }
         viewModelScope.launch {
             combine(wallet.accountMints, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Triple).collect { (mints, silent, changed)
@@ -403,13 +416,17 @@ private fun PickContent(state: MoneyMoveState, actions: MoneyMoveActions) {
     }
     if (state.mode == MoneyMoveMode.MoveHome) Text(stringResource(R.string.money_move_all_body), textAlign = TextAlign.Center)
     else if (state.mode == MoneyMoveMode.Move)
-        state.from?.let { Text(stringResource(R.string.money_move_from, it), textAlign = TextAlign.Center) }
+        state.from?.let { Text(stringResource(R.string.money_move_from, shortenedOnion(it)), textAlign = TextAlign.Center) }
     else Text(stringResource(R.string.money_change_body), textAlign = TextAlign.Center)
     // Nothing picked yet (a new home with several to choose from): the picker opens at once, and "Choose" opens it again.
     var picking by rememberSaveable(state.target == null) { mutableStateOf(state.target == null) }
     TargetLine(state, picking, { picking = it }, actions.onTarget)
+    // A new home: its Lightning address is where others pay.
+    if (state.changingHome) state.target?.let { TorOnlyAddressWarning(it) }
     state.error?.let { ErrorText(it) }
-    if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
+    // Going on is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
     if (state.target == null)
         WalletButton(kind = ButtonKind.Secondary, onClick = { picking = true }) { Text(stringResource(DesignR.string.mint_choice_choose)) }
     else PrimaryButton(stringResource(R.string.money_continue), actions.onReview, enabled = state.canContinue, busy = state.busy)
@@ -425,7 +442,7 @@ private fun TargetLine(state: MoneyMoveState, picking: Boolean, setPicking: (Boo
     val home = state.mode == MoneyMoveMode.ChangeHome
     if (target != null)
         MintChoiceLine(
-            stringResource(if (home) R.string.money_home_changed else R.string.money_review_to, target),
+            stringResource(if (home) R.string.money_home_changed else R.string.money_review_to, shortenedOnion(target)),
             { setPicking(true) }.takeIf { state.targets.size > 1 && !state.busy },
         )
     if (picking) {
@@ -464,7 +481,7 @@ private fun TargetLine(state: MoneyMoveState, picking: Boolean, setPicking: (Boo
 private fun ErrorText(error: MoneyMoveError) {
     val text =
         when (error) {
-            is MoneyMoveError.Mint -> stringResource(R.string.money_error_mint, error.host)
+            is MoneyMoveError.Mint -> stringResource(R.string.money_error_mint, shortenedOnion(error.host))
             MoneyMoveError.Network -> stringResource(DesignR.string.couldnt_connect)
         }
     Text(text, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -477,7 +494,7 @@ private fun ErrorText(error: MoneyMoveError) {
 @Composable
 private fun ReviewContent(preview: MovePreview, state: MoneyMoveState, actions: MoneyMoveActions) {
     Text(
-        stringResource(R.string.money_review_to, preview.toHost),
+        stringResource(R.string.money_review_to, shortenedOnion(preview.toHost)),
         style = MaterialTheme.typography.titleMedium,
         textAlign = TextAlign.Center,
     )
@@ -489,7 +506,9 @@ private fun ReviewContent(preview: MovePreview, state: MoneyMoveState, actions: 
             style = MaterialTheme.typography.titleSmall,
         )
     val moving = state.chosenMsat
-    if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
+    // Going on is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.money_offline), textAlign = TextAlign.Center)
     when {
         !state.changingHome ->
             PrimaryButton(
@@ -540,13 +559,21 @@ private fun reviewLine(line: MovePreview.Line, state: MoneyMoveState): String {
     return when (val q = line.quote) {
         is MovePreview.Quote.Ok ->
             if (state.changingHome && state.collects && line.overCap(cap))
-                stringResource(R.string.money_review_over_cap, amount, line.host, cap)
-            else if (q.feeMsat <= 0) stringResource(R.string.money_review_moves_no_fee, amount, line.host, formatAmount(q.arrivesMsat))
-            else stringResource(R.string.money_review_moves, amount, line.host, formatAmount(q.arrivesMsat), formatAmount(q.feeMsat))
-        is MovePreview.Quote.TooSmall -> stringResource(R.string.money_review_too_small, amount, line.host)
+                stringResource(R.string.money_review_over_cap, amount, shortenedOnion(line.host), cap)
+            else if (q.feeMsat <= 0)
+                stringResource(R.string.money_review_moves_no_fee, amount, shortenedOnion(line.host), formatAmount(q.arrivesMsat))
+            else
+                stringResource(
+                    R.string.money_review_moves,
+                    amount,
+                    shortenedOnion(line.host),
+                    formatAmount(q.arrivesMsat),
+                    formatAmount(q.feeMsat),
+                )
+        is MovePreview.Quote.TooSmall -> stringResource(R.string.money_review_too_small, amount, shortenedOnion(line.host))
         is MovePreview.Quote.Unavailable ->
-            if (q.problem == NoteProblem.KeyChanged) stringResource(R.string.money_review_key_changed, amount, line.host)
-            else stringResource(R.string.money_review_unavailable, amount, line.host)
+            if (q.problem == NoteProblem.KeyChanged) stringResource(R.string.money_review_key_changed, amount, shortenedOnion(line.host))
+            else stringResource(R.string.money_review_unavailable, amount, shortenedOnion(line.host))
     }
 }
 
@@ -565,7 +592,7 @@ private fun ChooseSection(state: MoneyMoveState, onToggle: (String) -> Unit) {
             modifier = Modifier.fillMaxWidth().toggleable(checked, enabled = !state.busy, role = Role.Checkbox) { onToggle(line.host) },
         ) {
             WalletCheckbox(checked = checked, onCheckedChange = null, enabled = !state.busy)
-            Text(stringResource(R.string.money_review_choice, formatAmount(line.amountMsat), line.host))
+            Text(stringResource(R.string.money_review_choice, formatAmount(line.amountMsat), shortenedOnion(line.host)))
         }
     }
 }
@@ -588,7 +615,7 @@ private fun CompleteContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, ac
         modifier = modifier,
         lines =
             listOfNotNull(
-                stringResource(if (outcome.homeChanged) R.string.money_home_changed else R.string.money_review_to, target),
+                stringResource(if (outcome.homeChanged) R.string.money_home_changed else R.string.money_review_to, shortenedOnion(target)),
                 stringResource(R.string.money_result_money_stays).takeIf { outcome.moved.isEmpty() },
                 fees.takeIf { it > 0 }?.let { stringResource(R.string.money_review_fee_total, formatAmount(it)) },
             ),
@@ -630,17 +657,25 @@ private fun OutcomeContent(outcome: MoneyMoveOutcome, state: MoneyMoveState, act
             },
         lines =
             listOfNotNull(
-                stringResource(R.string.money_home_changed, state.target.orEmpty()).takeIf { outcome.homeChanged },
+                stringResource(R.string.money_home_changed, shortenedOnion(state.target.orEmpty())).takeIf { outcome.homeChanged },
                 stringResource(R.string.money_result_money_stays).takeIf { outcome.homeChanged && outcome.moved.isEmpty() },
             ) +
                 outcome.moved.map { m ->
                     val amount = formatAmount(m.amountMsat)
                     when (val r = m.result) {
                         is MintMoveResult.Moved ->
-                            if (r.feeMsat <= 0) stringResource(R.string.money_result_moved_no_fee, formatAmount(r.arrivedMsat), m.host)
-                            else stringResource(R.string.money_result_moved, formatAmount(r.arrivedMsat), m.host, formatAmount(r.feeMsat))
-                        MintMoveResult.Pending -> stringResource(R.string.money_result_pending, amount, m.host)
-                        is MintMoveResult.Failed -> stringResource(R.string.money_result_failed, amount, m.host, reason(r.problem))
+                            if (r.feeMsat <= 0)
+                                stringResource(R.string.money_result_moved_no_fee, formatAmount(r.arrivedMsat), shortenedOnion(m.host))
+                            else
+                                stringResource(
+                                    R.string.money_result_moved,
+                                    formatAmount(r.arrivedMsat),
+                                    shortenedOnion(m.host),
+                                    formatAmount(r.feeMsat),
+                                )
+                        MintMoveResult.Pending -> stringResource(R.string.money_result_pending, amount, shortenedOnion(m.host))
+                        is MintMoveResult.Failed ->
+                            stringResource(R.string.money_result_failed, amount, shortenedOnion(m.host), reason(r.problem))
                     }
                 },
     ) {

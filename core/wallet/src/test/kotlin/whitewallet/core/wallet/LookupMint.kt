@@ -1,6 +1,7 @@
 package whitewallet.core.wallet
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -24,6 +25,19 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
     val lookups = ConcurrentHashMap<String, String>()
     /** Lookups by `p` it answered so far. */
     val lookupsAsked = AtomicInteger()
+    /** The note keys (hex) it was asked for by `p`, in order: also those it answered `rate limited`. */
+    val keysAsked: MutableList<String> = CopyOnWriteArrayList()
+    /** Lookups by `p` still to answer before [rateLimitedFor] starts. */
+    val rateLimitedAfter = AtomicInteger(0)
+    /** Lookups by `p` to answer `rate limited` (LUD-26 "Recovery") once [rateLimitedAfter] ran out. */
+    val rateLimitedFor = AtomicInteger(0)
+    /** Above 0: one `rate limited` after every so many lookups by `p` it answered, for as long as it is asked. */
+    val rateLimitedEvery = AtomicInteger(0)
+    private val answeredSinceLimited = AtomicInteger()
+    /** Note keys (hex) whose first lookup it answers `rate limited`. */
+    val rateLimitedOnce: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Lookups by `p` it answered `rate limited`. */
+    val rateLimited = AtomicInteger()
     @Volatile var callback = error("pending")
     /** Runs as a mutation arrives, before its answer goes out. */
     @Volatile var onCallback: () -> Unit = {}
@@ -49,6 +63,21 @@ internal class LookupMint(private val hostName: String = "localhost") : AutoClos
                         "/w" -> {
                             val q = url.queryParameter("p")?.let { Cp1.decode(it)?.toHex() }
                             if (q != null) lookupsAsked.incrementAndGet()
+                            if (q != null) keysAsked += q
+                            if (q != null && rateLimitedAfter.getAndUpdate { maxOf(0, it - 1) } == 0 && rateLimitedFor.get() > 0) {
+                                rateLimitedFor.decrementAndGet()
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
+                            if (q != null && rateLimitedOnce.remove(q)) {
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
+                            val every = rateLimitedEvery.get()
+                            if (q != null && every > 0 && answeredSinceLimited.getAndUpdate { if (it >= every) 0 else it + 1 } >= every) {
+                                rateLimited.incrementAndGet()
+                                return MockResponse(body = error("rate limited"))
+                            }
                             val answer = q?.let { lookups[it] } ?: error("Unknown note.")
                             MockResponse(body = answer.replace(BASE, base))
                         }

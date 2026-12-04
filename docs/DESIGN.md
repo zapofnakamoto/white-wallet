@@ -156,11 +156,11 @@ says where each is enforced.
 7. **A shared note stays the wallet's until spent.** It is `Shared` (`SharedUnconfirmed` when handed out while its
    mint couldn't be asked) until a lookup shows it burned, and can be taken back (rotated to a fresh key) until then.
 8. **A note the mint doesn't know is set aside, never dropped.** A mint that lost its records (or misbehaves) may say
-   `Unknown note.` about a note the wallet holds. When a mint refuses to spend notes as unknown or spent (a merge with
+   `unknown note` (the spec's wording) or `Unknown note.` (lnurl-mint's) about a note the wallet holds. When a mint refuses to spend notes as unknown or spent (a merge with
    an unknown input is refused as spent), each input is looked up by `p` (`UnknownNotes`): an unknown one becomes
    `Unknown` (out of the balance, never spent, kept with its certificate), a burned one `Spent`, and the rest are spent
    without them. Only a lookup answered `already in use` shows a note burned (LUD-25): a mint's own words for a
-   refusal (lnurl-mint's `Note already spent.`, `Invalid or already spent k1.`, `Unknown note.`), matched exactly, are
+   refusal (lnurl-mint's `Note already spent.`, `Invalid or already spent k1.`, `Unknown note.`), matched as a whole, are
    hints that lead to such a lookup, never to a note marked spent or a spend thrown away. Refreshes ask again, at most
    once per interval: a short one during the note's grace period, from when it
    was set aside (`unknown.note.grace.period.millis` in `wallet.properties`, by default a day), and a longer one after it

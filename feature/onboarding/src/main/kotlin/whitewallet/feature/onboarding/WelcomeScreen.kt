@@ -53,6 +53,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.WithReleaseBadge
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.releaseNotice
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.wallet.CreateAccountResult
 import whitewallet.core.wallet.ScanProgress
 import whitewallet.core.wallet.Wallet
@@ -252,7 +253,7 @@ fun AccountNameScreen(
             }
             state.scanFailed?.let {
                 Text(
-                    stringResource(R.string.account_name_scan_failed, it),
+                    stringResource(R.string.account_name_scan_failed, shortenedOnion(it)),
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )

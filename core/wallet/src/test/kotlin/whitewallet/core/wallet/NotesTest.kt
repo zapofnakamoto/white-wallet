@@ -3,6 +3,7 @@ package whitewallet.core.wallet
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
@@ -15,6 +16,7 @@ import whitewallet.core.model.ActivityStatus
 import whitewallet.core.model.JournalStatus
 import whitewallet.core.model.NoteState
 import whitewallet.lnurlcash.Cp1
+import whitewallet.lnurlcash.Cs1
 import whitewallet.lnurlcash.client.LnurlcashClient
 import whitewallet.testkit.MockMint
 
@@ -68,6 +70,17 @@ class NotesTest {
         }
 
     @Test
+    fun `a scan gives a held note without a certificate the mint's, as an older build couldn't read it`() = withMint {
+        fund(10)
+        val note = outstanding().single()
+        assertNotNull(note.certificate)
+        store.upsertNotes(listOf(note.copy(certificate = null)))
+        assertEquals(emptyList(), wallet.scan().stoppedAt)
+        val fresh = assertNotNull(Cs1.decode(assertNotNull(outstanding().single().certificate)), "the mint's own, signed again")
+        assertEquals(note.amountMsat, fresh.amountMsat)
+    }
+
+    @Test
     fun `spent notes are kept, and the wallet's notes leave them out`() = withMint {
         fund(10, 20)
         val inputs = outstanding().map { it.id }.toSet()
@@ -89,8 +102,9 @@ class NotesTest {
         withMint("--baseFeeMsat=1000") {
             fund(100)
             val id = outstanding().single().id
-            assertEquals(SplitLimits(1, 98_999, 1_000), wallet.splitLimits(id))
+            assertEquals(SplitLimits(1_000, 98_000, 1_000, 99_000), wallet.splitLimits(id), "whole sats, leaving change after the fee")
             assertEquals(NoteActionResult.Failed(NoteProblem.InvalidAmount), wallet.splitNote(id, 99_500))
+            assertEquals(NoteActionResult.Failed(NoteProblem.InvalidAmount), wallet.splitNote(id, 30_500), "not whole sats")
             assertIs<NoteActionResult.Done>(wallet.splitNote(id, 30_000))
             assertEquals(listOf(30_000L, 69_000L), on(mint.host))
             assertEquals(ActivityKind.Split, history().first().kind)
@@ -98,8 +112,33 @@ class NotesTest {
         }
 
     @Test
+    fun `a split's outputs carry their certified amounts at once, at fd80cdd (with t) and at 92e430f (without)`() {
+        for (flags in listOf(arrayOf("--baseFeeMsat=1000"), arrayOf("--baseFeeMsat=1000", "--certificateTime=none"))) {
+            withMint(*flags) {
+                fund(100)
+                assertIs<NoteActionResult.Done>(wallet.splitNote(outstanding().single().id, 30_000))
+                val outputs = outstanding().sortedBy { it.amountMsat }
+                assertEquals(listOf(30_000L, 69_000L), outputs.map { it.amountMsat }, flags.joinToString())
+                val certificates = outputs.map { assertNotNull(Cs1.decode(assertNotNull(it.certificate, flags.joinToString()))) }
+                assertEquals(listOf(30_000L, 69_000L), certificates.map { it.amountMsat })
+                assertEquals(flags.size == 1, certificates.all { it.signedAt != null }, "the mint's own form")
+            }
+        }
+    }
+
+    @Test
+    fun `a split answered without certificates stores what LUD-25 implies, uncertified, never 0`() =
+        withMint("--baseFeeMsat=1000", "--signatures=false") {
+            fund(100)
+            assertIs<NoteActionResult.Done>(wallet.splitNote(outstanding().single().id, 30_000))
+            val outputs = outstanding().sortedBy { it.amountMsat }
+            assertEquals(listOf(30_000L, 69_000L), outputs.map { it.amountMsat }, "the amount, and the rest less the base fee")
+            assertEquals(listOf(null, null), outputs.map { it.certificate })
+        }
+
+    @Test
     fun `notes move to another mint, merged and melted here, minted there to our own key`() =
-        withMint("--baseFeeMsat=1000") {
+        withMint("--baseFeeMsat=1000", *MockMint.SETTLES_MELTS_BY_LOOKUP) {
             fund(30, 20)
             TargetMint(feeMsat = 2_000).use { target ->
                 val ids = outstanding().map { it.id }

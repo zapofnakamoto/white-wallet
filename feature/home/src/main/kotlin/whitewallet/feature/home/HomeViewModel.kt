@@ -29,7 +29,10 @@ import whitewallet.core.model.AccountSummary
 import whitewallet.core.model.Activity
 import whitewallet.core.model.ReceivedNote
 import whitewallet.core.model.ReceivedState
+import whitewallet.core.model.TorNote
+import whitewallet.core.model.TorStatus
 import whitewallet.core.model.isShared
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AccountMint
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
@@ -58,6 +61,12 @@ data class HomeState(
     val unresolved: Int = 0,
     /** The phone is offline now: what Home shows may be out of date until it's back, and no mint's silence says anything. */
     val offline: Boolean = false,
+    /** What Home says about Tor in place of the offline line, while every request goes through it and it isn't ready. */
+    val tor: TorNote? = null,
+    /** Every request goes through Tor ("Connect through Tor"): a mint not answering is said not to answer over Tor (it may block Tor). */
+    val overTor: Boolean = false,
+    /** Tor's state for the top bar's mark while the wallet uses Tor (the switch on, or a Tor-only mint); null: no mark. */
+    val torMark: TorStatus? = null,
     /** The last refresh failed for another reason. */
     val refreshFailed: Boolean = false,
     /** A mint that now presents another signing key than the pinned one: the wallet stops working with it. */
@@ -238,13 +247,15 @@ class HomeViewModel(
     private val clock: () -> Long,
     /** Where rows are mapped, off the main thread. */
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     @Inject
     constructor(
         wallet: Wallet,
         preferences: AppPreferences,
         defaults: AppDefaults,
-    ) : this(wallet, preferences, defaults, System::currentTimeMillis)
+        tor: TorReach,
+    ) : this(wallet, preferences, defaults, System::currentTimeMillis, tor = tor)
 
     private val status =
         MutableStateFlow(
@@ -311,7 +322,7 @@ class HomeViewModel(
             wallet.switchAccount(id)
             // The backup prompt is per account; a dismissal applies to the one it was shown for.
             status.update { it.copy(backupPromptDismissed = false) }
-            refresh()
+            refresh(asked = false)
         }
     }
 
@@ -323,7 +334,7 @@ class HomeViewModel(
     fun dismissBackupPrompt() = status.update { it.copy(backupPromptDismissed = true) }
 
     init {
-        refresh()
+        refresh(asked = false)
         viewModelScope.launch { collectNotices() }
         viewModelScope.launch {
             wallet.accountMints.collect { mints ->
@@ -358,6 +369,9 @@ class HomeViewModel(
             wallet.receivedNotes.collect { notes -> status.update { it.copy(received = ReceivedNote.shown(notes)) } }
         }
         viewModelScope.launch { followConnection() }
+        viewModelScope.launch { tor.note.collect { note -> status.update { it.copy(tor = note) } } }
+        viewModelScope.launch { tor.everything.collect { over -> status.update { it.copy(overTor = over) } } }
+        viewModelScope.launch { tor.mark.collect { mark -> status.update { it.copy(torMark = mark) } } }
     }
 
     /**
@@ -368,7 +382,7 @@ class HomeViewModel(
         status.update { it.copy(offline = offline) }
         if (back) {
             status.first { !it.refreshing }
-            refresh()
+            refresh(asked = false)
         }
     }
 
@@ -441,14 +455,15 @@ class HomeViewModel(
     /** The message was shown (or the user dismissed it). */
     fun noticeShown() = status.update { it.copy(notice = null) }
 
-    fun refresh() {
+    /** Refreshes the wallet. [asked]: by the user now (a pull, Try again), not by the screen itself ([Wallet.refresh]). */
+    fun refresh(asked: Boolean = true) {
         if (status.value.refreshing) return
         status.update { it.copy(refreshing = true, refreshFailed = false) }
         viewModelScope.launch {
             var keyChanged: String? = null
             val failed =
                 try {
-                    keyChanged = wallet.refresh().keyChanged.firstOrNull()
+                    keyChanged = wallet.refresh(asked).keyChanged.firstOrNull()
                     false
                 } catch (e: IOException) {
                     true

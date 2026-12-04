@@ -175,6 +175,7 @@ android {
         }
         buildConfigField("String", "COLLECT_FEE_CAPS", "\"${feeCaps.joinToString(",")}\"")
         buildConfigField("String", "APP_LOCK", "\"${brand.brandChoice("security.appLock", "off", "off", "on", "always")}\"")
+        buildConfigField("String", "TOR_DEFAULT", "\"${brand.brandChoice("network.tor", "off", "off", "on")}\"")
         buildConfigField("String", "BACKUP_REQUIRED", "\"${brand.brandChoice("backup.required", "never", "never", "setup")}\"")
         val reminderAbove = brand.getProperty("backup.reminder.above", "0").trim()
         check(reminderAbove.toLongOrNull()?.let { it >= 0 } == true) {
@@ -216,9 +217,16 @@ android {
             applicationIdSuffix = ".debug"
             // en-XA (long, accented) and ar-XB (right to left) to check layouts without a translator.
             isPseudoLocalesEnabled = true
-            // The local regtest mints (dev/regtest: mint, mint2), offered in developer mode; release builds can't reach
-            // plain http.
-            buildConfigField("String", "LOCAL_DEV_MINTS", "\"localhost:8111,localhost:8112,localhost:8113\"")
+            // The local regtest mints (dev/regtest: mint, mint2, mint3, and mint4 at its onion name, reached through the stack's
+            // SOCKS proxy), offered in developer mode; release builds can't reach plain http. The onion name is this machine's,
+            // made at the first `regtest.sh up` (dev/regtest/tor/hs/hostname, not committed); before that, no fourth mint.
+            val onionMint =
+                providers.fileContents(rootProject.layout.projectDirectory.file("dev/regtest/tor/hs/hostname")).asText.orNull?.trim()
+            buildConfigField(
+                "String",
+                "LOCAL_DEV_MINTS",
+                "\"" + listOfNotNull("localhost:8111", "localhost:8112", "localhost:8113", onionMint).joinToString(",") + "\"",
+            )
             // dev/regtest's faucet, which pays the app's own address or invoice from Receive in developer mode.
             buildConfigField("String", "LOCAL_DEV_FAUCET", "\"localhost:8110\"")
             buildConfigField("String", "BUILD_LABEL", "\"$buildLabel\"")

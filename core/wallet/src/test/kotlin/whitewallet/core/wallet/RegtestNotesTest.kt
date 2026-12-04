@@ -198,7 +198,7 @@ class RegtestNotesTest {
             // Phone 2 restores the phrase and renews every note: on phone 1 they are all spent now.
             val phone2 =
                 Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(phone2.restore(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(phone1.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             val ids = phone1.notes().map { it.id }
             ids.forEach { assertIs<RotateResult.Rotated>(phone2.rotateNote(it)) }
 

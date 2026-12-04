@@ -42,7 +42,7 @@ fun receivedNoteStatus(note: ReceivedNote, wait: ReceivedWait = ReceivedWait.Nex
         ReceivedState.Waiting ->
             when (wait) {
                 ReceivedWait.Offline -> stringResource(R.string.received_waiting_offline)
-                ReceivedWait.MintNotAnswering -> stringResource(R.string.received_waiting_mint, note.host)
+                ReceivedWait.MintNotAnswering -> stringResource(R.string.received_waiting_mint, shortenedOnion(note.host))
                 ReceivedWait.NextRefresh -> stringResource(R.string.received_waiting)
             }
         ReceivedState.Locked ->
@@ -140,7 +140,7 @@ fun ReceivedNoteRow(
         supportingContent = {
             Column {
                 if (amount != null) Text(status)
-                Text(stringResource(R.string.received_on, note.host), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.received_on, shortenedOnion(note.host)), style = MaterialTheme.typography.bodySmall)
             }
         },
         trailingContent = trailing,

@@ -2,7 +2,11 @@ package whitewallet.lnurlcash.client
 
 import fr.acinq.bitcoin.ByteVector32
 import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,6 +26,7 @@ import whitewallet.lnurlcash.protocol.MutationClassifier
 import whitewallet.lnurlcash.protocol.MutationOutcome
 import whitewallet.lnurlcash.protocol.MutationType
 import whitewallet.lnurlcash.protocol.NoteInfo
+import whitewallet.lnurlcash.protocol.PresentedKey
 import whitewallet.lnurlcash.protocol.ProtocolViolation
 import whitewallet.lnurlcash.protocol.Registration
 import whitewallet.lnurlcash.protocol.Requests
@@ -55,6 +60,7 @@ public class LnurlcashClient(
     http: OkHttpClient = defaultHttpClient(),
     private val mutationReplays: Int = 1,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val routes: Routes = Routes.Default,
 ) {
     init {
         require(!http.retryOnConnectionFailure) { "LNURLcash requests must not be retried by the HTTP client" }
@@ -71,10 +77,48 @@ public class LnurlcashClient(
             .addNetworkInterceptor(NoImmediateRetryAfter)
             .addNetworkInterceptor(SentOnce)
             .addNetworkInterceptor(SpendGuard)
+            .dns(NoOnionDns(http.dns))
             .build()
 
     /** Same settings and interceptors, but keeps no idle connections, so every request opens a fresh one. */
     private val freshConnectionHttp: OkHttpClient = this.http.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
+
+    /**
+     * The clients for each SOCKS route, pooled and fresh, built once from [http] and [freshConnectionHttp]: same settings, interceptors.
+     */
+    private val socksClients = ConcurrentHashMap<Pair<Route.Socks, Boolean>, OkHttpClient>()
+
+    /** How often [dropConnections] was called. */
+    private val drops = AtomicInteger(0)
+
+    private fun clientFor(route: Route, fresh: Boolean): OkHttpClient =
+        when (route) {
+            Route.Direct -> if (fresh) freshConnectionHttp else http
+            is Route.Socks -> {
+                // Tor listens at another port after each start: the clients of a proxy no longer asked for aren't kept.
+                socksClients.keys.removeIf { it.first != route }
+                socksClients.getOrPut(route to fresh) {
+                    // A SOCKS proxy given an unresolved address gets the host's name: OkHttp resolves nothing for it.
+                    (if (fresh) freshConnectionHttp else http)
+                        .newBuilder()
+                        .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress.createUnresolved(route.host, route.port)))
+                        .connectTimeout(route.connectTimeoutMillis, TimeUnit.MILLISECONDS)
+                        .readTimeout(route.readTimeoutMillis, TimeUnit.MILLISECONDS)
+                        .build()
+                }
+            }
+        }
+
+    /**
+     * Closes the connections kept open between requests, on every route (they share one pool): what is asked next opens its own. For when a
+     * kept connection would tell a host more than a new one: after "Connect through Tor" is switched on, or for another wallet. A request
+     * on its way keeps its connection until it has its answer, and that connection is closed then.
+     */
+    public suspend fun dropConnections() {
+        drops.incrementAndGet()
+        // Closing a pooled TLS connection writes to it: never on the caller's thread, which may be Android's main thread.
+        withContext(io) { http.connectionPool.evictAll() }
+    }
 
     /**
      * GETs [url] and parses the LNURL response. Only for read-only requests: retried once on a connection failure. Throws [IOException] if
@@ -126,6 +170,15 @@ public class LnurlcashClient(
     public suspend fun withdrawDiscovery(host: String): WithdrawDiscovery =
         WithdrawDiscovery.from(mintGet(Requests.serviceWithdrawDiscoveryUrl(host)))
 
+    /**
+     * The signing key the mint at [host] presents: the `mintPubkey` of its mint payRequest ([pay], if the caller has it, else asked), where
+     * fd80cdd requires it. Only where that names none, its withdraw discovery's, which fd80cdd makes a MAY: a mint on 92e430f, as the
+     * reference mints, shows its key only there. Throws [IOException] when the mint can't be reached, [ProtocolViolation] when the
+     * payRequest names no key and the discovery isn't the mint's answer (that is no answer about its key).
+     */
+    public suspend fun mintKey(host: String, pay: MintingPayRequest? = null): PresentedKey =
+        PresentedKey((pay ?: servicePayRequest(host)).mintPubkey ?: withdrawDiscovery(host).mintPubkey)
+
     /** Looks a note up by its output key without disclosing the spend. Throws NoteLookupError if unknown or spent. */
     public suspend fun lookup(withdrawUrl: String, q: ByteVector32): NoteInfo =
         NoteInfo.from(mintGet(Requests.lookup(withdrawUrl, q)), null)
@@ -142,12 +195,19 @@ public class LnurlcashClient(
         val request = Request.Builder().url(url).get().tag(SpendGuard.Mutation::class.java, SpendGuard.Mutation).build()
         val pays = type == MutationType.Melt || request.url.queryParameterNames.any { it.equals("pr", ignoreCase = true) }
         val replays = if (pays) 0 else mutationReplays
-        var outcome = MutationClassifier.classify(type, execute(request, freshConnectionHttp))
+        var outcome = MutationClassifier.classify(type, execute(request, fresh = true))
         repeat(replays) {
             if (outcome !is MutationOutcome.Ambiguous) return outcome
-            // A refused replay says nothing about the attempt before it, which may have landed: only a success settles that.
+            // A refused replay says nothing about the attempt before it, which may have landed: only a success settles that. Nor does a
+            // replay with no route: only the first attempt may throw RouteRefused (nothing sent at all).
+            val sent =
+                try {
+                    execute(request, fresh = true)
+                } catch (e: RouteRefused) {
+                    return MutationOutcome.Ambiguous("replay not sent: ${e.reason}")
+                }
             outcome =
-                when (val replay = MutationClassifier.classify(type, execute(request, freshConnectionHttp))) {
+                when (val replay = MutationClassifier.classify(type, sent)) {
                     is MutationOutcome.Rejected -> MutationOutcome.Ambiguous("replay refused: ${replay.reason ?: replay.kind}")
                     is MutationOutcome.Ambiguous,
                     is MutationOutcome.Confirmed,
@@ -173,9 +233,8 @@ public class LnurlcashClient(
     private suspend fun readOnce(request: Request): HttpResult =
         execute(request).let {
             if (it !is HttpResult.TransportFailure) return it
-            // Closing a pooled TLS connection writes to it: never on the caller's thread, which may be Android's main thread.
-            withContext(io) { http.connectionPool.evictAll() }
-            execute(request, freshConnectionHttp)
+            dropConnections()
+            execute(request, fresh = true)
         }
 
     private suspend fun registration(form: FormRequest): RegistrationOutcome =
@@ -188,7 +247,15 @@ public class LnurlcashClient(
      */
     internal suspend fun registration(request: Request): RegistrationOutcome {
         val result =
-            when (val sent = execute(request, freshConnectionHttp)) {
+            when (
+                val sent =
+                    try {
+                        execute(request, fresh = true)
+                    } catch (e: RouteRefused) {
+                        // Nothing went out; Ambiguous sends the caller to a lookup, which says what the mint holds.
+                        return RegistrationOutcome.Ambiguous(e.message ?: "no route")
+                    }
+            ) {
                 is HttpResult.TransportFailure -> return RegistrationOutcome.Ambiguous(sent.message)
                 is HttpResult.Response -> sent
             }
@@ -207,13 +274,21 @@ public class LnurlcashClient(
     private fun formBody(fields: List<Pair<String, String>>): RequestBody =
         FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
 
-    private suspend fun execute(request: Request, client: OkHttpClient = http): HttpResult =
+    /** Sends [request] once on its route ([routes]): a [RouteRefused] is thrown before anything is sent. */
+    private suspend fun execute(request: Request, fresh: Boolean = false): HttpResult =
+        routes.withRoute(request.url.host) { route -> execute(request, clientFor(route, fresh)) }
+
+    private suspend fun execute(request: Request, client: OkHttpClient): HttpResult =
         withContext(io) {
+            val dropsBefore = drops.get()
             try {
                 val attempt = request.newBuilder().tag(SentOnce.Attempt::class.java, SentOnce.Attempt()).build()
                 client.newCall(attempt).execute().use { response -> HttpResult.Response(response.code, response.body.string()) }
             } catch (e: IOException) {
                 HttpResult.TransportFailure(e.message ?: e.javaClass.simpleName)
+            } finally {
+                // Connections were dropped while this request was on its way: the one it used is back among the kept ones now.
+                if (drops.get() != dropsBefore) http.connectionPool.evictAll()
             }
         }
 

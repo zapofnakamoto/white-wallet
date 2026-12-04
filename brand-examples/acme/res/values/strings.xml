@@ -291,6 +291,11 @@
         <item quantity="one">%1$d provider isn\'t answering</item>
         <item quantity="other">%1$d providers aren\'t answering</item>
     </plurals>
+    <string name="home_mint_silent_title_home_tor">Your provider, %1$s, isn\'t answering through Tor</string>
+    <plurals name="home_mints_silent_title_tor">
+        <item quantity="one">%1$d provider isn\'t answering through Tor</item>
+        <item quantity="other">%1$d providers aren\'t answering through Tor</item>
+    </plurals>
     <string name="send_problem_mint_silent_unnamed">Your provider isn\'t answering. Nothing was paid. Try again later.</string>
     <string name="release_note_old_keys_title">Banknotes from before version 0.8</string>
     <string name="release_note_old_keys_body">This version no longer finds banknotes and Lightning addresses made the way the app made them before version 0.8. Since then, the app moved them over by itself whenever it was opened. If money is missing, open your recovery phrase once in version 0.9.0, which still moves them, then use “Scan for banknotes” here.</string>
@@ -349,4 +354,6 @@
         <item quantity="one">Your providers don\'t know %d of your banknotes</item>
         <item quantity="other">Your providers don\'t know %d of your banknotes</item>
     </plurals>
+    <string name="home_tor_mark_mints_only">Only for providers that need Tor.</string>
+    <string name="security_tor_mints_only">Providers that need Tor still use it; everything else connects directly.</string>
 </resources>

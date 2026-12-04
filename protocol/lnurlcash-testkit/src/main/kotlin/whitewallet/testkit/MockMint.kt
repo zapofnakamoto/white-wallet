@@ -40,6 +40,14 @@ public class MockMint private constructor(private val process: Process, public v
         public val available: Boolean
             get() = dir != null
 
+        /**
+         * Flags for a mock that answers a lookup of a burned or pending note as 92e430f did (`already in use`, `pending`), not worth 0 as
+         * fd80cdd does: for tests whose melts must settle. The mock's `verify` (v0.17.0) answers settled with a preimage of its own, not
+         * the invoice's, which the wallet rightly refuses as proof, so with fd80cdd's answers nothing would settle them. Drop once the mock
+         * answers the invoice's preimage (or none).
+         */
+        public val SETTLES_MELTS_BY_LOOKUP: Array<String> = arrayOf("--goneAtInfo=error")
+
         public fun start(vararg flags: String): MockMint {
             val root = checkNotNull(dir) { "no conformance suite; run dev/conformance.sh" }
             val process =

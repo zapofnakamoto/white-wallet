@@ -18,12 +18,16 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
+import whitewallet.lnurl.Lnurl
 import whitewallet.lnurl.LnurlResponse
 import whitewallet.lnurlcash.BearerNote
 import whitewallet.lnurlcash.Certificates
 import whitewallet.lnurlcash.RevealsNoteSecret
 import whitewallet.lnurlcash.Spend
+import whitewallet.lnurlcash.spendDomain
+import whitewallet.testkit.SpecRevision
 import whitewallet.testkit.Vectors
+import whitewallet.testkit.arr
 import whitewallet.testkit.int
 import whitewallet.testkit.long
 import whitewallet.testkit.obj
@@ -32,9 +36,12 @@ import whitewallet.testkit.str
 import whitewallet.testkit.strOrNull
 
 class ProtocolVectorsTest {
-    @Test
-    fun `mutation responses are classified`() {
-        for (c in Vectors.conformance("responses").objects("cases")) {
+    @Test fun `mutation responses are classified`() = mutationResponses(SpecRevision.Current)
+
+    @Test fun `92e430f - mutation responses are classified`() = mutationResponses(SpecRevision.R92e430f)
+
+    private fun mutationResponses(revision: SpecRevision) {
+        for (c in Vectors.conformance("responses", revision).objects("cases")) {
             val type =
                 when (c.str("op")) {
                     "split" -> MutationType.Split
@@ -70,9 +77,11 @@ class ProtocolVectorsTest {
                     is MutationOutcome.Rejected ->
                         when (outcome.kind) {
                             RejectionKind.Pending -> "pending"
-                            RejectionKind.Spent -> "spent"
+                            // `already in use` at the callback names a burned input or an output key in use; the wallet tells the two
+                            // apart by looking its inputs up (NoteMutator), and the suite counts it as spent.
+                            RejectionKind.Spent,
+                            RejectionKind.AlreadyInUse -> "spent"
                             RejectionKind.NoteUnknown -> "unknown"
-                            RejectionKind.AlreadyInUse,
                             RejectionKind.RateLimited,
                             RejectionKind.InsufficientValue,
                             RejectionKind.TooManyK1,
@@ -144,9 +153,12 @@ class ProtocolVectorsTest {
         val PLACEHOLDER_CERTIFICATE = setOf("cp1 output certified", "cp1 output certified under both names")
     }
 
-    @Test
-    fun `minting pay requests`() {
-        val v = Vectors.conformance("pay-request")
+    @Test fun `minting pay requests`() = mintingPayRequests(SpecRevision.Current)
+
+    @Test fun `92e430f - minting pay requests`() = mintingPayRequests(SpecRevision.R92e430f)
+
+    private fun mintingPayRequests(revision: SpecRevision) {
+        val v = Vectors.conformance("pay-request", revision)
         for (c in v.objects("accepted")) {
             val response = LnurlResponse.parse(c.obj("body"))
             val expectedLink = c.strOrNull("withdrawLink")
@@ -164,17 +176,25 @@ class ProtocolVectorsTest {
             )
         }
         for (c in v.objects("rejected")) {
+            // A mint following 92e430f puts no key on its payRequest: read without one, as the key is pinned from the withdraw side.
+            if (c.str("name") == "minting payRequest without mintPubkey") {
+                assertNull(MintingPayRequest.from(LnurlResponse.parse(c.obj("body"))).mintPubkey)
+                continue
+            }
             assertFailsWith<ProtocolViolation>(c.str("name")) { MintingPayRequest.from(LnurlResponse.parse(c.obj("body"))) }
         }
     }
 
-    @Test
-    fun `note info`() {
-        val v = Vectors.conformance("withdraw-info")
+    @Test fun `note info`() = noteInfo(SpecRevision.Current)
+
+    @Test fun `92e430f - note info`() = noteInfo(SpecRevision.R92e430f)
+
+    private fun noteInfo(revision: SpecRevision) {
+        val v = Vectors.conformance("withdraw-info", revision)
         val queried = "a".repeat(64)
         for (c in v.objects("accepted")) {
-            // The draft after the pinned one answers a burned or pending note with 0 (see protocol/SPEC.md): never a note worth 0.
-            if (c.str("name") == "zero value note") {
+            // A burned or pending note is answered worth 0 (fd80cdd): never a note worth 0.
+            if (c.obj("body").getValue("maxWithdrawable").jsonPrimitive.long == 0L) {
                 val e = assertFailsWith<NoteLookupError> { NoteInfo.from(LnurlResponse.parse(c.obj("body")), queried) }
                 assertTrue(e.burnedOrPending)
                 continue
@@ -183,7 +203,13 @@ class ProtocolVectorsTest {
             assertEquals(c.obj("body").getValue("maxWithdrawable").jsonPrimitive.long, info.maxWithdrawableMsat)
         }
         for (c in v.objects("rejected")) {
-            // LUD-25 only says a mint SHOULD publish its key; the vectors reject a response without one (see protocol/SPEC.md).
+            // fd80cdd requires `payLink`; 92e430f sends none, so an answer without one is still read.
+            if (c.str("name") == "no payLink") {
+                assertNull(NoteInfo.from(LnurlResponse.parse(c.obj("body")), queried).payLink)
+                continue
+            }
+            // A lookup without a key is read (the key is pinned from the withdraw side, and a keyless mint is refused when added);
+            // the vectors reject it (see protocol/SPEC.md).
             if (c.str("name") == "no mintPubkey") {
                 assertNull(NoteInfo.from(LnurlResponse.parse(c.obj("body")), queried).mintPubkey)
                 continue
@@ -259,9 +285,12 @@ class ProtocolVectorsTest {
         )
     }
 
-    @Test
-    fun `mint fees`() {
-        val v = Vectors.conformance("fees")
+    @Test fun `mint fees`() = mintFees(SpecRevision.Current)
+
+    @Test fun `92e430f - mint fees`() = mintFees(SpecRevision.R92e430f)
+
+    private fun mintFees(revision: SpecRevision) {
+        val v = Vectors.conformance("fees", revision)
         for (c in v.objects("parse")) {
             val metadata = c.str("metadata")
             val pay =
@@ -274,6 +303,12 @@ class ProtocolVectorsTest {
                     raw = JsonObject(emptyMap()),
                 )
             val expect = c["expect"] as? JsonObject
+            if (metadata.contains("Mint fees: 500,0")) {
+                // A base fee that isn't whole sats: the suite reads it as an unknown fee; this wallet reads it as written, in msat, as
+                // 92e430f does. It only shapes an estimate (the note is worth what the mint credits). protocol/SPEC.md has why.
+                assertEquals(MintFee(500, 0), MintFee.fromMetadata(pay.metadataEntries))
+                continue
+            }
             assertEquals(
                 expect?.let {
                     MintFee(
@@ -288,13 +323,64 @@ class ProtocolVectorsTest {
         }
         for (c in v.objects("apply")) {
             val fee = c.obj("fee")
-            assertEquals(
-                c.long("expect"),
-                MintFee(fee.long("baseFeeMsat"), fee.long("feePpm")).noteValue(c.long("grossMsat")),
-                c.strOrNull("why"),
-            )
+            val estimate = MintFee(fee.long("baseFeeMsat"), fee.long("feePpm")).noteValue(c.long("grossMsat"))
+            if (revision == SpecRevision.Current) {
+                assertEquals(c.long("expect"), estimate, c.strOrNull("why"))
+            } else {
+                // 92e430f credited the msat; the estimate rounds down to whole sats for every mint, never above it, by under a sat.
+                assertTrue(c.long("expect") - estimate in 0..999, "${c.strOrNull("why")}: $estimate for ${c.long("expect")}")
+            }
         }
     }
+
+    @Test
+    fun `fd80cdd fees`() {
+        val v = Vectors.spec("25-vectors.json").obj("fees")
+        for (c in v.objects("parse")) {
+            val pay = payRequest("[[\"text/plain\",${JsonPrimitive(c.str("text_plain"))}]]")
+            val expect = c["expect"] as? JsonObject
+            val read = MintFee.fromMetadata(pay.metadataEntries)
+            if (expect == null) {
+                assertNull(read, c.str("text_plain"))
+            } else {
+                // A fee of 0,0 is read as none: the same as no token at all.
+                assertEquals(expect.long("base_fee_msat"), read?.baseMsat ?: 0, c.str("text_plain"))
+                assertEquals(expect.long("fee_ppm"), read?.ppm ?: 0, c.str("text_plain"))
+            }
+        }
+        for (c in v.objects("mint")) {
+            val fee = MintFee(c.long("base_fee_msat"), c.long("fee_ppm")).takeUnless { it.baseMsat == 0L && it.ppm == 0L }
+            assertEquals(c.long("credited_msat"), MintFee.expectedNoteMsat(fee, c.long("amount_msat")), "$c")
+        }
+        for (c in v.objects("split")) {
+            val fee = MintFee(c.long("base_fee_msat"), 0)
+            val (valueIn, amount) = c.long("value_in_msat") to c.long("amount_msat")
+            if (c.strOrNull("p1_msat") != null) {
+                assertTrue(Requests.isWholeSats(amount))
+                val total = MintFee.outputsMsat(fee, valueIn, inputs = 1, outputs = 2)
+                assertEquals(c.long("p1_msat"), amount)
+                assertEquals(c.long("p2_msat"), total - amount)
+            } else {
+                // Refused by the mint: a sub-sat amount (the wallet never sends one), or no change left after the base fee.
+                assertTrue(!Requests.isWholeSats(amount) || MintFee.outputsMsat(fee, valueIn, 1, 2) - amount <= 0, "$c")
+            }
+        }
+        for (c in v.objects("merge")) {
+            val values = c.arr("values_in_msat").map { it.jsonPrimitive.long }
+            val fee = MintFee(c.long("base_fee_msat"), 0)
+            assertEquals(c.long("value_out_msat"), MintFee.outputsMsat(fee, values.sum(), values.size, 1))
+        }
+    }
+
+    private fun payRequest(metadata: String) =
+        LnurlResponse.PayRequest(
+            callback = "https://mint.example/p/cb",
+            minSendable = 1000,
+            maxSendable = 2000,
+            metadata = metadata,
+            commentAllowed = null,
+            raw = JsonObject(emptyMap()),
+        )
 
     @Test
     fun `note links`() {
@@ -316,6 +402,16 @@ class ProtocolVectorsTest {
         for (c in Vectors.conformance("input-resolution").objects("note")) {
             val parsed = NoteLink.parse(c.str("input"))
             if (c.strOrNull("expect") == null) assertNull(parsed, c.str("input")) else assertNotNull(parsed, c.str("input"))
+        }
+    }
+
+    @Test
+    fun `a withdrawLink's spend domain`() {
+        // fd80cdd: the host lowercased, in A-label form, without port, userinfo or trailing dot, for every mint (92e430f's "full domain
+        // name, lowercased" gives the same string for every plain host).
+        for ((link, domain) in Vectors.spec("25-vectors.json").obj("domains").obj("cases")) {
+            val url = assertNotNull(Lnurl.resolve(link), link)
+            assertEquals(domain.jsonPrimitive.content, spendDomain(assertNotNull(Lnurl.host(url), link)), link)
         }
     }
 }

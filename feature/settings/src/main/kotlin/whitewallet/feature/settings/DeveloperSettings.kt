@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +17,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -39,8 +43,12 @@ import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletFilterChip
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletSwitch
+import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.model.TorStatus
+import whitewallet.core.tor.SocksAddress
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.lnurlcash.client.NetworkConditions
@@ -48,10 +56,17 @@ import whitewallet.lnurlcash.client.NetworkConditions
 /** A page that is only reachable while developer mode is on. Registered by the app module. */
 data class DeveloperPage(@StringRes val title: Int, @StringRes val description: Int, val route: String)
 
-data class DeveloperSettingsState(val enabled: Boolean, val maxAddresses: Int, val network: NetworkConditions.Profile)
+data class DeveloperSettingsState(
+    val enabled: Boolean,
+    val maxAddresses: Int,
+    val network: NetworkConditions.Profile,
+    val torProxy: String = "",
+)
 
 @HiltViewModel
-class DeveloperSettingsViewModel @Inject constructor(private val preferences: AppPreferences, defaults: AppDefaults) : ViewModel() {
+class DeveloperSettingsViewModel
+@Inject
+constructor(private val preferences: AppPreferences, defaults: AppDefaults, private val tor: TorReach = TorReach.none()) : ViewModel() {
     /** The developer limit, starting from the brand's until changed here. */
     private val brandLimit = defaults.maxAddresses.coerceIn(1, MAX_ADDRESSES)
 
@@ -60,10 +75,21 @@ class DeveloperSettingsViewModel @Inject constructor(private val preferences: Ap
 
     /** Null until the settings are read: one value for all of them, so the page shows them together. */
     val state: StateFlow<DeveloperSettingsState?> =
-        combine(preferences.developerMode, preferences.maxAddressesPerMint, preferences.networkProfile) { enabled, max, network ->
-                DeveloperSettingsState(enabled, max ?: brandLimit, network)
+        combine(preferences.developerMode, preferences.maxAddressesPerMint, preferences.networkProfile, preferences.torProxy) {
+                enabled,
+                max,
+                network,
+                proxy ->
+                DeveloperSettingsState(enabled, max ?: brandLimit, network, proxy.orEmpty())
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Where the app's Tor stands, for the proxy field. */
+    val torStatus: StateFlow<TorStatus> = tor.status
+
+    fun setTorProxy(proxy: String) {
+        viewModelScope.launch { preferences.setTorProxy(proxy.ifBlank { null }) }
+    }
 
     fun setNetworkProfile(profile: NetworkConditions.Profile) {
         viewModelScope.launch { preferences.setNetworkProfile(profile) }
@@ -90,6 +116,7 @@ fun DeveloperSettingsRoute(
     viewModel: DeveloperSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val tor by viewModel.torStatus.collectAsStateWithLifecycle()
     DeveloperSettingsScreen(
         state?.enabled,
         pages,
@@ -100,6 +127,9 @@ fun DeveloperSettingsRoute(
         onMaxAddresses = viewModel::setMaxAddresses,
         network = state?.network?.takeIf { viewModel.networkOffered },
         onNetwork = viewModel::setNetworkProfile,
+        torProxy = state?.torProxy?.takeIf { viewModel.networkOffered },
+        onTorProxy = viewModel::setTorProxy,
+        torStatus = tor.toString(),
     )
 }
 
@@ -116,6 +146,10 @@ fun DeveloperSettingsScreen(
     /** The chosen connection; null where none can be chosen (release builds). */
     network: NetworkConditions.Profile? = null,
     onNetwork: (NetworkConditions.Profile) -> Unit = {},
+    /** The developer's SOCKS proxy instead of the app's own Tor; null where none can be set (release builds). */
+    torProxy: String? = null,
+    onTorProxy: (String) -> Unit = {},
+    torStatus: String = "",
 ) {
     Scaffold(topBar = { WalletTopBar(stringResource(R.string.developer_title), onBack) }) { padding ->
         if (!pageLoaded(enabled != null, Modifier.padding(padding))) return@Scaffold
@@ -161,6 +195,10 @@ fun DeveloperSettingsScreen(
                     NetworkChoice(network, onNetwork)
                     HorizontalDivider()
                 }
+                if (torProxy != null) {
+                    TorProxy(torProxy, onTorProxy, torStatus)
+                    HorizontalDivider()
+                }
                 if (pages.isEmpty()) {
                     Text(
                         stringResource(R.string.developer_no_pages),
@@ -178,6 +216,35 @@ fun DeveloperSettingsScreen(
             }
         }
     }
+}
+
+/** A SOCKS proxy (`host:port`) the app uses instead of its own Tor; empty for its own. Saved as typed. */
+@Composable
+private fun TorProxy(saved: String, onChange: (String) -> Unit, status: String) {
+    var text by remember { mutableStateOf(saved) }
+    val invalid = text.isNotBlank() && SocksAddress.parse(text) == null
+    WalletListItem(
+        headlineContent = {
+            WalletTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    onChange(it)
+                },
+                label = { Text(stringResource(R.string.developer_tor_proxy)) },
+                singleLine = true,
+                isError = invalid,
+                supportingText = {
+                    Text(
+                        if (invalid) stringResource(R.string.developer_tor_proxy_invalid)
+                        else stringResource(R.string.developer_tor_proxy_hint)
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        supportingContent = if (status.isEmpty()) null else ({ Text(stringResource(R.string.developer_tor_status, status)) }),
+    )
 }
 
 /** How requests to mints behave, to try the app on a bad connection: one chip per profile, and what it does. */

@@ -144,4 +144,4 @@ private fun pretty(body: String): String = runCatching {
 private fun time(millis: Long): String = localTime(millis, "jms")
 
 private fun LogEntry.asText(): String =
-    "${time(timestampMillis)} $method ${status ?: "failed"} ${durationMillis}ms\n$url\n" + (error ?: "") + (responseBody ?: "")
+    "${time(timestampMillis)} $method ${status ?: "failed"} ${durationMillis}ms\n$url\n" + error.orEmpty() + responseBody.orEmpty()

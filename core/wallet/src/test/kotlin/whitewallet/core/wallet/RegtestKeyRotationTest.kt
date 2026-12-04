@@ -57,7 +57,7 @@ class RegtestKeyRotationTest {
             // A fresh install restores every note, and pins the key the mint presents now: it has no older one to compare.
             val store = InMemoryWalletStore()
             val phone2 = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            val restored = assertIs<RestoreResult.Restored>(phone2.restore(alice.wallet.recoveryPhrase().joinToString(" "), HOST3, "Main"))
+            val restored = phone2.restoreAt(alice.wallet.recoveryPhrase().joinToString(" "), HOST3, "Main")
             assertEquals(held.size, restored.notes)
             assertEquals(alice.balance(), phone2.balanceMsat.first())
             assertEquals(newKey, phone2.mintDetails(HOST3).mint?.mintPubkey)

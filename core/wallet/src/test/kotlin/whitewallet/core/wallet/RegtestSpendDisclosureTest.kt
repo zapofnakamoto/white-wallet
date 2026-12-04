@@ -48,7 +48,7 @@ class RegtestSpendDisclosureTest {
 
             // The same phrase on another phone, restored and refreshed.
             val phone2 = Wallet(InMemoryWalletStore(), InMemorySeedStore(), client)
-            assertIs<RestoreResult.Restored>(phone2.restore(wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            phone2.restoreAt(wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             phone2.refresh()
 
             assertTrue(spends.isNotEmpty())

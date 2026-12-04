@@ -53,6 +53,7 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTextField
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.wallet.MoveCheck
 import whitewallet.core.wallet.MoveFailure
@@ -117,14 +118,18 @@ fun MoveFundsScreen(
             }
         // The account the money leaves and the wallet it goes to, as the form names them.
         val fromName =
-            state.from?.account?.let {
-                if (state.showWallets) stringResource(DesignR.string.account_in_wallet, walletLabel(state, it.walletId), it.name)
-                else it.name
-            } ?: ""
-        val toWallet = state.targets.firstOrNull { it.account.id == state.targetId }?.let { walletLabel(state, it.account.walletId) } ?: ""
+            state.from
+                ?.account
+                ?.let {
+                    if (state.showWallets) stringResource(DesignR.string.account_in_wallet, walletLabel(state, it.walletId), it.name)
+                    else it.name
+                }
+                .orEmpty()
+        val toWallet =
+            state.targets.firstOrNull { it.account.id == state.targetId }?.let { walletLabel(state, it.account.walletId) }.orEmpty()
         // Only part of the money can move (a mint isn't answering, say): nothing moves until the user chooses to move that part or
         // cancel. Drawn over the result screen too, as another try there can end in the same question.
-        state.partial?.let { PartialDialog(it, fromName, toWallet, onConfirmPartial, onCancelPartial) }
+        state.partial?.let { PartialDialog(it, fromName, toWallet, state.overTor, onConfirmPartial, onCancelPartial) }
         // Not all of it moved, or some waits: on the result screen, with what waits, what stayed and why, and another try where it helps.
         state.result?.let { result ->
             val stayed = result.stayed
@@ -159,7 +164,7 @@ fun MoveFundsScreen(
                         textAlign = TextAlign.Center,
                     )
                 }
-                StayedReasons(stayed, toWallet, TextAlign.Center)
+                StayedReasons(stayed, toWallet, TextAlign.Center, state.overTor)
                 // A signing key the mint changed stays so until the user looked at the mint: its page is this wallet's. (A key the other
                 // wallet differs on is looked at there, as the reason says: only the wallet in use shows its mints.)
                 stayed
@@ -168,7 +173,7 @@ fun MoveFundsScreen(
                     .distinct()
                     .forEach { host ->
                         WalletButton(kind = ButtonKind.Secondary, onClick = { onMint(host) }) {
-                            Text(stringResource(R.string.move_mint_details, host))
+                            Text(stringResource(R.string.move_mint_details, shortenedOnion(host)))
                         }
                     }
                 if (showsWorking(state.busy)) WalletLinearProgress(Modifier.fillMaxWidth())
@@ -245,7 +250,7 @@ fun MoveFundsScreen(
                     val wallet = walletLabel(state, target.account.walletId)
                     state.addsMints.forEach { host ->
                         Text(
-                            stringResource(R.string.move_adds_mint, host, wallet),
+                            stringResource(R.string.move_adds_mint, shortenedOnion(host), wallet),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -285,7 +290,7 @@ private val MoveResult.pending: List<MovePending>
 private fun WaitingLines(pending: List<MovePending>, style: TextStyle) {
     pending.forEach {
         Text(
-            stringResource(R.string.move_waiting, it.host, formatAmount(it.amountMsat)),
+            stringResource(R.string.move_waiting, shortenedOnion(it.host), formatAmount(it.amountMsat)),
             style = style,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -295,13 +300,17 @@ private fun WaitingLines(pending: List<MovePending>, style: TextStyle) {
 
 /** Why money stayed (or would stay), a line per mint. [toWallet] is the wallet it was to go to, by its name. */
 @Composable
-private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: TextAlign) {
+private fun StayedReasons(stayed: List<MoveStayed>, toWallet: String, align: TextAlign, overTor: Boolean) {
     val lines = stayed.map {
         when (it.reason) {
-            StayReason.Unreachable -> stringResource(DesignR.string.mint_not_answering, it.host)
-            StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, it.host)
-            StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, it.host, toWallet)
-            StayReason.Refused -> stringResource(R.string.move_stayed_refused, it.host)
+            StayReason.Unreachable ->
+                stringResource(
+                    if (overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering,
+                    shortenedOnion(it.host),
+                )
+            StayReason.KeyChanged -> stringResource(R.string.move_stayed_key, shortenedOnion(it.host))
+            StayReason.OtherWalletKey -> stringResource(R.string.move_stayed_other_key, shortenedOnion(it.host), toWallet)
+            StayReason.Refused -> stringResource(R.string.move_stayed_refused, shortenedOnion(it.host))
         }
     }
     lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = align, modifier = Modifier.fillMaxWidth()) }
@@ -312,6 +321,7 @@ private fun PartialDialog(
     check: MoveCheck,
     fromName: String,
     toWallet: String,
+    overTor: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -321,7 +331,7 @@ private fun PartialDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.move_partial_body, formatAmount(check.stayed.sumOf { it.amountMsat }), fromName))
-                StayedReasons(check.stayed, toWallet, TextAlign.Start)
+                StayedReasons(check.stayed, toWallet, TextAlign.Start, overTor)
             }
         },
         confirmButton = {

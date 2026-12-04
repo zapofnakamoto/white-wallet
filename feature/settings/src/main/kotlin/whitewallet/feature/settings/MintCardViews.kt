@@ -147,7 +147,7 @@ internal fun OtherMintCard(card: MintCard, onOpen: (String) -> Unit) {
 @Composable
 private fun HostWithTrust(card: MintCard, style: TextStyle, colors: NoteColors) =
     Row(verticalAlignment = Alignment.CenterVertically) {
-        HostText(card.host, Modifier.weight(1f, fill = false), style = style.copy(color = colors.ink))
+        HostText(card.host, Modifier.weight(1f, fill = false), style = style.copy(color = colors.ink), shortOnion = true)
         if (card.trusted) {
             Spacer(Modifier.width(4.dp))
             Icon(

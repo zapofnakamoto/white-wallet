@@ -1,6 +1,7 @@
 package whitewallet.lnurl
 
 import fr.acinq.bitcoin.Bech32
+import java.net.IDN
 import java.net.URI
 import java.net.URLEncoder
 
@@ -8,6 +9,8 @@ import java.net.URLEncoder
 public object Lnurl {
     private val LUD17_SCHEMES = setOf("lnurlw", "lnurlp", "lnurlc", "keyauth")
     private val ADDRESS = Regex("^([a-z0-9\\-_.+]+)@([a-z0-9\\-.]+(:[0-9]{1,5})?)$", RegexOption.IGNORE_CASE)
+    private val SCHEME_AUTHORITY = Regex("^([A-Za-z][A-Za-z0-9+.-]*://)([^/?#]*)(.*)$", RegexOption.DOT_MATCHES_ALL)
+    private const val IDN_FLAGS = IDN.ALLOW_UNASSIGNED or IDN.USE_STD3_ASCII_RULES
     private val WELL_KNOWN_LNURLP = Regex("^(https?://[^/]+)/\\.well-known/lnurlp/([^/?#]+)$")
 
     /** A canonical dotted-decimal IPv4 address in 127.0.0.0/8: four octets 0–255, no leading zeros. */
@@ -63,7 +66,7 @@ public object Lnurl {
         val query = params.joinToString("&") { (k, v) -> "${encode(k)}=${encode(v)}" }
         val (base, fragment) = url.split('#', limit = 2).let { it[0] to it.getOrNull(1) }
         val sep = if ('?' in base) (if (base.endsWith('?') || base.endsWith('&')) "" else "&") else "?"
-        return base + sep + query + (fragment?.let { "#$it" } ?: "")
+        return base + sep + query + fragment?.let { "#$it" }.orEmpty()
     }
 
     /** Parses a query string into ordered key/value pairs, decoding percent-escapes. */
@@ -80,7 +83,8 @@ public object Lnurl {
 
     public fun host(url: String): String? = runCatching { URI(url).rawAuthority }.getOrNull()
 
-    private fun resolveUrl(value: String): String? {
+    private fun resolveUrl(input: String): String? {
+        val value = asciiHost(input)
         val uri = runCatching { URI(value) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val host = uri.host?.lowercase() ?: return null
@@ -93,20 +97,39 @@ public object Lnurl {
         }
     }
 
+    /**
+     * [value] with a Unicode host name in its A-label (punycode) form, which `java.net.URI` reads as a host and LUD-25 names the mint by;
+     * anything else as it is: a host that has no A-label form among them, which then doesn't resolve.
+     */
+    private fun asciiHost(value: String): String {
+        val (scheme, authority, rest) = SCHEME_AUTHORITY.matchEntire(value)?.destructured ?: return value
+        if (authority.all { it.code < 0x80 }) return value
+        val userinfo = authority.substringBeforeLast('@', "")
+        val hostPort = authority.substringAfterLast('@')
+        val port = hostPort.substringAfter(':', "")
+        // Letters, digits and hyphens only (STD3): a fullwidth / ? # @ or : would turn into the ASCII one and end the host early.
+        val host = runCatching { IDN.toASCII(hostPort.substringBefore(':'), IDN_FLAGS) }.getOrNull() ?: return value
+        return scheme + userinfo.let { if (it.isEmpty()) "" else "$it@" } + host + port.let { if (it.isEmpty()) "" else ":$it" } + rest
+    }
+
     private fun schemeFor(hostWithPort: String): String {
         // An IPv6 host is bracketed and holds colons itself: its port comes after the closing bracket.
         val host = if (hostWithPort.startsWith('[')) hostWithPort.substringBefore(']') + "]" else hostWithPort.substringBefore(':')
         return if (isOnionOrLoopback(host.lowercase())) "http" else "https"
     }
 
+    /**
+     * Whether [host] is a Tor onion service (RFC 7686): a name ending in `.onion`, in any case, with one trailing dot or a `:port` or not.
+     * Such a host is reached only through Tor: never asked of the system's resolver, never connected to directly.
+     */
+    public fun isOnion(host: String): Boolean {
+        val name = (if (host.startsWith('[')) host else host.substringBefore(':')).lowercase().removeSuffix(".")
+        return name.endsWith(".onion") && name.length > ".onion".length && !name.endsWith("..onion")
+    }
+
     /** `.onion`, or loopback: `localhost`, a canonical IPv4 address in 127.0.0.0/8, `[::1]` or `0.0.0.0` (url-admission.json). */
     private fun isOnionOrLoopback(host: String): Boolean =
-        host.endsWith(".onion") ||
-            host == "localhost" ||
-            LOOPBACK_IPV4.matches(host) ||
-            host == "[::1]" ||
-            host == "::1" ||
-            host == "0.0.0.0"
+        isOnion(host) || host == "localhost" || LOOPBACK_IPV4.matches(host) || host == "[::1]" || host == "::1" || host == "0.0.0.0"
 
     private fun encode(s: String) = URLEncoder.encode(s, Charsets.UTF_8).replace("+", "%20")
 

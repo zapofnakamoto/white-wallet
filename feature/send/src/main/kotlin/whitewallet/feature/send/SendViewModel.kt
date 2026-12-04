@@ -10,8 +10,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.IncomingLink
@@ -84,6 +87,8 @@ data class SendState(
     val limitMsat: Long? = null,
     /** The phone is offline: nothing can be paid, and the screen says so before the user tries. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while what is paid (or pays) waits for it. */
+    val tor: TorNote? = null,
     /** The mint the user picked to pay from; null leaves it to the wallet (see the payment order in Settings). */
     val from: String? = null,
     /** The mints the account can pay from, home first; then those holding money whose signing key doesn't match. */
@@ -104,9 +109,9 @@ data class SendState(
     val canPay: Boolean
         get() = !offline && !paying && !quoting && quote is PayQuote.Ok && quote.amountMsat == amountMsat
 
-    /** Why the input can't be paid, unless being offline says it already. */
+    /** Why the input can't be paid, unless being offline, or Tor not starting, says it already. */
     val shownProblem: PayProblem?
-        get() = problem.takeUnless { offline && it == PayProblem.Unreachable }
+        get() = problem.takeUnless { (offline || tor == TorNote.Failed) && it == PayProblem.Unreachable }
 
     /** What was checked couldn't be asked: checked again once the phone is back. */
     val waitsForConnection: Boolean
@@ -121,6 +126,7 @@ constructor(
     private val faucet: RegtestFaucet,
     defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     // Opened from a mint (Home's mint row, its page): paid from there.
     private val opened = savedState.get<String>("from")?.takeIf { it.isNotBlank() }
@@ -143,9 +149,16 @@ constructor(
                 if (recheck) check()
             }
         }
+        viewModelScope.launch { followTor() }
         // Opened from a link, shared text or NFC tag: check it right away.
         savedState.get<String>("input")?.takeIf { it.isNotBlank() }?.let(::onScanned)
     }
+
+    /** What the screen says about Tor for what is paid and the mint paying: every request's Tor, or an onion host's own. */
+    private suspend fun followTor() =
+        tor.noteFollowing(_state.map { listOf(wallet.linkHost(it.input), it.payingHost) }).collect { note ->
+            _state.update { it.copy(tor = note) }
+        }
 
     fun onInputChange(value: String) = _state.update { it.copy(input = value, problem = null) }
 

@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -104,6 +105,22 @@ class WalletMockMintTest {
                 // Opened again here, it is known as claimed; anywhere else, the sender's copy is now worthless.
                 assertIs<ClaimPreview.AlreadyInWallet>(wallet.previewClaim("lnurlw://${mint.host}/w?k1=${bearer.k1}"))
                 assertIs<ClaimPreview.AlreadySpent>(wallet(mint).previewClaim("lnurlw://${mint.host}/w?k1=${bearer.k1}"))
+            }
+        }
+
+    @Test
+    fun `a claim answered without a certificate keeps the note's whole amount, as a rotate costs no fee`() =
+        runBlocking<Unit> {
+            MockMint.start("--baseFeeMsat=1000", "--signatures=false").use { mint ->
+                val store = InMemoryWalletStore()
+                val wallet = wallet(mint, store)
+                val bearer = Spend.Bearer(ByteVector32(Hex.decode("44".repeat(32))))
+                mint.credit(bearer.h.toHex(), 21_000)
+                val preview = assertIs<ClaimPreview.Ready>(wallet.previewClaim("lnurlw://${mint.host}/w?k1=${bearer.k1}"))
+                assertIs<ClaimResult.Claimed>(wallet.claim(preview))
+                val note = store.notes(ACCOUNT).first().single()
+                assertEquals(21_000, note.amountMsat, "one note in, one out")
+                assertNull(note.certificate)
             }
         }
 

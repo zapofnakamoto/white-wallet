@@ -73,8 +73,7 @@ abstract class AccountsAcrossMintsTest {
         val store = InMemoryWalletStore()
         val wallet = Wallet(store, InMemorySeedStore(), client(), policies = NotePolicies.InMemory(ManualStrategy.ID), settings = settings)
 
-        suspend fun restore(words: List<String>, host: String) =
-            assertIs<RestoreResult.Restored>(wallet.restore(words.joinToString(" "), host, "Restored"))
+        suspend fun restore(words: List<String>, host: String) = wallet.restoreAt(words.joinToString(" "), host, "Restored")
 
         /** What each account of the active wallet holds, by its index. */
         suspend fun balances(): Map<Long, Long> = wallet.activeWalletAccounts.first().associate { it.account.index to it.balanceMsat }

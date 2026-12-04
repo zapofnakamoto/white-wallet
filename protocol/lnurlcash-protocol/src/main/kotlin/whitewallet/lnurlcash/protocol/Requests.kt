@@ -18,9 +18,14 @@ public object Requests {
     public fun rotate(callback: String, k1: String, p1: ByteVector32): String =
         Lnurl.withQuery(callback, listOf("k1" to k1, "p1" to Cp1.encode(p1)))
 
+    /** Whether [amountMsat] is whole sats, as a split's `amount` must be since fd80cdd (92e430f took any msat). */
+    public fun isWholeSats(amountMsat: Long): Boolean = amountMsat % 1000 == 0L
+
+    /** A split of [k1s] into `p1` worth [amountMsat], whole sats ([isWholeSats]), and `p2` the change. */
     @RevealsNoteSecret
     public fun split(callback: String, k1s: List<String>, amountMsat: Long, p1: ByteVector32, p2: ByteVector32): String {
         require(k1s.isNotEmpty()) { "nothing to burn" }
+        require(amountMsat > 0 && isWholeSats(amountMsat)) { "a split amount is whole sats" }
         return Lnurl.withQuery(
             callback,
             k1s.map { "k1" to it } + listOf("amount" to amountMsat.toString(), "p1" to Cp1.encode(p1), "p2" to Cp1.encode(p2)),

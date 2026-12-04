@@ -48,6 +48,8 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCircularProgress
 import whitewallet.core.designsystem.WalletStatusScope
@@ -56,6 +58,8 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.amountInputLabel
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.designsystem.torOnly
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.InvoiceStatus
 import whitewallet.core.wallet.NoHome
@@ -189,7 +193,8 @@ private fun MintLine(state: ReceiveState, onChange: (() -> Unit)?) {
     val host = state.receivingHost ?: return
     if (!(state.canPickMint || state.on != null)) return
     MintChoiceLine(
-        if (host == state.homeHost) stringResource(R.string.receive_on_home, host) else stringResource(R.string.receive_on, host),
+        if (host == state.homeHost) stringResource(R.string.receive_on_home, shortenedOnion(host))
+        else stringResource(R.string.receive_on, shortenedOnion(host)),
         onChange.takeIf { state.canPickMint },
     )
 }
@@ -252,6 +257,7 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
     // still shows: the mint may be back by the time someone pays it, and the screen keeps asking.
     if (!state.addressLost) QrCode("LIGHTNING:${address.uppercase()}")
     AddressText(address, style = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center))
+    TorOnlyAddressWarning(address)
     if (state.addressLost) {
         Text(
             stringResource(R.string.receive_address_lost),
@@ -262,7 +268,7 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
         WalletButton(onClick = actions.onOpenAddresses) { Text(stringResource(R.string.receive_address_fix)) }
     } else if (state.addressKeyChanged) {
         KeyChanged(
-            stringResource(R.string.receive_address_key_changed, state.addressHost.orEmpty()),
+            stringResource(R.string.receive_address_key_changed, shortenedOnion(state.addressHost.orEmpty())),
             state.addressHost,
             actions.onOpenMint,
         )
@@ -270,12 +276,16 @@ private fun AddressContent(state: ReceiveState, others: Boolean, actions: Invoic
         Checking(state.addressHost.orEmpty())
     } else if (state.addressMintNotAnswering) {
         Text(
-            stringResource(R.string.receive_address_mint_silent, state.addressHost.orEmpty()),
+            stringResource(
+                if (state.overTor) R.string.receive_address_mint_silent_tor else R.string.receive_address_mint_silent,
+                shortenedOnion(state.addressHost.orEmpty()),
+            ),
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium,
         )
-    } else {
+    } else if (!torOnly(address)) {
+        // Not at a Tor-only mint, where the warning above says most wallets can't pay the address.
         Text(stringResource(R.string.receive_hint), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
     }
     mintLine()
@@ -291,7 +301,7 @@ private fun Checking(host: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         WalletCircularProgress(Modifier.size(16.dp))
         Text(
-            stringResource(R.string.receive_key_checking, host),
+            stringResource(R.string.receive_key_checking, shortenedOnion(host)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -326,7 +336,7 @@ private fun AmountForm(state: ReceiveState, actions: InvoiceActions, mintLine: @
     // Known before the user tries, said up front; else as the mint's answer to the attempt.
     val keyChanged = state.receivingHost.takeIf { state.receivingKeyChanged } ?: (state.problem as? InvoiceProblem.KeyChanged)?.host
     keyChanged?.let { host ->
-        KeyChanged(stringResource(R.string.receive_invoice_key_changed, host), host, actions.onOpenMint)
+        KeyChanged(stringResource(R.string.receive_invoice_key_changed, shortenedOnion(host)), host, actions.onOpenMint)
     }
     state.problem
         ?.takeUnless { it == InvoiceProblem.Offline || it is InvoiceProblem.KeyChanged }
@@ -335,7 +345,11 @@ private fun AmountForm(state: ReceiveState, actions: InvoiceActions, mintLine: @
                 when (problem) {
                     is InvoiceProblem.OutOfRange ->
                         stringResource(R.string.receive_invoice_range, formatAmount(problem.minMsat), formatAmount(problem.maxMsat))
-                    is InvoiceProblem.MintNotAnswering -> stringResource(R.string.receive_invoice_mint_silent, problem.host)
+                    is InvoiceProblem.MintNotAnswering ->
+                        stringResource(
+                            if (state.overTor) R.string.receive_invoice_mint_silent_tor else R.string.receive_invoice_mint_silent,
+                            shortenedOnion(problem.host),
+                        )
                     InvoiceProblem.Offline,
                     InvoiceProblem.NoAnswer,
                     InvoiceProblem.Refused,
@@ -343,7 +357,9 @@ private fun AmountForm(state: ReceiveState, actions: InvoiceActions, mintLine: @
                 }
             Text(message, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
         }
-    if (state.offline) Text(stringResource(R.string.receive_invoice_offline), textAlign = TextAlign.Center)
+    // Making the invoice is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.receive_invoice_offline), textAlign = TextAlign.Center)
     PrimaryButton(
         stringResource(R.string.receive_invoice_create),
         actions.onCreate,

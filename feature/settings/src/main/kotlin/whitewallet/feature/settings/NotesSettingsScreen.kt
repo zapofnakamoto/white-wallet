@@ -43,6 +43,7 @@ import whitewallet.core.designsystem.WalletSwitch
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.MovePreview
@@ -213,7 +214,7 @@ fun NotesSettingsScreen(
             state.homeHost?.let { home ->
                 WalletListItem(
                     headlineContent = { Text(stringResource(R.string.notes_pay_from_others_first)) },
-                    supportingContent = { Text(stringResource(R.string.notes_pay_from_others_first_hint, home)) },
+                    supportingContent = { Text(stringResource(R.string.notes_pay_from_others_first_hint, shortenedOnion(home))) },
                     trailingContent = {
                         WalletSwitch(checked = state.payFromOtherMintsFirst, onCheckedChange = onPayFromOtherMintsFirst)
                     },
@@ -267,7 +268,7 @@ private fun CollectSettings(state: NotesSettingsState, actions: CollectActions) 
     val home = state.homeHost ?: return
     if (!state.collectOffered) return
     WalletListItem(
-        headlineContent = { Text(stringResource(R.string.notes_collect_title, home)) },
+        headlineContent = { Text(stringResource(R.string.notes_collect_title, shortenedOnion(home))) },
         supportingContent = { Text(stringResource(R.string.notes_collect_hint)) },
         trailingContent = {
             WalletSwitch(checked = state.collectAtHome, onCheckedChange = actions.onCollect, enabled = !state.applyingPolicy)
@@ -296,7 +297,7 @@ private fun CollectSettings(state: NotesSettingsState, actions: CollectActions) 
 private fun CollectDialog(preview: MovePreview, home: String, actions: CollectActions) {
     WalletDialog(
         onDismissRequest = actions.onDismiss,
-        title = { Text(stringResource(R.string.notes_collect_title, home)) },
+        title = { Text(stringResource(R.string.notes_collect_title, shortenedOnion(home))) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.notes_collect_confirm_body))
@@ -306,22 +307,28 @@ private fun CollectDialog(preview: MovePreview, home: String, actions: CollectAc
                         when (val q = line.quote) {
                             is MovePreview.Quote.Ok ->
                                 if (line.overCap(preview.feeCapPercent))
-                                    stringResource(R.string.money_review_over_cap, amount, line.host, preview.feeCapPercent)
+                                    stringResource(R.string.money_review_over_cap, amount, shortenedOnion(line.host), preview.feeCapPercent)
                                 else if (q.feeMsat <= 0)
-                                    stringResource(R.string.money_review_moves_no_fee, amount, line.host, formatAmount(q.arrivesMsat))
+                                    stringResource(
+                                        R.string.money_review_moves_no_fee,
+                                        amount,
+                                        shortenedOnion(line.host),
+                                        formatAmount(q.arrivesMsat),
+                                    )
                                 else
                                     stringResource(
                                         R.string.money_review_moves,
                                         amount,
-                                        line.host,
+                                        shortenedOnion(line.host),
                                         formatAmount(q.arrivesMsat),
                                         formatAmount(q.feeMsat),
                                     )
-                            is MovePreview.Quote.TooSmall -> stringResource(R.string.money_review_too_small, amount, line.host)
+                            is MovePreview.Quote.TooSmall ->
+                                stringResource(R.string.money_review_too_small, amount, shortenedOnion(line.host))
                             is MovePreview.Quote.Unavailable ->
                                 if (q.problem == NoteProblem.KeyChanged)
-                                    stringResource(R.string.money_review_key_changed, amount, line.host)
-                                else stringResource(R.string.money_review_unavailable, amount, line.host)
+                                    stringResource(R.string.money_review_key_changed, amount, shortenedOnion(line.host))
+                                else stringResource(R.string.money_review_unavailable, amount, shortenedOnion(line.host))
                         },
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -349,9 +356,16 @@ private fun LastRun(state: NotesSettingsState) {
         }
         run.collected.forEach { c ->
             Text(
-                if (c.pending) stringResource(R.string.notes_collect_pending, c.host)
-                else if (c.feeMsat <= 0) stringResource(R.string.notes_collect_moved_no_fee, formatAmount(c.arrivedMsat), c.host)
-                else stringResource(R.string.notes_collect_moved, formatAmount(c.arrivedMsat), c.host, formatAmount(c.feeMsat)),
+                if (c.pending) stringResource(R.string.notes_collect_pending, shortenedOnion(c.host))
+                else if (c.feeMsat <= 0)
+                    stringResource(R.string.notes_collect_moved_no_fee, formatAmount(c.arrivedMsat), shortenedOnion(c.host))
+                else
+                    stringResource(
+                        R.string.notes_collect_moved,
+                        formatAmount(c.arrivedMsat),
+                        shortenedOnion(c.host),
+                        formatAmount(c.feeMsat),
+                    ),
                 style = small,
             )
         }
@@ -362,16 +376,19 @@ private fun LastRun(state: NotesSettingsState) {
                         stringResource(
                             R.string.notes_collect_fee_too_high,
                             formatAmount(n.amountMsat),
-                            n.host,
+                            shortenedOnion(n.host),
                             formatAmount(reason.feeMsat),
                             reason.capPercent,
                         ),
                         style = small,
                     )
                 is NotCollected.Reason.TooSmall ->
-                    Text(stringResource(R.string.notes_collect_too_small, formatAmount(n.amountMsat), n.host), style = small)
+                    Text(
+                        stringResource(R.string.notes_collect_too_small, formatAmount(n.amountMsat), shortenedOnion(n.host)),
+                        style = small,
+                    )
                 is NotCollected.Reason.Failed ->
-                    Text(stringResource(R.string.notes_collect_failed, formatAmount(n.amountMsat), n.host), style = small)
+                    Text(stringResource(R.string.notes_collect_failed, formatAmount(n.amountMsat), shortenedOnion(n.host)), style = small)
             }
         }
         run.stoppedEarly?.let {

@@ -75,6 +75,12 @@ enum class PayProblem {
 
     /** The notes can't make exactly this amount (see [PayQuote.Unreachable]). */
     NotExact,
+
+    /**
+     * The amount has a fraction of a sat, and no note (or all of a mint's, merged) is worth exactly it: a note worth it can't be split off,
+     * as a split's amount is whole sats. Only an invoice asks for such an amount.
+     */
+    NotWholeSats,
     BelowMinimum,
     AboveMaximum,
 
@@ -226,9 +232,7 @@ internal class Payer(private val wallet: Wallet) {
         val (host, notes) =
             candidates(accountId, preview).maxByOrNull { (h, n) -> PayPlanner.max(n, baseFee(accountId, h)) }
                 ?: return PayQuote.Invalid(nothingToPay(accountId, preview.from))
-        val all = PayPlanner.max(notes, baseFee(accountId, host))
-        return if (amountMsat > all) PayQuote.Invalid(PayProblem.TooMuch, all)
-        else PayQuote.Unreachable(PayPlanner.maxWithChange(notes, baseFee(accountId, host)), all)
+        return PayPlanner.noPlan(notes, amountMsat, baseFee(accountId, host))
     }
 
     suspend fun pay(preview: PayPreview.Ready, amountMsat: Long, comment: String?): PayResult {
@@ -309,7 +313,7 @@ internal class Payer(private val wallet: Wallet) {
 
     /** [host] didn't answer before anything was sent; offline, or over an unverified network, that says nothing about the mint. */
     private fun notAnswering(host: String): PayResult.Failed =
-        if (wallet.silenceCounts()) {
+        if (wallet.silenceCounts(host)) {
             wallet.heardFrom(host, answered = false)
             PayResult.Failed(PayProblem.MintNotAnswering, host = host)
         } else PayResult.Failed(PayProblem.Unreachable)

@@ -28,6 +28,7 @@ import whitewallet.core.designsystem.WalletListIcon
 import whitewallet.core.designsystem.WalletListItem
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.walletName
 import whitewallet.core.wallet.AddressStatus
 
@@ -83,7 +84,9 @@ private fun Hub(
         SummaryRow(
             leading = { WalletAccountMark(name, state.accountPlace) },
             title = name,
-            summary = { state.address?.let { AddressText(it) } ?: Text(stringResource(R.string.settings_account_no_address)) },
+            summary = {
+                state.address?.let { AddressText(it, shortOnion = true) } ?: Text(stringResource(R.string.settings_account_no_address))
+            },
             extra =
                 state.lastPolicyRun?.stoppedEarly?.let { stringResource(R.string.settings_policy_stopped, it) }
                     ?: status.takeIf { color == MaterialTheme.colorScheme.error },
@@ -222,7 +225,8 @@ internal fun notesSummary(state: SettingsState): String {
     val strategy = state.noteStrategy ?: return ""
     val title = stringResource(strategy.title)
     val home = state.homeHost
-    return if (state.collectAtHome && home != null) stringResource(R.string.settings_notes_with_collect, title, home) else title
+    return if (state.collectAtHome && home != null) stringResource(R.string.settings_notes_with_collect, title, shortenedOnion(home))
+    else title
 }
 
 @Composable
@@ -240,4 +244,4 @@ internal fun addressSummary(status: AddressStatus?): Pair<String?, Color> =
 /** Under Mints, wherever it is a row: the account in use's home mint, the first thing the page shows. */
 @Composable
 internal fun mintsSummary(homeHost: String?): String =
-    homeHost?.let { stringResource(R.string.addresses_home_mint, it) } ?: stringResource(R.string.settings_mints_no_home)
+    homeHost?.let { stringResource(R.string.addresses_home_mint, shortenedOnion(it)) } ?: stringResource(R.string.settings_mints_no_home)

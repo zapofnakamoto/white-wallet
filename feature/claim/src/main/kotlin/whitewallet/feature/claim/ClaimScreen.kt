@@ -51,6 +51,7 @@ import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SecureScreen
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletNoteFace
@@ -59,6 +60,7 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.ReceivedState
 import whitewallet.core.model.UnclaimedReason
 import whitewallet.core.scanner.QrScanner
@@ -214,6 +216,8 @@ fun ClaimScreen(
                     Text(stringResource(DesignR.string.paste))
                 }
             }
+            // What is checked or claimed waits for Tor, and goes on by itself; each step's own button tries again once Tor failed.
+            state.tor?.let { TorLine(it, onRetry = null) }
 
             when (val preview = state.preview) {
                 is ClaimPreview.Ready -> {
@@ -221,7 +225,7 @@ fun ClaimScreen(
                     PrimaryButton(stringResource(R.string.claim_action, formatAmount(preview.amountMsat)), onClaim, busy = state.busy)
                 }
                 is ClaimPreview.Keepable -> {
-                    KeepCard(preview, state.offline)
+                    KeepCard(preview, state.phoneOffline)
                     PrimaryButton(stringResource(R.string.claim_keep), onKeep, busy = state.busy)
                 }
                 is ClaimPreview.Melt -> MeltSection(preview, state, melt, onCheck)
@@ -236,7 +240,7 @@ fun ClaimScreen(
                         )
                     } else {
                         Text(
-                            stringResource(if (state.offline) R.string.claim_own_phone_offline else R.string.claim_own_offline),
+                            stringResource(if (state.phoneOffline) R.string.claim_own_phone_offline else R.string.claim_own_offline),
                             textAlign = TextAlign.Center,
                         )
                         PrimaryButton(stringResource(R.string.claim_check), onCheck, enabled = state.input.isNotBlank(), busy = state.busy)
@@ -370,7 +374,13 @@ private fun MeltSection(preview: ClaimPreview.Melt, state: ClaimState, actions: 
                         color = MaterialTheme.colorScheme.error,
                     )
                 preview.problem == MeltProblem.MintUnreachable ->
-                    Text(stringResource(DesignR.string.mint_not_answering, target), color = MaterialTheme.colorScheme.error)
+                    Text(
+                        stringResource(
+                            if (state.overTor) DesignR.string.mint_no_answer_over_tor else DesignR.string.mint_not_answering,
+                            shortenedOnion(target),
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 else ->
                     Text(stringResource(R.string.claim_melt_pays, host, formatAmount(amount), formatAmount(preview.expectedMsat ?: amount)))
             }
@@ -383,7 +393,10 @@ private fun MeltSection(preview: ClaimPreview.Melt, state: ClaimState, actions: 
         // "Into mint.example.com · Change", as on Receive; also when that mint doesn't take it, so another can be tried.
         if (target != null)
             MintChoiceLine(
-                stringResource(if (target == state.home) R.string.claim_melt_into_home else R.string.claim_melt_into, target),
+                stringResource(
+                    if (target == state.home) R.string.claim_melt_into_home else R.string.claim_melt_into,
+                    shortenedOnion(target),
+                ),
                 { picking = true }.takeIf { preview.mints.size > 1 && !state.busy },
             )
         if (picking)
@@ -495,7 +508,7 @@ private fun KeepCard(preview: ClaimPreview.Keepable, offline: Boolean) {
                     is ClaimPreview.Locked ->
                         preview.untilMillis?.let { stringResource(R.string.claim_locked_until, recentTime(it)) }
                             ?: stringResource(R.string.claim_locked_for, lockDuration(preview.forSeconds ?: 0))
-                    is ClaimPreview.KeyChanged -> stringResource(R.string.claim_key_changed, preview.host)
+                    is ClaimPreview.KeyChanged -> stringResource(R.string.claim_key_changed, shortenedOnion(preview.host))
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -669,6 +682,7 @@ private fun ownClaimReason(problem: PayProblem, mintMessage: String?): String? =
         PayProblem.NoFunds,
         PayProblem.TooMuch,
         PayProblem.NotExact,
+        PayProblem.NotWholeSats,
         PayProblem.BelowMinimum,
         PayProblem.AboveMaximum,
         PayProblem.OwnMintInvoice,

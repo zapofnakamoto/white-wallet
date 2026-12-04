@@ -17,4 +17,19 @@ class ConnectionStateTest {
         state.simulateOffline(false)
         assertEquals(Connection.Online, state.connection.value)
     }
+
+    @Test
+    fun `offline follows the connection at once, simulated too`() {
+        val state = ConnectionState()
+        assertEquals(false, state.offline.value)
+        state.system(Connection.Unverified)
+        assertEquals(false, state.offline.value, "not known to reach the internet isn't offline")
+        state.system(Connection.Offline)
+        assertEquals(true, state.offline.value)
+        state.system(Connection.Online)
+        state.simulateOffline(true)
+        assertEquals(true, state.offline.value)
+        state.simulateOffline(false)
+        assertEquals(false, state.offline.value)
+    }
 }

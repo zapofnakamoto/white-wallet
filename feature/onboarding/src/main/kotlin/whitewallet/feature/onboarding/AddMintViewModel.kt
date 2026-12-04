@@ -5,13 +5,19 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import whitewallet.core.model.SetupStep
+import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AbandonResult
 import whitewallet.core.wallet.AddressPolicy
 import whitewallet.core.wallet.AppDefaults
@@ -104,6 +110,10 @@ data class AddMintState(
     val loaded: Boolean = true,
     /** The phone is offline: no mint can be asked what it is, and the screen says so before the user tries. */
     val offline: Boolean = false,
+    /** What the screen says about Tor: while every request goes through it, or while the mint asked waits for it. */
+    val tor: TorNote? = null,
+    /** The mint is reached only through Tor: the screen says so, and Tor starts by itself for it. */
+    val torOnly: Boolean = false,
 ) {
     val showMintPicker: Boolean
         get() = mintOptions.hasChoice()
@@ -126,7 +136,12 @@ val MintPreview.Ready.keyDiffers: Boolean
 @HiltViewModel
 class AddMintViewModel
 @Inject
-constructor(private val wallet: Wallet, private val defaults: AppDefaults, private val preferences: AppPreferences) : ViewModel() {
+constructor(
+    private val wallet: Wallet,
+    private val defaults: AppDefaults,
+    private val preferences: AppPreferences,
+    private val tor: TorReach = TorReach.none(),
+) : ViewModel() {
     private val _state = MutableStateFlow(AddMintState(loaded = false))
     val state: StateFlow<AddMintState> = _state
     private var initialized = false
@@ -143,6 +158,7 @@ constructor(private val wallet: Wallet, private val defaults: AppDefaults, priva
         initialized = true
         _state.update { it.copy(setup = setup, canSkip = setup && defaults.mintOptional) }
         viewModelScope.launch { followConnection() }
+        viewModelScope.launch { followTor() }
         viewModelScope.launch {
             val known = wallet.mints.first().map { it.host }
             val noHome = wallet.homeHost.first() == null
@@ -180,6 +196,15 @@ constructor(private val wallet: Wallet, private val defaults: AppDefaults, priva
         // A mint picked while offline couldn't be asked then.
         if (back && s.step == AddMintStep.Pick && !s.busy && picked == null && s.host == pickedHost) askPicked(s.host)
     }
+
+    /** What the screen says about Tor for the mint shown: while every request goes through it, or while the mint itself waits for it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun followTor() =
+        _state
+            .map { it.preview?.host ?: it.host }
+            .distinctUntilChanged()
+            .flatMapLatest { host -> tor.noteFor(host).map { tor.torOnly(host) to it } }
+            .collect { (torOnly, tor) -> _state.update { it.copy(tor = tor, torOnly = torOnly) } }
 
     /** Picking a mint from the list is acting on it: it is asked at once what it is, so its problem shows before going on. */
     fun onMintSelected(option: MintOption) {

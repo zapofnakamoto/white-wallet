@@ -18,6 +18,7 @@ import whitewallet.core.model.isCommentSpace
 import whitewallet.core.model.isShared
 import whitewallet.lnurlcash.Redaction
 import whitewallet.lnurlcash.RevealsNoteSecret
+import whitewallet.lnurlcash.protocol.NoteInfo
 import whitewallet.lnurlcash.protocol.NoteLink
 import whitewallet.lnurlcash.protocol.NoteLookupError
 import whitewallet.lnurlcash.protocol.ProtocolViolation
@@ -156,9 +157,7 @@ internal class NoteSender(private val wallet: Wallet) {
                 ?: return PayQuote.Invalid(
                     if (candidates(accountId, from, keyChanged = true).isEmpty()) PayProblem.NoFunds else PayProblem.KeyChanged
                 )
-        val all = PayPlanner.max(notes, baseFee(accountId, host))
-        return if (amountMsat > all) PayQuote.Invalid(PayProblem.TooMuch, all)
-        else PayQuote.Unreachable(PayPlanner.maxWithChange(notes, baseFee(accountId, host)), all)
+        return PayPlanner.noPlan(notes, amountMsat, baseFee(accountId, host))
     }
 
     suspend fun create(amountMsat: Long, from: String? = null): CreateNoteResult {
@@ -212,7 +211,7 @@ internal class NoteSender(private val wallet: Wallet) {
                 it.accountId == accountId && it.state == NoteState.Outstanding && it.kind == NoteKind.KeyPath && it.index != null
             } ?: return ShareNoteResult.NotShareable
         val state =
-            when (check(note)) {
+            when (check(note, beforeHandover = true)) {
                 Check.Waiting,
                 Check.InUse -> NoteState.Shared
                 Check.Offline -> NoteState.SharedUnconfirmed
@@ -226,8 +225,10 @@ internal class NoteSender(private val wallet: Wallet) {
                 Check.KeyChanged,
                 Check.NoMint -> return ShareNoteResult.Unreachable
             }
+        // As checked: with a fresh certificate, if the mint gave one.
+        val checked = wallet.store.note(id) ?: note
         val shared =
-            note.copy(state = state, updatedAtMillis = wallet.now(), checkedAtMillis = wallet.now().takeIf { state == NoteState.Shared })
+            checked.copy(state = state, updatedAtMillis = wallet.now(), checkedAtMillis = wallet.now().takeIf { state == NoteState.Shared })
         wallet.store.upsertNotes(listOf(shared))
         log.record(
             id = activityId(id),
@@ -492,15 +493,16 @@ internal class NoteSender(private val wallet: Wallet) {
 
     /**
      * Looks [note] up by `p`, never with its spend: burned (`already in use`) means spent (recorded as such); there confirms it. A spent
-     * note in the mint's own words proves nothing: a refusal, like any other.
+     * note in the mint's own words proves nothing: a refusal, like any other. Only [beforeHandover] does the note take the certificate of
+     * the answer ([recertified]): a note already handed out keeps the one in its link, whatever the mint signs since.
      */
-    private suspend fun check(note: Note): Check {
+    private suspend fun check(note: Note, beforeHandover: Boolean = false): Check {
         val known = wallet.mintOf(note.accountId, note.host) ?: return Check.NoMint
         // A mint whose key doesn't match can't tell: its answers about a link carry no key.
         val mint = KeyCheckedMint.of(wallet, known) ?: return Check.KeyChanged
         try {
-            Pinning.lookup(wallet, mint, ByteVector32(note.id))
-            return confirmed(note, Check.Waiting)
+            val info = Pinning.lookup(wallet, mint, ByteVector32(note.id))
+            return confirmed(if (beforeHandover) recertified(note, info) else note, Check.Waiting)
         } catch (e: NoteLookupError) {
             when {
                 e.burned || e.burnedOrPending -> Unit
@@ -521,6 +523,19 @@ internal class NoteSender(private val wallet: Wallet) {
         wallet.store.upsertNotes(listOf(note.copy(state = NoteState.Spent, updatedAtMillis = wallet.now(), handedOut = null)))
         wallet.sentNoteDone(note)
         return Check.Spent
+    }
+
+    /**
+     * [note] with the certificate [info] carries, stored, when it certifies the note at its amount for the pinned key and is another than
+     * the one it has: the link handed out after this carries the mint's latest word (fd80cdd: a sender SHOULD fetch a fresh one before a
+     * handover). Otherwise [note] as it is. Never for a note already handed out: a mint may sign a new certificate on every lookup, and the
+     * link, with its QR code, would change under whoever is scanning it.
+     */
+    private suspend fun recertified(note: Note, info: NoteInfo): Note {
+        val fresh = info.certificate?.takeIf { it.amountMsat == note.amountMsat } ?: return note
+        if (fresh.encode() == note.certificate) return note
+        if (!certifies(fresh, note.host, ByteVector32(note.id), wallet.pinnedKey(note.accountId, note.host))) return note
+        return note.copy(certificate = fresh.encode()).also { wallet.store.upsertNotes(listOf(it)) }
     }
 
     /** Its mint has it: a note handed out offline is confirmed now. Returns [check]. */

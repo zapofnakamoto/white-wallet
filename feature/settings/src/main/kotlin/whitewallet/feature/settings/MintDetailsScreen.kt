@@ -66,9 +66,13 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
 import whitewallet.core.designsystem.screenLoaded
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.designsystem.showsWorking
+import whitewallet.core.designsystem.torText
 import whitewallet.core.model.AccountChoice
 import whitewallet.core.model.AccountSummary
+import whitewallet.core.model.TorNote
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.MintDetails
 import whitewallet.core.wallet.MintInfo
@@ -76,6 +80,7 @@ import whitewallet.core.wallet.MintUse
 import whitewallet.core.wallet.RemoveMintResult
 import whitewallet.core.wallet.TrustDefault
 import whitewallet.core.wallet.Wallet
+import whitewallet.lnurl.Lnurl
 
 data class MintDetailsState(
     val details: MintDetails? = null,
@@ -99,6 +104,13 @@ data class MintDetailsState(
     val home: Boolean = false,
     /** The phone is offline: a mint that couldn't be asked isn't said not to answer. */
     val offline: Boolean = false,
+    /** What the page says about Tor while this mint waits for it (every request through Tor, or a Tor-only mint). */
+    val tor: TorNote? = null,
+    /**
+     * The mint is reached through Tor (a Tor-only mint, or "Connect through Tor" is on): its website is shown, with no way to open it, as a
+     * browser would open it outside Tor.
+     */
+    val throughTor: Boolean = false,
     /** The account can receive here: the brand lets the mint hold money, and its signing key is the one pinned. */
     val canReceive: Boolean = false,
     /**
@@ -129,7 +141,12 @@ internal fun canChangeHome(defaults: AppDefaults, details: MintDetails): Boolean
 @HiltViewModel
 class MintDetailsViewModel
 @Inject
-constructor(private val wallet: Wallet, savedState: SavedStateHandle, private val defaults: AppDefaults) : ViewModel() {
+constructor(
+    private val wallet: Wallet,
+    savedState: SavedStateHandle,
+    private val defaults: AppDefaults,
+    private val tor: TorReach = TorReach.none(),
+) : ViewModel() {
     /** The mint to show: the route's `host`, else the active account's home mint. */
     private val requestedHost: String? = savedState.get<String>("host")
     // The host comes with whether it is home (a moment, from the phone), so the title is drawn once.
@@ -151,6 +168,12 @@ constructor(private val wallet: Wallet, savedState: SavedStateHandle, private va
         viewModelScope.launch { wallet.homeHost.drop(1).collect { refresh() } }
         // Another account in use (its switcher is in the top bar): its money here, and its home.
         viewModelScope.launch { wallet.activeAccount.map { it?.account?.id }.distinctUntilChanged().drop(1).collect { refresh() } }
+        viewModelScope.launch {
+            tor.noteFollowing(_state.map { listOf(it.host) }).collect { note -> _state.update { it.copy(tor = note) } }
+        }
+        viewModelScope.launch {
+            tor.throughTor(_state.map { it.host }).collect { through -> _state.update { it.copy(throughTor = through) } }
+        }
         viewModelScope.launch { wallet.collectAtHome.collect { c -> whileShown { it.copy(collects = c) } } }
         viewModelScope.launch {
             wallet.followOffline { offline, back ->
@@ -395,7 +418,12 @@ fun MintDetailsScreen(
                 )
             }
             WalletListItem(
-                headlineContent = { Text(stringResource(reachabilityText(details.reachability, state.offline))) },
+                headlineContent = {
+                    Text(
+                        state.tor?.takeIf { details.reachability == MintDetails.Reachability.Unreachable }?.let { torText(it) }
+                            ?: stringResource(reachabilityText(details.reachability, state.offline))
+                    )
+                },
                 supportingContent = details.description?.let { { Text(it) } },
                 trailingContent = {
                     if (showsWorking(state.loading)) WalletCircularProgress()
@@ -443,13 +471,17 @@ fun MintDetailsScreen(
                 )
             }
             val uri = LocalUriHandler.current
-            val website = "https://${details.host}"
+            // A Tor-only mint is reached without TLS: Tor itself encrypts the way to it.
+            val website = "${if (Lnurl.isOnion(details.host)) "http" else "https"}://${details.host}"
             WalletListItem(
                 headlineContent = { Text(stringResource(R.string.mint_website)) },
                 supportingContent = { Text(website) },
                 trailingContent = {
-                    WalletButton(kind = ButtonKind.Text, onClick = { runCatching { uri.openUri(website) } }) {
-                        Text(stringResource(R.string.mint_open))
+                    // A browser doesn't use the app's Tor: a mint reached through it isn't opened there from here.
+                    if (!state.throughTor) {
+                        WalletButton(kind = ButtonKind.Text, onClick = { runCatching { uri.openUri(website) } }) {
+                            Text(stringResource(R.string.mint_open))
+                        }
                     }
                 },
             )
@@ -645,7 +677,7 @@ private fun RemoveSection(
         val leavesHome = home || homeOf.isNotEmpty()
         WalletDialog(
             onDismissRequest = { if (!removing) confirming = false },
-            title = { Text(stringResource(R.string.mints_remove_title, mint.host)) },
+            title = { Text(stringResource(R.string.mints_remove_title, shortenedOnion(mint.host))) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (home) Text(stringResource(R.string.mints_remove_home_this))

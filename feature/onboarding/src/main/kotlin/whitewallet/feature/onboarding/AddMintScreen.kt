@@ -35,6 +35,8 @@ import whitewallet.core.designsystem.R as DesignR
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
+import whitewallet.core.designsystem.TorOnlyAddressWarning
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletDialog
 import whitewallet.core.designsystem.WalletLinearProgress
@@ -42,6 +44,7 @@ import whitewallet.core.designsystem.WalletMintMark
 import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.model.TorNote
 import whitewallet.core.wallet.MintPreview
 import whitewallet.core.wallet.MintRefusal
 import whitewallet.core.wallet.OnboardResult
@@ -102,7 +105,7 @@ fun AddMintScreen(state: AddMintState, actions: AddMintActions) {
                 AddMintStep.Result ->
                     when {
                         // Only a scan that stopped is an error of the restore; a mint that wasn't added leaves the flow where it was.
-                        state.failed != null && state.kept -> R.string.add_mint_failed_title
+                        state.failed != null && state.kept -> R.string.scan_mint_unfinished
                         state.failed != null -> if (state.setup) R.string.add_mint_setup_title else R.string.add_mint_title
                         // A setup isn't done with its mint: the title says what is, and the button leads on.
                         state.setup && !state.keyAccepted -> R.string.mint_added_title
@@ -151,7 +154,13 @@ private fun PickContent(state: AddMintState, actions: AddMintActions) {
             textAlign = TextAlign.Center,
         )
     }
-    if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
+    if (state.torOnly) Text(stringResource(DesignR.string.tor_only), textAlign = TextAlign.Center)
+    // Going on is this step's way to try again: it starts Tor again.
+    if (state.tor != null) {
+        TorLine(state.tor, onRetry = null)
+        // The first start of all downloads Tor's view of the network: its percentage stands still for a long while.
+        if (state.tor is TorNote.Connecting) Hint(stringResource(DesignR.string.tor_first_connection))
+    } else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
     PrimaryButton(stringResource(R.string.add_mint_next), actions.onNext, enabled = state.canNext, busy = state.busy)
     if (state.canSkip) {
         WalletButton(kind = ButtonKind.Text, onClick = actions.onSkip, enabled = !state.busy) {
@@ -195,13 +204,16 @@ private fun InfoContent(preview: MintPreview.Ready, state: AddMintState, actions
             else stringResource(R.string.add_mint_key_unanswered, preview.host),
             textAlign = TextAlign.Center,
         )
-        if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
+        if (state.tor != null) TorLine(state.tor, onRetry = null)
+        else if (state.offline) Text(stringResource(R.string.add_mint_offline), textAlign = TextAlign.Center)
         PrimaryButton(stringResource(DesignR.string.check_again), actions.onCheckAgain, enabled = !state.offline, busy = state.busy)
         return WalletButton(kind = ButtonKind.Text, onClick = actions.onBack, enabled = !state.busy) {
             Text(stringResource(R.string.add_mint_other))
         }
     }
     if (preview.knownKey != null || preview.host in state.known) Hint(stringResource(R.string.add_mint_known))
+    // Chosen as home, its Lightning address is where others pay.
+    if (state.becomesHome) TorOnlyAddressWarning(preview.host)
     Hint(stringResource(R.string.onboarding_mint_custody))
     PrimaryButton(stringResource(if (state.setup) R.string.add_mint_use else R.string.add_mint_add), actions.onAdd)
     WalletButton(kind = ButtonKind.Text, onClick = actions.onBack) { Text(stringResource(R.string.add_mint_other)) }
@@ -229,6 +241,7 @@ private fun shortKey(key: String): String = if (key.length <= 20) key else "${ke
 private fun AddingContent(progress: ScanProgress?) {
     Text(stringResource(R.string.add_mint_adding_body), textAlign = TextAlign.Center)
     WalletLinearProgress(Modifier.fillMaxWidth())
+    if (progress?.mintAskedToWait == true) Text(stringResource(R.string.scan_mint_asked_to_wait), textAlign = TextAlign.Center)
     ScanAccounts(progress)
 }
 

@@ -299,7 +299,7 @@ fun WalletNoteGroupHeader(
     val pattern = remember(host) { MintPattern.of(host) }
     LocalBrandDesign.current.components.NoteGroupHeader(
         NoteGroupParams(
-            mint = host,
+            mint = shortenedOnion(host),
             total = totalMsat?.let { formatAmount(it) },
             totalMsat ?: 0,
             home,
@@ -344,7 +344,7 @@ fun WalletNotePile(
     val pattern = remember(host) { MintPattern.of(host) }
     LocalBrandDesign.current.components.NotePile(
         NotePileParams(
-            mint = host,
+            mint = shortenedOnion(host),
             labels,
             labelLines,
             total = totalMsat?.let { formatAmount(it) },

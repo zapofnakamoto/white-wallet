@@ -23,6 +23,7 @@ Python standard library only; it runs in the mint image, with both LND volumes m
 """
 import hashlib
 import json
+import os
 import secrets
 import ssl
 import threading
@@ -34,7 +35,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8110
 # How the app names the mints (BASE_URL, over adb reverse) and where they are inside the stack.
-MINTS = {"localhost:8111": "http://mint:8111", "localhost:8112": "http://mint2:8112", "localhost:8113": "http://mint3:8113"}
+# The Tor-only mint (mint4) by its onion name, as the app knows it (tor/hs/hostname, made by regtest.sh up); reached here inside the stack.
+MINT4 = os.environ["MINT4_ONION"]
+MINTS = {
+    "localhost:8111": "http://mint:8111",
+    "localhost:8112": "http://mint2:8112",
+    "localhost:8113": "http://mint3:8113",
+    MINT4: "http://mint4:80",
+}
 MAX_SATS = 1_000_000
 # How the app reaches the faucet (adb reverse), for the withdraw links it hands out.
 PUBLIC = f"localhost:{PORT}"
@@ -95,7 +103,7 @@ def get_json(url):
 
 
 def inside(url):
-    """[url] as the mint published it (localhost:811x), rewritten to reach that mint from inside the stack."""
+    """[url] as the mint published it (localhost:811x, or mint4's onion name), rewritten to reach that mint from inside the stack."""
     for public, internal in MINTS.items():
         if url.startswith(f"http://{public}"):
             return internal + url[len(f"http://{public}"):]
@@ -138,7 +146,7 @@ def connect(node, peer):
 
 
 def funding_node(host):
-    """The node behind the mint at [host]: fixed for the first two; the third signs with its node's identity key."""
+    """The node behind the mint at [host]: fixed for the first, second and fourth; the third signs with its node's identity key."""
     if host == "localhost:8112":
         return USER
     if host == "localhost:8113":

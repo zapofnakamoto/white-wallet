@@ -12,9 +12,18 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import whitewallet.brand.NoteStrategy
 import whitewallet.core.model.AmountUnit
+import whitewallet.core.tor.TorLifecycle
+import whitewallet.core.tor.TorReach
+import whitewallet.core.tor.TorRoutes
 import whitewallet.core.wallet.AddressChecks
 import whitewallet.core.wallet.AddressFeeChoice
 import whitewallet.core.wallet.AddressPolicy
@@ -57,7 +66,7 @@ object WalletModule {
 
     @Provides
     @Singleton
-    fun client(log: RequestLog, conditions: NetworkConditions): LnurlcashClient =
+    fun client(log: RequestLog, conditions: NetworkConditions, routes: TorRoutes): LnurlcashClient =
         // newBuilder keeps the default client's settings, including retryOnConnectionFailure(false). The log comes
         // first, so it shows a simulated delay or drop as the app saw it.
         LnurlcashClient(
@@ -67,7 +76,36 @@ object WalletModule {
                 .readTimeout(BuildConfig.READ_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                 .addInterceptor(log.interceptor())
                 .addInterceptor(conditions.interceptor())
-                .build()
+                .build(),
+            routes = routes,
+        )
+
+    /**
+     * How the mints are reached: the phone's connection and the app's Tor. The wallet asks it, and it reads the wallet's mints: lazily, as
+     * each is built with the other.
+     */
+    @Provides
+    @Singleton
+    @Suppress("InjectDispatcher") // Followed for as long as the process runs.
+    fun torReach(
+        @ApplicationContext context: Context,
+        connection: ConnectionState,
+        tor: TorLifecycle,
+        routes: TorRoutes,
+        wallet: dagger.Lazy<Wallet>,
+        client: LnurlcashClient,
+    ): TorReach =
+        TorReach(
+            context.connection(connection),
+            tor.status,
+            routes.forEverything,
+            mintHosts = flow { emitAll(wallet.get().mints.map { all -> all.map { it.host } }) },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            // Before another wallet is the one in use: the wallet waits for both, so its first request already goes out apart.
+            forAnotherWallet = {
+                client.dropConnections()
+                tor.newIdentity()
+            },
         )
 
     @Provides
@@ -82,6 +120,7 @@ object WalletModule {
         trust: MintTrustStore,
         addressChecks: AddressChecks,
         connection: ConnectionState,
+        reach: TorReach,
     ): Wallet =
         Wallet(
             store,
@@ -104,7 +143,7 @@ object WalletModule {
                     BuildConfig.COLLECT_RETRY_MILLIS,
                 ),
             onWaitingForNetwork = { SyncWorker.scheduleOnce(context) },
-            connection = context.connection(connection),
+            reach = reach,
             payWaitMillis = BuildConfig.SYNC_PAYMENT_WAIT_MILLIS,
             receivedGiveUpMillis = BuildConfig.RECEIVED_GIVE_UP_MILLIS,
         )
@@ -228,5 +267,6 @@ object WalletModule {
             appLock = AppLockPolicy.fromConfig(BuildConfig.APP_LOCK),
             backupRequired = BackupRequired.fromConfig(BuildConfig.BACKUP_REQUIRED),
             backupReminderAboveMsat = BuildConfig.BACKUP_REMINDER_ABOVE_SAT * 1_000,
+            connectThroughTor = BuildConfig.TOR_DEFAULT == "on",
         )
 }

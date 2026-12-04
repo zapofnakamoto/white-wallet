@@ -30,7 +30,7 @@ class LimitsTest {
         val wallet = wallet(store, maxWallets = 1)
         assertFalse(wallet.canAddWallet.first())
         assertEquals(CreateAccountResult.AccountLimitReached(1), wallet.createWallet("Savings"))
-        assertEquals(RestoreResult.AccountLimitReached(1), wallet.restore(phrase, "mint.example", "Old"))
+        assertEquals(RestoreResult.AccountLimitReached(1), wallet.restore(phrase, "Old"))
         assertEquals(1, store.accounts.first().size)
     }
 

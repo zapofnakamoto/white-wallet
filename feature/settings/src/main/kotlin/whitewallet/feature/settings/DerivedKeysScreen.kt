@@ -70,6 +70,7 @@ import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.loadingPhase
 import whitewallet.core.designsystem.localTime
 import whitewallet.core.designsystem.recentTime
+import whitewallet.core.designsystem.shortenedOnion
 import whitewallet.core.model.NoteState
 import whitewallet.core.wallet.AddressShare
 import whitewallet.core.wallet.DerivedKey
@@ -354,7 +355,7 @@ private fun KeysMintLine(state: DerivedKeysState, host: String, onHost: (String)
     var picking by rememberSaveable { mutableStateOf(false) }
     val home = host == state.homeHost
     MintChoiceLine(
-        stringResource(if (home) R.string.keys_on_home else R.string.keys_on, host),
+        stringResource(if (home) R.string.keys_on_home else R.string.keys_on, shortenedOnion(host)),
         { picking = true }.takeIf { state.hosts.size > 1 },
         Modifier.padding(horizontal = 16.dp),
     )
@@ -452,7 +453,7 @@ private fun IndexCard(state: DerivedKeysState, onRotateAll: () -> Unit, index: I
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.keys_index, n), style = MaterialTheme.typography.titleLarge)
-                    state.host?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    state.host?.let { Text(shortenedOnion(it), style = MaterialTheme.typography.bodySmall) }
                 }
                 WalletTextField(
                     value = state.gapInput,
@@ -467,7 +468,7 @@ private fun IndexCard(state: DerivedKeysState, onRotateAll: () -> Unit, index: I
             state.health?.let { HealthText(it) }
             if (state.keyChanged) {
                 Text(
-                    stringResource(DesignR.string.mint_key_changed, state.host.orEmpty()),
+                    stringResource(DesignR.string.mint_key_changed, shortenedOnion(state.host.orEmpty())),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -622,7 +623,7 @@ private fun RotateOutcomeText(outcome: RotateOutcome) {
                 when (val r = outcome.result) {
                     is RotateResult.Rotated ->
                         stringResource(R.string.keys_renewed, formatAmount(r.amountMsat), r.fromIndex, r.toIndex) to false
-                    is RotateResult.Failed -> stringResource(R.string.keys_renew_failed, r.reason ?: "") to true
+                    is RotateResult.Failed -> stringResource(R.string.keys_renew_failed, r.reason.orEmpty()) to true
                     RotateResult.Pending -> stringResource(R.string.keys_renew_pending) to false
                     is RotateResult.NotRotatable -> stringResource(R.string.keys_renew_not_possible, r.reason) to true
                 }
@@ -733,7 +734,7 @@ private fun lookupText(probe: KeyProbe?): String {
                 ) + if (probe.imported) " · " + stringResource(R.string.keys_imported) else ""
             is KeyProbe.Spent -> stringResource(R.string.keys_status_spent)
             is KeyProbe.Unused -> stringResource(R.string.keys_lookup_unused)
-            is KeyProbe.Refused -> stringResource(R.string.keys_lookup_refused, probe.reason ?: "")
+            is KeyProbe.Refused -> stringResource(R.string.keys_lookup_refused, probe.reason.orEmpty())
             is KeyProbe.Failed -> stringResource(R.string.keys_lookup_failed, probe.reason)
         }
     return stringResource(R.string.keys_lookup, answer, time)

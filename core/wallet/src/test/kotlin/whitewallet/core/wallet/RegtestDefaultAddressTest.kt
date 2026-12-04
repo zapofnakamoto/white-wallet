@@ -32,7 +32,7 @@ class RegtestDefaultAddressTest {
             val words = first.recoveryPhrase()
 
             val restored = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient())
-            assertIs<RestoreResult.Restored>(restored.restore(words.joinToString(" "), HOST, "Restored"))
+            restored.restoreAt(words.joinToString(" "), HOST, "Restored")
             assertEquals(name, restored.recoverableUsername(HOST))
             assertIs<OnboardResult.Ready>(restored.claimAddress(name, HOST))
             assertEquals("$name@$HOST", restored.primaryAddress.first()?.address)

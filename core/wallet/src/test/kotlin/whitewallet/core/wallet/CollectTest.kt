@@ -60,7 +60,7 @@ class CollectTest {
     private fun withMint(vararg flags: String, defaults: CollectDefaults = CollectDefaults(), test: suspend Fixture.() -> Unit) =
         runBlocking<Unit> {
             assumeTrue(MockMint.available, "no conformance suite; run dev/conformance.sh")
-            MockMint.start(*flags).use { mint ->
+            MockMint.start(*flags, *MockMint.SETTLES_MELTS_BY_LOOKUP).use { mint ->
                 val store = InMemoryWalletStore()
                 val policies = NotePolicies.InMemory(ManualStrategy.ID)
                 val wallet = newWallet(store, policies, defaults)
@@ -85,14 +85,14 @@ class CollectTest {
     @Test
     fun `notes on another mint move home when the fee is under the cap`() = withMint {
         fund(30, 20)
-        NotesTest.TargetMint(feeMsat = 500).use { home ->
+        NotesTest.TargetMint(feeMsat = 1_000).use { home ->
             moveHomeTo(home.host)
             wallet.setCollectAtHome(true)
             assertEquals(emptyList(), on(mint.host))
-            assertEquals(listOf(49_500L), on(home.host))
+            assertEquals(listOf(49_000L), on(home.host))
             val moved = store.activities("a").first().single { it.kind == ActivityKind.MovedMint }
             assertEquals(true, moved.automatic)
-            assertEquals(listOf(Collected(mint.host, 49_500, 500)), wallet.lastPolicyRun.first()?.collected)
+            assertEquals(listOf(Collected(mint.host, 49_000, 1_000)), wallet.lastPolicyRun.first()?.collected)
         }
     }
 
@@ -100,7 +100,7 @@ class CollectTest {
     fun `a note claimed from a mint the wallet never used is collected right away`() =
         runBlocking<Unit> {
             assumeTrue(MockMint.available, "no conformance suite; run dev/conformance.sh")
-            MockMint.start().use { other ->
+            MockMint.start(*MockMint.SETTLES_MELTS_BY_LOOKUP).use { other ->
                 NotesTest.TargetMint(feeMsat = 0).use { home ->
                     val store = InMemoryWalletStore()
                     val wallet =
@@ -332,11 +332,11 @@ class CollectTest {
             assertFailsWith<IllegalStateException> { wallet.setCollectAtHome(false) }
             assertEquals(true, wallet.collectAtHome.first())
             fund(30, 20)
-            NotesTest.TargetMint(feeMsat = 500).use { home ->
+            NotesTest.TargetMint(feeMsat = 1_000).use { home ->
                 moveHomeTo(home.host)
                 wallet.refresh()
                 assertEquals(emptyList(), on(mint.host))
-                assertEquals(listOf(49_500L), on(home.host))
+                assertEquals(listOf(49_000L), on(home.host))
             }
         }
 

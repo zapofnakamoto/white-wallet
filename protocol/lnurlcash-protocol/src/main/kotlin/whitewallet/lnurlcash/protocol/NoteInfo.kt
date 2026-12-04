@@ -17,6 +17,8 @@ public data class NoteInfo(
     val mintPubkey: PublicKey?,
     /** Certificate for the queried note, if the service sent a well-formed one. */
     val certificate: Cs1?,
+    /** LUD-19 `payLink` to the mint payRequest, which fd80cdd requires to tell a note from a voucher; 92e430f sends none. */
+    val payLink: String? = null,
 ) {
     public companion object {
         /**
@@ -37,7 +39,7 @@ public data class NoteInfo(
             // The draft after the pinned one answers a burned or pending note with 0, so no note is ever worth 0.
             if (w.maxWithdrawable == 0L) throw NoteLookupError(null, burnedOrPending = true, mintPubkey = mintPubkey)
             val certificate = (w.raw.string("c") ?: w.raw.string("sig"))?.let(Cs1::decode)
-            return NoteInfo(w.callback, w.maxWithdrawable, mintPubkey, certificate)
+            return NoteInfo(w.callback, w.maxWithdrawable, mintPubkey, certificate, w.raw.string("payLink"))
         }
     }
 }
@@ -64,9 +66,10 @@ public class NoteLookupError(
         get() = RejectionKind.fromReason(reason)
 
     /**
-     * The mint answered `already in use`: a lookup names one key, which the mint would answer with the note if it were outstanding, so the
-     * note is burned (LUD-25). The only answer that shows a note burned; one answered worth 0 is [burnedOrPending].
+     * The mint answered `already in use` ([Answers92e430f.burnedAtLookup]): a lookup names one key, which the mint would answer with the
+     * note if it were outstanding, so the note is burned (LUD-25 at 92e430f). The only answer that shows a note burned; one answered worth
+     * 0 (fd80cdd) is [burnedOrPending].
      */
     public val burned: Boolean
-        get() = kind == RejectionKind.AlreadyInUse
+        get() = Answers92e430f.burnedAtLookup(kind)
 }

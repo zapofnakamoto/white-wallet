@@ -39,4 +39,24 @@ class DataStorePreferencesTest {
         preferences.setBalanceHidden(true)
         assertEquals(listOf(false, true), passedOn.await())
     }
+
+    @Test
+    fun `connect through Tor follows the brand's default until set`() = runTest {
+        val file = File.createTempFile("tor", ".preferences_pb").apply { delete() }
+        val onByDefault = DataStorePreferences(PreferenceDataStoreFactory.create(scope = scope) { file }, connectThroughTorByDefault = true)
+        assertEquals(true, onByDefault.connectThroughTor.first())
+        onByDefault.setConnectThroughTor(false)
+        assertEquals(false, onByDefault.connectThroughTor.first())
+        assertEquals(false, preferences.connectThroughTor.first(), "off unless the brand says on")
+        file.delete()
+    }
+
+    @Test
+    fun `a developer's Tor proxy is kept until cleared`() = runTest {
+        assertEquals(null, preferences.torProxy.first())
+        preferences.setTorProxy("10.0.2.2:9050")
+        assertEquals("10.0.2.2:9050", preferences.torProxy.first())
+        preferences.setTorProxy(null)
+        assertEquals(null, preferences.torProxy.first())
+    }
 }

@@ -112,7 +112,6 @@
     <string name="onboarding_error_fee_not_paid">Die Gebühr konnte nicht bezahlt werden. Der Name bleibt reserviert.</string>
     <string name="onboarding_error_hold_expired">Die Reservierung ist abgelaufen, bevor die Gebühr bezahlt wurde. Du kannst es erneut versuchen.</string>
     <string name="add_mint_done_title">Fertig</string>
-    <string name="add_mint_failed_title">Fehler beim Wiederherstellen</string>
     <string name="add_mint_error_not_a_host">Das ist keine gültige Adresse. Prüfe sie und versuche es erneut.</string>
     <string name="add_mint_error_unreachable">Nicht erreichbar. Prüfe die Adresse und versuche es erneut.</string>
     <string name="add_mint_offline">Du bist offline. Verbinde dich, um fortzufahren.</string>
@@ -139,6 +138,7 @@
     <string name="add_mint_later">Später</string>
     <string name="scan_body">Sucht nach allem, was zu deiner Wiederherstellungsphrase gehört, und fügt hinzu, was gefunden wird. Es wird nur nachgesehen, nichts wird bewegt.</string>
     <string name="scan_mint_scanning">Wird durchsucht…</string>
+    <string name="scan_mint_asked_to_wait">Bittet um eine Pause. Es wird gewartet …</string>
     <plurals name="scan_mint_checking_notes">
         <item quantity="one">Dein Schein wird geprüft …</item>
         <item quantity="other">Schein %1$d von %2$d wird geprüft …</item>

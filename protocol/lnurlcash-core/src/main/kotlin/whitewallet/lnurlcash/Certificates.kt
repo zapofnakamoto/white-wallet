@@ -9,20 +9,27 @@ import fr.acinq.bitcoin.PublicKey
 
 /**
  * `cs1` certificates: recoverable ECDSA by the service's `mintPubkey`, as LUD-13 signs, over the mint's domain, the amount and `Q`, so a
- * certificate never vouches for a note at another mint.
+ * certificate never vouches for a note at another mint; since fd80cdd also over `t`, the time it was signed. A certificate is checked
+ * against the message of its own form ([Cs1.signedAt]).
  */
 public object Certificates {
-    public fun message(domain: String, amountMsat: Long, q: ByteVector32): String = "LNURLcash:$domain:$amountMsat:${q.toHex()}"
+    /** The signed message: fd80cdd's, ending in `":" || t` ([signedAt]); without a time, 92e430f's ([Spec92e430f.certificateMessage]). */
+    public fun message(domain: String, amountMsat: Long, q: ByteVector32, signedAt: Long? = null): String =
+        if (signedAt == null) Spec92e430f.certificateMessage(domain, amountMsat, q)
+        else "LNURLcash:$domain:$amountMsat:${q.toHex()}:$signedAt"
 
     public fun digest(message: String): ByteArray = Crypto.sha256(Crypto.sha256("Lightning Signed Message:$message".encodeToByteArray()))
 
     /** True if [certificate] recovers to [mintPubkey] for note [q] at [domain] and the certificate's own amount. */
     public fun verify(certificate: Cs1, domain: String, q: ByteVector32, mintPubkey: PublicKey): Boolean =
-        verifyMessage(certificate, message(domain, certificate.amountMsat, q), mintPubkey)
+        verifyMessage(certificate, message(domain, certificate.amountMsat, q, certificate.signedAt), mintPubkey)
 
-    /** Signs a certificate. Wallets never do this; it exists for the fake service used in tests. */
-    public fun sign(domain: String, amountMsat: Long, q: ByteVector32, mintKey: PrivateKey): Cs1 =
-        signMessage(amountMsat, message(domain, amountMsat, q), mintKey)
+    /**
+     * Signs a certificate, at [signedAt] (fd80cdd) or without a time (92e430f). Wallets never do this; it exists for the fake service used
+     * in tests.
+     */
+    public fun sign(domain: String, amountMsat: Long, q: ByteVector32, mintKey: PrivateKey, signedAt: Long? = null): Cs1 =
+        signMessage(amountMsat, message(domain, amountMsat, q, signedAt), mintKey).copy(signedAt = signedAt)
 
     internal fun verifyMessage(certificate: Cs1, message: String, mintPubkey: PublicKey): Boolean {
         val sig = certificate.signature.toByteArray()

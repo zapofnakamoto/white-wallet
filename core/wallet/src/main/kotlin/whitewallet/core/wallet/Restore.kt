@@ -12,8 +12,8 @@ import whitewallet.core.model.WalletRecord
 import whitewallet.lnurlcash.spendDomain
 
 sealed interface RestoreResult {
-    /** The wallet exists and its first account is active, with every note found on the mint; it has no address yet. */
-    data class Restored(val accountId: String, val notes: Int, val balanceMsat: Long) : RestoreResult
+    /** The wallet exists and its first account is active, at the start of its setup: it has no mint yet, and holds nothing. */
+    data class Restored(val accountId: String) : RestoreResult
 
     data class InvalidPhrase(val problem: PhraseCheck) : RestoreResult
 
@@ -22,26 +22,20 @@ sealed interface RestoreResult {
 
     /** The app already holds [limit] wallets, the most it allows ([Wallet.maxWallets]). Nothing changed. */
     data class AccountLimitReached(val limit: Int) : RestoreResult
-
-    /** The mint can't be used, for [refusal]; [mintReason] is the mint's own words for it, if it gave any. */
-    data class MintInvalid(val refusal: MintRefusal, val mintReason: String? = null) : RestoreResult
-
-    data class NetworkError(val reason: String) : RestoreResult
 }
 
 /**
- * Recovers an account from its recovery phrase alone (LUD-26 recovery): every key of each purpose is looked up on the mint until a gap of
- * unused ones, which imports every note and sets the indexes past the last used key. Without a mint, only the phrase comes in, as a wallet
- * without a mint; adding one later runs the same scan there ([scanAddedMint]). Lightning addresses can't be recovered this way (the mint
- * maps names to keys, not keys to names); the account is left without one, and the user enters an address they had or picks a new one in
- * the wallet's setup ([SetupStep.Address]). Only lookups are sent, so a restore that fails half way changes nothing at the mint and is
- * undone locally.
+ * Brings a wallet back from its recovery phrase, and finds what it holds (LUD-26 recovery). The phrase comes in alone, as a wallet without
+ * a mint ([restore]): no mint is asked. Each mint added to it is then looked through ([scanMints], behind [Wallet.addMint] and
+ * [Wallet.scan]): every key of each chain and share is looked up until a gap of unused ones, which imports every note and sets the indexes
+ * past the last used key. Only lookups are sent, so a scan that stops changes nothing at the mint; what it found stays, and the mint says
+ * its scan isn't finished ([Mint.scan]). Lightning addresses can't be recovered this way (the mint maps names to keys, not keys to names):
+ * the account is left without one, and the user enters an address they had or picks a new one in the wallet's setup ([SetupStep.Address]).
  */
 internal class Restore(private val wallet: Wallet) {
     private val discovery = IndexDiscovery(wallet)
-    private val onboarding = Onboarding(wallet)
 
-    suspend fun restore(phrase: String, host: String?, accountName: String): RestoreResult {
+    suspend fun restore(phrase: String, accountName: String): RestoreResult {
         val words =
             when (val check = RecoveryPhrase.check(phrase)) {
                 is PhraseCheck.Valid -> check.words
@@ -54,52 +48,15 @@ internal class Restore(private val wallet: Wallet) {
             if (wallet.seeds.load(summary.account.walletId) == words) return RestoreResult.AlreadyInWallet(summary.account.name)
         }
         if (!wallet.canAddWallet.first()) return RestoreResult.AccountLimitReached(wallet.maxWallets)
-        val h = host?.let { Onboarding.normalizeHost(it) ?: return RestoreResult.MintInvalid(MintRefusal.NotAHost) }
         val accountId = UUID.randomUUID().toString()
-
-        // The wallet and its first account are saved before anything of theirs (the mint, what the scan finds), and removed on failure.
         val before = wallet.store.currentAccountId()
-        val step = if (h == null) SetupStep.Mint else SetupStep.Address
-        wallet.store.saveWallet(WalletRecord(accountId, null, wallet.now(), setupStep = step, activeBeforeSetup = before))
+        wallet.store.saveWallet(WalletRecord(accountId, null, wallet.now(), setupStep = SetupStep.Mint, activeBeforeSetup = before))
         wallet.seeds.save(accountId, words)
         // The user had the phrase written down; no need to ask them to back it up again.
         wallet.seeds.setBackupVerified(accountId)
         wallet.store.saveAccount(Account(accountId, accountName, wallet.now()))
-        val undo = suspend {
-            wallet.siblings(accountId).forEach { wallet.store.deleteAccount(it.id) }
-            wallet.discardSeed(accountId)
-        }
-        val failed: suspend (Failure) -> RestoreResult = { failure ->
-            undo()
-            when (val r = failure.result) {
-                is OnboardResult.MintInvalid -> RestoreResult.MintInvalid(r.refusal, r.mintReason)
-                else -> RestoreResult.NetworkError(failure.reason)
-            }
-        }
-        when (val connected = h?.let { onboarding.connectMint(accountId, it) }) {
-            null -> Unit
-            is ConnectResult.Connected -> onboarding.homeIfNone(accountId, connected.mint.host)
-            is ConnectResult.Failed -> {
-                undo()
-                return when (val r = connected.result) {
-                    is OnboardResult.NetworkError -> RestoreResult.NetworkError(r.reason)
-                    is OnboardResult.MintInvalid -> RestoreResult.MintInvalid(r.refusal, r.mintReason)
-                    is OnboardResult.AwaitingFee,
-                    is OnboardResult.FeeRefused,
-                    is OnboardResult.LimitReached,
-                    is OnboardResult.Ready,
-                    is OnboardResult.RegistrationFailed,
-                    OnboardResult.UsernameInvalid,
-                    is OnboardResult.UsernameTaken -> RestoreResult.MintInvalid(MintRefusal.Refused)
-                }
-            }
-        }
-        (h?.let { scanMint(accountId, it, LookupRun(wallet.settings.scanLookupsAtOnce)) } as? WalletScan.Failed)?.let {
-            return failed(it.failure)
-        }
-        wallet.store.setActiveAccount(accountId)
-        val notes = wallet.store.notes(accountId, setOf(NoteState.Outstanding)).first()
-        return RestoreResult.Restored(accountId, notes.size, notes.sumOf { it.amountMsat })
+        wallet.activate(accountId)
+        return RestoreResult.Restored(accountId)
     }
 
     /**
@@ -108,15 +65,15 @@ internal class Restore(private val wallet: Wallet) {
      * on another mint is unused there: so once the wallet has an account where a mint's scan stopped, that mint is looked through again
      * from there, its other mints too, until none is behind. Such a mint counts as unfinished until that look is through ([Mint.scan]); one
      * whose own scan never came to its end isn't looked at in part, as its scan covers it. The mints whose scan stopped, with why; what a
-     * scan found until then stays. [run] holds for the whole scan: a mint that got one lookup at a time keeps getting them so. [onProgress]
-     * follows each look, by mint.
+     * scan found until then stays. [report] follows each look, by mint, and its run holds for the whole scan: a mint that got one lookup at
+     * a time keeps getting them so, and one that answers `rate limited` is waited for.
      */
     suspend fun scanMints(
         walletId: String,
         hosts: List<String>,
-        run: LookupRun = LookupRun(wallet.settings.scanLookupsAtOnce),
-        onProgress: (host: String, ScanProgress) -> Unit = { _, _ -> },
+        report: ScanReport = ScanReport(wallet.settings) { _, _ -> },
     ): Map<String, OnboardResult> {
+        val lookups = report.run
         val highest = suspend { wallet.store.accountsOf(walletId).maxOf { it.index } }
         val before = highest()
         // Where each mint's scan stopped: the first index whose accounts it found unused, or the first it didn't look at.
@@ -128,7 +85,7 @@ internal class Restore(private val wallet: Wallet) {
                 is WalletScan.Failed -> failed[host] = scan.failure.result
             }
         }
-        for (h in hosts) record(h, scanMint(walletId, h, run) { onProgress(h, it) })
+        for (h in hosts) record(h, scanMint(walletId, h, lookups) { report.report(h, it) })
         while (true) {
             val top = highest()
             // A mint scanned to its end before this call looked through every account the wallet had then.
@@ -138,7 +95,7 @@ internal class Restore(private val wallet: Wallet) {
                     (mint.host to stop).takeIf { mint.host !in failed && stop <= top }
                 }
             if (behind.isEmpty()) return failed
-            for ((h, from) in behind) record(h, scanMint(walletId, h, run, from, again = true) { onProgress(h, it) })
+            for ((h, from) in behind) record(h, scanMint(walletId, h, lookups, from, again = true) { report.report(h, it) })
         }
     }
 
@@ -212,7 +169,7 @@ internal class Restore(private val wallet: Wallet) {
                 )
             onProgress(ScanProgress(listOf(progress)))
         }
-        val run = LookupRun(wallet.settings.scanLookupsAtOnce)
+        val run = LookupRun(wallet.settings, patient = true) { onProgress(ScanProgress(listOf(progress), mintAskedToWait = true)) }
         for (mint in wallet.store.mints(account.walletId).first()) {
             val found = scan(account.id, mint.host, run, report)
             if (found is Scan.Failed) {

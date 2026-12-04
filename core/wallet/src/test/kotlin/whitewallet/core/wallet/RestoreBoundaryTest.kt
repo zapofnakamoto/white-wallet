@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
@@ -49,7 +48,7 @@ abstract class RestoreBoundaryTest {
     fun `a phrase without notes restores an empty account with every index at 0`() =
         runBlocking<Unit> {
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(phrase()))
+            val restored = phone.restore(phrase())
             assertEquals(0, restored.notes)
             assertEquals(0, restored.balanceMsat)
             assertEquals(restored.accountId, phone.store.currentAccountId())
@@ -62,7 +61,7 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Wallet, gap - 1, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(1, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(gap, phone.index(restored.accountId, KeySet.Wallet))
@@ -74,7 +73,7 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Wallet, gap, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(0, restored.notes)
             assertEquals(0, phone.index(restored.accountId, KeySet.Wallet))
 
@@ -91,7 +90,7 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Wallet, 0, SATS) + credit(words, KeySet.Wallet, gap, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(2, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(gap + 1, phone.index(restored.accountId, KeySet.Wallet))
@@ -104,7 +103,7 @@ abstract class RestoreBoundaryTest {
             val msat = credit(words, KeySet.Wallet, 0, SATS)
             credit(words, KeySet.Wallet, gap + 1, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(1, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(1, phone.index(restored.accountId, KeySet.Wallet))
@@ -116,7 +115,7 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = listOf(0L, gap, 2 * gap).sumOf { credit(words, KeySet.Wallet, it, SATS) }
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(3, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(2 * gap + 1, phone.index(restored.accountId, KeySet.Wallet))
@@ -130,7 +129,7 @@ abstract class RestoreBoundaryTest {
             spend(words, KeySet.Wallet, 0)
             val msat = credit(words, KeySet.Wallet, gap, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(1, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(gap + 1, phone.index(restored.accountId, KeySet.Wallet))
@@ -142,30 +141,10 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Change, gap - 1, SATS) + credit(words, KeySet.Share(0), gap - 1, SATS)
             val phone = Fresh()
-            val restored = assertIs<RestoreResult.Restored>(phone.restore(words))
+            val restored = phone.restore(words)
             assertEquals(2, restored.notes)
             assertEquals(msat, restored.balanceMsat)
             assertEquals(listOf(0L, gap, gap), phone.indexes(restored.accountId))
-        }
-
-    @Test
-    fun `a connection lost in the middle of the lookups leaves nothing behind`() =
-        runBlocking<Unit> {
-            val words = phrase()
-            credit(words, KeySet.Wallet, 0, SATS)
-            credit(words, KeySet.Wallet, 1, SATS)
-            val dropped = Cp1.encode(keys(words).pubkey(KeySet.Wallet, 3))
-            val phone =
-                Fresh(
-                    Interceptor { chain ->
-                        if (chain.request().url.queryParameter("p") == dropped) throw IOException("connection dropped")
-                        chain.proceed(chain.request())
-                    }
-                )
-            assertIs<RestoreResult.NetworkError>(phone.restore(words))
-            assertTrue(phone.store.accounts.first().isEmpty())
-            assertTrue(phone.seeds.walletIds().isEmpty())
-            assertTrue(phone.store.allNotes().isEmpty(), "the notes of keys 0 and 1 go with the account")
         }
 
     @Test
@@ -184,7 +163,7 @@ abstract class RestoreBoundaryTest {
             val third = credit(words, KeySet.Share(1), gap - 1, SATS, account = 2)
 
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to first, 1L to second, 2L to third), phone.balances())
             assertEquals(1, phone.store.accounts.first().map { it.account.walletId }.distinct().size, "one wallet")
 
@@ -211,7 +190,7 @@ abstract class RestoreBoundaryTest {
             val found = credit(words, KeySet.Share(1), gap - 1, SATS, account = 1)
             credit(words, KeySet.Share(0), gap, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to 0L, 1L to found), phone.balances())
         }
 
@@ -222,13 +201,13 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Share(last), 0, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to 0L, 1L to msat), phone.balances())
 
             val past = phrase()
             credit(past, KeySet.Share(last + 1), 0, SATS, account = 1)
             val other = Fresh()
-            assertIs<RestoreResult.Restored>(other.restore(past))
+            other.restore(past)
             assertEquals(mapOf(0L to 0L), other.balances(), "and with nothing else used, no second account either")
         }
 
@@ -240,14 +219,14 @@ abstract class RestoreBoundaryTest {
             val account = credit(words, KeySet.Wallet, 2, SATS, account = 2)
 
             val narrow = Fresh(settings = WalletSettings(scanStopAfterUnusedKeys = 2, scanStopAfterUnusedShares = 2))
-            assertIs<RestoreResult.Restored>(narrow.restore(words))
+            narrow.restore(words)
             assertEquals(mapOf(0L to 0L), narrow.balances(), "both a share and a key past their gaps, and so no account past the first")
 
             val wide =
                 Fresh(
                     settings = WalletSettings(scanStopAfterUnusedKeys = 3, scanStopAfterUnusedShares = 3, scanStopAfterUnusedAccounts = 2)
                 )
-            assertIs<RestoreResult.Restored>(wide.restore(words))
+            wide.restore(words)
             assertEquals(mapOf(0L to past, 1L to 0L, 2L to account), wide.balances(), "the unused account stays, for the one after it")
 
             val capped =
@@ -260,7 +239,7 @@ abstract class RestoreBoundaryTest {
                             scanMaxAccountsChecked = 2,
                         )
                 )
-            assertIs<RestoreResult.Restored>(capped.restore(words))
+            capped.restore(words)
             assertEquals(mapOf(0L to past), capped.balances(), "the look ended at the cap, with only an unused account")
         }
 
@@ -271,7 +250,7 @@ abstract class RestoreBoundaryTest {
             val msat = credit(words, KeySet.Wallet, 0, SATS)
             credit(words, KeySet.Wallet, 0, SATS, account = 2)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to msat), phone.balances())
         }
 
@@ -281,10 +260,10 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val first = credit(words, KeySet.Wallet, 0, SATS)
             val third = credit(words, KeySet.Wallet, 0, SATS, account = 2)
-            assertEquals(mapOf(0L to first), Fresh().apply { assertIs<RestoreResult.Restored>(restore(words)) }.balances())
+            assertEquals(mapOf(0L to first), Fresh().apply { restore(words) }.balances())
             val second = credit(words, KeySet.Wallet, 0, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to first, 1L to second, 2L to third), phone.balances())
         }
 
@@ -296,7 +275,7 @@ abstract class RestoreBoundaryTest {
             spend(words, KeySet.Wallet, 0, account = 1)
             val msat = credit(words, KeySet.Wallet, 0, SATS, account = 2)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to 0L, 1L to 0L, 2L to msat), phone.balances())
         }
 
@@ -307,7 +286,7 @@ abstract class RestoreBoundaryTest {
             val first = credit(words, KeySet.Share(1), 0, SATS)
             val second = credit(words, KeySet.Share(0), 0, SATS, account = 1)
             val phone = Fresh()
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
 
             val again = credit(words, KeySet.Share(1), 1, SATS)
             val secondAgain = credit(words, KeySet.Share(0), 1, SATS, account = 1)
@@ -329,7 +308,7 @@ abstract class RestoreBoundaryTest {
             suspend fun restore(atOnce: Int): Triple<Map<Long, Long>, List<List<Long>>, Int> {
                 val lookups = AtomicInteger()
                 val phone = Fresh(lookupsCounted(lookups), WalletSettings(scanLookupsAtOnce = atOnce))
-                assertIs<RestoreResult.Restored>(phone.restore(words))
+                phone.restore(words)
                 return Triple(phone.balances(), phone.ids().values.map { phone.indexes(it) }.sortedBy { it.toString() }, lookups.get())
             }
             val alone = restore(1)
@@ -343,11 +322,12 @@ abstract class RestoreBoundaryTest {
             val words = phrase()
             val msat = credit(words, KeySet.Wallet, 10, SATS)
             val phone = Fresh(failingTwice(words), WalletSettings(scanLookupsAtOnce = 8))
-            assertIs<RestoreResult.Restored>(phone.restore(words))
+            phone.restore(words)
             assertEquals(mapOf(0L to msat), phone.balances())
 
             val alone = Fresh(failingTwice(words), WalletSettings(scanLookupsAtOnce = 1))
-            assertIs<RestoreResult.NetworkError>(alone.restore(words), "one at a time, a failed lookup ends the restore, as before")
+            assertIs<RestoreResult.Restored>(alone.wallet.restore(words.joinToString(" "), "Restored"))
+            assertIs<ConnectResult.Failed>(alone.wallet.addMint(host), "one at a time, a failed lookup ends the scan, as before")
         }
 
     /** Counts the key lookups (`p=`) into [lookups]. */
@@ -371,7 +351,7 @@ abstract class RestoreBoundaryTest {
         val seeds = InMemorySeedStore()
         val wallet = Wallet(store, seeds, client(intercept), policies = NotePolicies.InMemory(ManualStrategy.ID), settings = settings)
 
-        suspend fun restore(words: List<String>) = wallet.restore(words.joinToString(" "), host, "Restored")
+        suspend fun restore(words: List<String>) = wallet.restoreAt(words.joinToString(" "), host, "Restored")
 
         suspend fun index(accountId: String, set: KeySet): Long = store.indexOf(accountId, host, set)
 

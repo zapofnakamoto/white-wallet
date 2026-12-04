@@ -47,6 +47,7 @@ import whitewallet.core.designsystem.ResultTone
 import whitewallet.core.designsystem.ScreenColumn
 import whitewallet.core.designsystem.SuccessAction
 import whitewallet.core.designsystem.SuccessScreen
+import whitewallet.core.designsystem.TorLine
 import whitewallet.core.designsystem.WalletButton
 import whitewallet.core.designsystem.WalletCard
 import whitewallet.core.designsystem.WalletStatusScope
@@ -55,6 +56,8 @@ import whitewallet.core.designsystem.WalletTopBar
 import whitewallet.core.designsystem.amountInputLabel
 import whitewallet.core.designsystem.formatAmount
 import whitewallet.core.designsystem.pageLoaded
+import whitewallet.core.designsystem.shortenedOnion
+import whitewallet.core.model.TorNote
 import whitewallet.core.scanner.QrScanner
 import whitewallet.core.wallet.FaucetState
 import whitewallet.core.wallet.PayDestination
@@ -164,7 +167,15 @@ fun SendScreen(state: SendState, onBack: () -> Unit, onDone: () -> Unit, actions
         // Still on its way or not paid: on the same layout, as a wait or a problem.
         val result = state.result
         if (result != null && state.preview != null) {
-            PayEnded(result, state.preview, sendStatus(state), onDone, actions.onEdit, Modifier.padding(padding))
+            PayEnded(
+                result,
+                state.preview,
+                sendStatus(state),
+                onDone,
+                actions.onEdit,
+                Modifier.padding(padding),
+                torFailed = state.tor == TorNote.Failed,
+            )
             return@Scaffold
         }
         ScreenColumn(Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState())) {
@@ -257,6 +268,7 @@ internal fun problemKind(problem: PayProblem): ProblemKind =
         PayProblem.InvoiceMismatch,
         PayProblem.OwnAddress,
         PayProblem.NotExact,
+        PayProblem.NotWholeSats,
         PayProblem.BelowMinimum,
         PayProblem.AboveMaximum,
         PayProblem.Refused,
@@ -275,7 +287,7 @@ private fun InputContent(state: SendState, actions: SendActions, onPickMint: (()
     val sendable = state.mints.filterNot { it.keyChanged }
     if (from != null) {
         val most = state.mints.firstOrNull { it.host == from }?.maxMsat ?: 0
-        MintChoiceLine(stringResource(R.string.send_from_up_to, from, formatAmount(most)), onPickMint)
+        MintChoiceLine(stringResource(R.string.send_from_up_to, shortenedOnion(from), formatAmount(most)), onPickMint)
     } else if (stuck.isNotEmpty()) {
         // Money on a mint whose signing key doesn't match isn't sendable: said with the most one mint can pay, and where to fix it. With
         // nothing else to pay from, that is all there is to say.
@@ -321,7 +333,8 @@ private fun InputContent(state: SendState, actions: SendActions, onPickMint: (()
     }
     state.shownProblem?.let { Text(problemText(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     // Offline, said before the user tries. Continue stays: a note link entered here goes to Claim, which keeps it until the phone is back.
-    if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
     PrimaryButton(stringResource(R.string.send_continue), actions.onCheck, enabled = state.input.isNotBlank(), busy = state.checking)
     Text(stringResource(R.string.send_or), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     WalletButton(
@@ -352,7 +365,7 @@ private fun LimitText(text: String) {
 @Composable
 internal fun KeyChangedHeld(stuck: List<SendMint>, onOpenMint: (String) -> Unit) {
     stuck.forEach { mint ->
-        LimitText(stringResource(R.string.send_key_changed_held, formatAmount(mint.maxMsat), mint.host))
+        LimitText(stringResource(R.string.send_key_changed_held, formatAmount(mint.maxMsat), shortenedOnion(mint.host)))
         WalletButton(kind = ButtonKind.Text, onClick = { onOpenMint(mint.host) }) { Text(stringResource(DesignR.string.details)) }
     }
 }
@@ -453,10 +466,14 @@ private fun ReviewContent(state: SendState, preview: PayPreview.Ready, actions: 
     // Which mint pays, once known (picked, or chosen by the wallet for this amount), where there is another to pick.
     state.payingHost
         ?.takeIf { state.canPickMint || state.from != null }
-        ?.let { MintChoiceLine(stringResource(R.string.send_from, it), onPickMint.takeIf { !state.paying && !state.checking }) }
+        ?.let {
+            MintChoiceLine(stringResource(R.string.send_from, shortenedOnion(it)), onPickMint.takeIf { !state.paying && !state.checking })
+        }
     state.shownProblem?.let { Text(problemText(it), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
     QuoteText(state.quote)
-    if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
+    // Paying is the way to try again: it starts Tor again.
+    if (state.tor != null) TorLine(state.tor, onRetry = null)
+    else if (state.offline) Text(stringResource(R.string.send_offline), textAlign = TextAlign.Center)
     val amount = state.amountMsat
     PrimaryButton(
         if (amount != null) stringResource(R.string.send_pay_amount, formatAmount(amount)) else stringResource(R.string.send_pay),
@@ -496,6 +513,7 @@ private fun QuoteText(quote: PayQuote?) {
                     PayProblem.OwnAddress,
                     PayProblem.NoFunds,
                     PayProblem.NotExact,
+                    PayProblem.NotWholeSats,
                     PayProblem.Refused,
                     PayProblem.OwnMintInvoice,
                     PayProblem.InvoiceUsed,
@@ -523,6 +541,7 @@ private fun PayEnded(
     onDone: () -> Unit,
     onTryAgain: () -> Unit,
     modifier: Modifier,
+    torFailed: Boolean = false,
 ) {
     val to = preview.payee
     val done = SuccessAction(stringResource(DesignR.string.done), onDone)
@@ -561,7 +580,7 @@ private fun PayEnded(
                     },
                 lines =
                     listOfNotNull(
-                        problemText(result.problem, result.host),
+                        problemText(result.problem, result.host, torFailed),
                         result.mintMessage?.let { stringResource(DesignR.string.mint_message, it) },
                     ),
             )
@@ -569,11 +588,13 @@ private fun PayEnded(
 }
 
 /**
- * What [problem] means, in a full sentence; [host] names the mint that didn't answer ([PayProblem.MintNotAnswering]), where it is known.
+ * What [problem] means, in a full sentence; [host] names the mint that didn't answer ([PayProblem.MintNotAnswering]), where it is known. No
+ * connection because Tor didn't start ([torFailed]) is said as that, as everywhere else.
  */
 @Composable
-internal fun problemText(problem: PayProblem, host: String? = null): String =
-    if (problem == PayProblem.MintNotAnswering && host != null) stringResource(R.string.send_problem_mint_silent, host)
+internal fun problemText(problem: PayProblem, host: String? = null, torFailed: Boolean = false): String =
+    if (problem == PayProblem.MintNotAnswering && host != null) stringResource(R.string.send_problem_mint_silent, shortenedOnion(host))
+    else if (problem == PayProblem.Unreachable && torFailed) stringResource(R.string.send_problem_tor_failed)
     else
         stringResource(
             when (problem) {
@@ -590,6 +611,7 @@ internal fun problemText(problem: PayProblem, host: String? = null): String =
                 PayProblem.NoFunds -> R.string.send_problem_no_funds
                 PayProblem.TooMuch -> R.string.send_problem_too_much
                 PayProblem.NotExact -> R.string.send_problem_not_exact
+                PayProblem.NotWholeSats -> R.string.send_problem_not_whole_sats
                 PayProblem.BelowMinimum -> R.string.send_problem_below_minimum
                 PayProblem.AboveMaximum -> R.string.send_problem_above_maximum
                 PayProblem.Refused -> R.string.send_problem_refused

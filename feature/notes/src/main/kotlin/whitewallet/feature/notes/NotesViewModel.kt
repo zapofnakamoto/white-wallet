@@ -23,7 +23,9 @@ import whitewallet.core.model.Note
 import whitewallet.core.model.NoteKind
 import whitewallet.core.model.NoteState
 import whitewallet.core.model.ReceivedNote
+import whitewallet.core.model.TorNote
 import whitewallet.core.model.isShared
+import whitewallet.core.tor.TorReach
 import whitewallet.core.wallet.AppDefaults
 import whitewallet.core.wallet.AppPreferences
 import whitewallet.core.wallet.ManualStrategy
@@ -109,6 +111,8 @@ data class NotesState(
     val noteActions: Set<NoteAction> = NoteAction.entries.toSet(),
     /** The phone is offline ([Wallet.offline]): the view says so, and a received note waits for it. */
     val offline: Boolean = false,
+    /** What the view says about Tor in place of being offline, while every request goes through it and it isn't ready. */
+    val tor: TorNote? = null,
     /** Every mint that didn't answer the last time the wallet asked it: what a received note there waits for. */
     val notAnsweringHosts: Set<String> = emptySet(),
     /** Mints whose signing key doesn't match the one the wallet knows: nothing is sent there until it does. */
@@ -260,6 +264,10 @@ sealed interface NotesDialog {
 
         val amountMsat: Long?
             get() = amountText.toLongOrNull()?.times(1000)?.takeIf { it in minMsat..limits.maxMsat }
+
+        /** What the second note, the change, is worth for the amount typed. */
+        val changeMsat: Long?
+            get() = amountMsat?.let { limits.afterFeeMsat - it }
     }
 
     data class Move(val target: String = "", val quote: MintMoveQuote? = null, val quoting: Boolean = false) : NotesDialog
@@ -325,6 +333,7 @@ constructor(
     private val preferences: AppPreferences,
     defaults: AppDefaults,
     savedState: SavedStateHandle,
+    private val tor: TorReach = TorReach.none(),
 ) : ViewModel() {
     // Opened from a Home alert: on the page of what needs the user, from the first frame.
     private val ui =
@@ -370,11 +379,16 @@ constructor(
         val sort: NoteSort,
     )
 
-    /** Whether the phone is offline, the mints that didn't answer (what a received note waits for), and those whose key changed. */
-    private val reach = combine(wallet.offline, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Triple)
+    /**
+     * Whether the phone is offline (and Tor's part in it), the mints that didn't answer (what a received note waits for), those whose key
+     * changed.
+     */
+    private data class Reach(val offline: Boolean, val tor: TorNote?, val notAnswering: Set<String>, val keyChanged: Set<String>)
+
+    private val reach = combine(wallet.offline, tor.note, wallet.mintsNotAnswering, wallet.mintsWithChangedKey, ::Reach)
 
     val state: StateFlow<NotesState> =
-        combine(wallet.notes, wallet.receivedNotes, context, ui, reach) { notes, received, c, u, (offline, notAnswering, keyChanged) ->
+        combine(wallet.notes, wallet.receivedNotes, context, ui, reach) { notes, received, c, u, (offline, tor, notAnswering, keyChanged) ->
                 val live = notes.filter { it.isWithItsMint }
                 val handedOutUnknown =
                     notes.filter { it.state == NoteState.Unknown && !it.isArchived && it.handedOut != null }.sortedWith(c.sort.order)
@@ -402,6 +416,7 @@ constructor(
                         handedOutComments = c.handedOutComments,
                         received = ReceivedNote.shown(received),
                         offline = offline,
+                        tor = tor,
                         notAnsweringHosts = notAnswering,
                         keyChangedHosts = keyChanged,
                         mintPage = u.mintPage?.takeIf { host -> mints.any { it.host == host } },

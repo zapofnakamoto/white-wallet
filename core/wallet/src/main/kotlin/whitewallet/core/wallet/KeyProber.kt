@@ -48,8 +48,11 @@ sealed interface KeyProbe {
             get() = RejectionKind.fromReason(reason) == RejectionKind.Pending
     }
 
-    /** No answer: network failure, rate limiting or an invalid response. Stops a scan. */
-    data class Failed(val reason: String, override val checkedAtMillis: Long) : KeyProbe
+    /**
+     * No answer: network failure, rate limiting ([rateLimited]: `rate limited`, which a scan the user waits for retries after a wait) or an
+     * invalid response. Stops a scan.
+     */
+    data class Failed(val reason: String, override val checkedAtMillis: Long, val rateLimited: Boolean = false) : KeyProbe
 }
 
 /**
@@ -134,6 +137,9 @@ internal class KeyProber(private val wallet: Wallet) {
                             )
                         )
                     )
+                } else if (existing.certificate == null && certificate != null) {
+                    // A held note without a certificate gets the mint's, if it verifies at its amount: one an older build couldn't read.
+                    wallet.store.upsertNotes(listOf(existing.copy(certificate = certificate.encode(), updatedAtMillis = now)))
                 }
                 // Back from spent or gone: a failed payment it was in may have to renew it again (NoteRotator.renewAfterFailedPayments).
                 if (existing == null || existing.state == NoteState.Spent) wallet.store.reopenFailedMelts(noteId)
@@ -168,7 +174,7 @@ internal class KeyProber(private val wallet: Wallet) {
                         }
                         KeyProbe.Unused(now)
                     }
-                    e.kind == RejectionKind.RateLimited -> KeyProbe.Failed(e.reason ?: "rate limited", now)
+                    e.kind == RejectionKind.RateLimited -> KeyProbe.Failed(e.reason ?: "rate limited", now, rateLimited = true)
                     // A spent note in the mint's own words ("Note already spent.") among them: no proof the key was ever used.
                     else -> KeyProbe.Refused(e.reason, now)
                 }

@@ -1,9 +1,10 @@
 # Local regtest stack for developing the wallet: bitcoind, two LND nodes and the reference LNURLcash mint.
 # Use ./regtest.sh rather than docker compose directly; it also bootstraps the chain and the channel, and sets the
-# lnurl-mint version every mint runs (MINT_VERSION). Only the mints (127.0.0.1:8111-8113) and the faucet (8110) are exposed. Everything here is regtest: no real funds.
+# lnurl-mint version every mint runs (MINT_VERSION). Only the mints (127.0.0.1:8111-8113), the faucet (8110) and the
+# SOCKS proxy to the Tor-only mint (8119) are exposed. Everything here is regtest: no real funds.
 
 x-lnd: &lnd
-  image: lightninglabs/lnd:v0.21.5-beta
+  image: lightninglabs/lnd:v0.21.8-beta
   restart: unless-stopped
   depends_on: [bitcoind]
 
@@ -185,6 +186,75 @@ services:
       - user-lnd:/user-lnd:ro
       - mint3:/data
 
+  # A fourth mint, reached only by an onion name, through SOCKS (like a Tor-only mint): its name is a network alias,
+  # which only the stack's DNS knows, so the app reaches it through `socks` (127.0.0.1:8119) and nothing else. Its name
+  # is that of this machine's key in tor/hs (MINT4_ONION, made by regtest.sh up, not committed), which the `tor` profile
+  # publishes on the real Tor network. On mint-lnd.
+  mint4:
+    image: lnurlcash/lnurl-mint:${MINT_VERSION:?set by regtest.sh}
+    restart: unless-stopped
+    depends_on: [mint-lnd]
+    # LND writes its macaroon readable by root only; this dev stack runs the mint as root to read the shared volume.
+    user: root
+    networks:
+      default:
+        aliases: ["${MINT4_ONION:?set by regtest.sh up}"]
+    environment:
+      BASE_URL: http://${MINT4_ONION:?set by regtest.sh up}
+      USERNAME: mint
+      DATABASE_PATH: /data/mint4.db
+      ZAP_POLL_INTERVAL_SECONDS: "1"
+      FUNDINGSOURCE_BACKEND: lnd
+      FUNDINGSOURCE_URL: https://mint-lnd:8080
+      FUNDINGSOURCE_CERT_PATH: /lnd/tls.cert
+      MIN_SENDABLE_MSAT: "1000"
+      MIN_MINT_MSAT: "1000"
+      BASE_FEE_MSAT: "1000"
+      FEE_PERCENT_PPM: "0"
+      USERNAME_REGISTRATION_ENABLED: "true"
+      TITLE: White Wallet regtest Tor-only mint
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        macaroon=/lnd/data/chain/bitcoin/regtest/admin.macaroon
+        echo "waiting for $$macaroon"
+        until [ -f "$$macaroon" ] && [ -f /lnd/tls.cert ]; do sleep 1; done
+        export FUNDINGSOURCE_MACAROON=$$(python -c 'import sys; print(open(sys.argv[1], "rb").read().hex())' "$$macaroon")
+        echo "waiting for mint-lnd to answer"
+        until python -c 'import os, ssl, urllib.request; urllib.request.urlopen(urllib.request.Request("https://mint-lnd:8080/v1/getinfo", headers={"Grpc-Metadata-macaroon": os.environ["FUNDINGSOURCE_MACAROON"]}), context=ssl.create_default_context(cafile="/lnd/tls.cert"), timeout=5)' 2>/dev/null; do sleep 2; done
+        exec uvicorn lnurl_mint.server:app --host 0.0.0.0 --port 80
+    volumes:
+      - mint-lnd:/lnd:ro
+      - mint4:/data
+
+  # Stands in for Tor (socks.py): a SOCKS5 proxy that resolves names through the stack's DNS, where mint4 answers to its
+  # onion name. Not 9050: a Tor running on this machine may hold it. The emulator reaches it over adb reverse.
+  socks:
+    image: lnurlcash/lnurl-mint:${MINT_VERSION:?set by regtest.sh}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8119:8119"
+    entrypoint: ["python", "/socks.py"]
+    volumes:
+      - ./socks.py:/socks.py:ro
+
+  # Opt-in (`regtest.sh up --tor`): a real Tor publishing mint4 under the same onion name (this machine's key in tor/hs), for
+  # walks with the app's own Tor (Connect through Tor, or an onion mint with nothing set). Needs the internet.
+  tor:
+    image: alpine:3.24
+    profiles: [tor]
+    restart: unless-stopped
+    depends_on: [mint4]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        apk add --no-cache tor >/dev/null
+        mkdir -p /var/lib/tor/hs && cp /hs/hs_ed25519_secret_key /hs/hs_ed25519_public_key /hs/hostname /var/lib/tor/hs/
+        chown -R tor /var/lib/tor && chmod 700 /var/lib/tor/hs
+        exec su -s /bin/sh tor -c 'tor --DataDirectory /var/lib/tor/data --HiddenServiceDir /var/lib/tor/hs --HiddenServicePort "80 mint4:80" --SocksPort 0'
+    volumes:
+      - ./tor/hs:/hs:ro
+
   # Pays an address or invoice from user-lnd on request (faucet.py), so a debug build can receive without a terminal.
   faucet:
     image: lnurlcash/lnurl-mint:${MINT_VERSION:?set by regtest.sh}
@@ -195,6 +265,8 @@ services:
     ports:
       - "127.0.0.1:8110:8110"
     entrypoint: ["python", "/faucet.py"]
+    environment:
+      MINT4_ONION: ${MINT4_ONION:?set by regtest.sh up}
     volumes:
       - ./faucet.py:/faucet.py:ro
       - mint-lnd:/mint-lnd:ro
@@ -207,3 +279,4 @@ volumes:
   mint:
   mint2:
   mint3:
+  mint4:

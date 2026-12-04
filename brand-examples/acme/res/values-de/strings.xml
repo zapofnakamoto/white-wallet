@@ -292,6 +292,11 @@
         <item quantity="one">%1$d Anbieter antwortet nicht</item>
         <item quantity="other">%1$d Anbieter antworten nicht</item>
     </plurals>
+    <string name="home_mint_silent_title_home_tor">Dein Anbieter, %1$s, antwortet nicht über Tor</string>
+    <plurals name="home_mints_silent_title_tor">
+        <item quantity="one">%1$d Anbieter antwortet nicht über Tor</item>
+        <item quantity="other">%1$d Anbieter antworten nicht über Tor</item>
+    </plurals>
     <string name="send_problem_mint_silent_unnamed">Dein Anbieter antwortet nicht. Es wurde nichts bezahlt. Versuche es später erneut.</string>
     <string name="release_note_old_keys_title">Geldscheine von vor Version 0.8</string>
     <string name="release_note_old_keys_body">Diese Version findet keine Geldscheine und Lightning-Adressen mehr, die so angelegt wurden wie vor Version 0.8. Seitdem hat die App sie bei jedem Öffnen von selbst umgezogen. Fehlt Geld, öffne deine Wiederherstellungsphrase einmal in Version 0.9.0, die sie noch umzieht, und nutze dann hier „Nach Geldscheinen suchen“.</string>
@@ -350,4 +355,6 @@
         <item quantity="one">Deine Anbieter kennen %d deiner Geldscheine nicht</item>
         <item quantity="other">Deine Anbieter kennen %d deiner Geldscheine nicht</item>
     </plurals>
+    <string name="home_tor_mark_mints_only">Nur für Anbieter, die Tor brauchen.</string>
+    <string name="security_tor_mints_only">Anbieter, die Tor brauchen, nutzen es weiterhin; alles andere verbindet sich direkt.</string>
 </resources>

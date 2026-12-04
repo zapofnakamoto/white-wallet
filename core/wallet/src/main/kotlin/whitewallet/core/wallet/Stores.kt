@@ -266,6 +266,16 @@ interface AppPreferences {
     /** Whether opening the app asks for the phone's own lock (fingerprint, face, PIN). Off by default. */
     val appLock: Flow<Boolean>
 
+    /** Whether every connection goes through Tor ("Connect through Tor"); the brand's default (`network.tor`) until set. */
+    val connectThroughTor: Flow<Boolean>
+
+    suspend fun setConnectThroughTor(enabled: Boolean)
+
+    /** A SOCKS proxy (`host:port`) a developer uses instead of the app's own Tor, while developer mode is on; null for none. */
+    val torProxy: Flow<String?>
+
+    suspend fun setTorProxy(proxy: String?)
+
     suspend fun setAppLock(enabled: Boolean)
 
     /** How the Notes tab orders notes (a name the screen defines), or null for its default. */
@@ -287,6 +297,21 @@ interface AppPreferences {
         private val unit = MutableStateFlow<AmountUnit?>(null)
         private val hidden = MutableStateFlow(false)
         private val lock = MutableStateFlow(false)
+        private val tor = MutableStateFlow(false)
+        private val proxy = MutableStateFlow<String?>(null)
+
+        override val connectThroughTor: Flow<Boolean> = tor
+
+        override suspend fun setConnectThroughTor(enabled: Boolean) {
+            tor.value = enabled
+        }
+
+        override val torProxy: Flow<String?> = proxy
+
+        override suspend fun setTorProxy(proxy: String?) {
+            this.proxy.value = proxy
+        }
+
         private val sort = MutableStateFlow<String?>(null)
         private val seen = MutableStateFlow<Set<String>?>(null)
 

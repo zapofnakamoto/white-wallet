@@ -89,7 +89,7 @@ class RegtestSharedNotesTest {
 
             // The same recovery phrase on another device renews the note.
             val other = Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient())
-            assertIs<RestoreResult.Restored>(other.restore(alice.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            other.restoreAt(alice.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertIs<RotateResult.Rotated>(other.rotateKey(HOST, KeySet.of(note), assertNotNull(note.index)))
 
             wire.offline = false

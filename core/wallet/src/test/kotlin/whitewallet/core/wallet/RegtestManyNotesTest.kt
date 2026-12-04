@@ -167,7 +167,7 @@ class RegtestManyNotesTest {
             alice.fundNotes(105)
             val store = InMemoryWalletStore()
             val restored = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            val result = assertIs<RestoreResult.Restored>(restored.restore(alice.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            val result = restored.restoreAt(alice.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertEquals(105, result.notes)
             assertEquals(alice.balance(), result.balanceMsat)
             val sats = result.balanceMsat / 1000 - 5

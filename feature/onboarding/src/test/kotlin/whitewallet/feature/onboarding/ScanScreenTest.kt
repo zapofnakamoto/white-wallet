@@ -93,6 +93,18 @@ class ScanScreenTest {
     @Config(qualifiers = "de")
     fun whileItLooksUpTheNotesItHoldsTheMintCountsThemInGerman() = whileItLooksUpTheNotesItHoldsTheMintCountsThem()
 
+    private fun aMintThatAskedToWaitSaysSo() {
+        val accounts = listOf(ScanProgress.AccountScan(0, 12, 0, false))
+        show(ScanState(mints, scanning = true, host = "new.example", progress = ScanProgress(accounts, mintAskedToWait = true)))
+        compose.onNodeWithText(text(R.string.scan_mint_asked_to_wait)).assertExists()
+        compose.onNodeWithText(text(R.string.scan_mint_scanning)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.add_mint_account, 1)).assertExists()
+    }
+
+    @Test fun aMintThatAskedToWaitSaysSoInEnglish() = aMintThatAskedToWaitSaysSo()
+
+    @Test @Config(qualifiers = "de") fun aMintThatAskedToWaitSaysSoInGerman() = aMintThatAskedToWaitSaysSo()
+
     /** The anchors the screen asks the brand for, with their status. */
     private val decorated = mutableListOf<Pair<Anchor, WalletStatus>>()
 

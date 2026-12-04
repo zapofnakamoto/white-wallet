@@ -59,8 +59,10 @@ class MockMintIntegrationTest {
                 assertEquals(21_000, cert.amountMsat)
                 assertTrue(Certificates.verify(cert, spendDomain(mint.host), q1, assertNotNull(info.mintPubkey)))
 
+                // Burned: answered worth 0 since fd80cdd (92e430f answered `already in use`).
                 val spent = assertFailsWith<NoteLookupError> { client.lookup(pay.withdrawUrl, q0) }
-                assertTrue(spent.burned, spent.reason)
+                assertTrue(spent.burnedOrPending, spent.reason)
+                assertNotNull(cert.signedAt, "a certificate of fd80cdd's form, with t")
                 assertEquals(21_000, client.lookup(pay.withdrawUrl, q1).maxWithdrawableMsat)
 
                 // Naming an output that is already outstanding is refused, and nothing is burned.
@@ -107,7 +109,7 @@ class MockMintIntegrationTest {
                 assertIs<MutationOutcome.Ambiguous>(noReplay)
                 // The rotate landed even though the answer was lost: the input is burned.
                 val gone = assertFailsWith<NoteLookupError> { LnurlcashClient().lookup(withdrawUrl, spend.q) }
-                assertTrue(gone.burned, gone.reason)
+                assertTrue(gone.burnedOrPending, gone.reason)
                 assertEquals(21_000, LnurlcashClient().lookup(withdrawUrl, account.walletKey(1).xOnlyPublicKey().value).maxWithdrawableMsat)
 
                 // With the default single replay, the same lost answer resolves into the original success.

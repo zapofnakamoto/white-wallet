@@ -14,10 +14,6 @@ naming:
 potential-bugs:
   CastNullableToNonNullableType:
     active: true
-  CharArrayToStringCall:
-    active: true
-  DontDowncastCollectionTypes:
-    active: true
   # A new outcome or state lands in `else` without a word; listed out, it doesn't compile until it is handled.
   ElseCaseInsteadOfExhaustiveWhen:
     active: true
@@ -27,8 +23,15 @@ potential-bugs:
     active: true
   # Left off on purpose: PropertyUsedBeforeDeclaration (functions using constants kept at the end of a class),
   # NullableToStringCall ("null" is the honest value in toString and logs; stringResource takes no nullable),
-  # UnnamedParameterUse, ImplicitUnitReturnType and LateinitUsage (style), MissingUseCall (OkHttp interceptors
-  # return the response they get).
+  # UnnamedParameterUse, ImplicitUnitReturnType and LateinitUsage (style).
+
+# The rules about Kotlin's standard library (their own rule set since detekt 2.0.0-alpha.7).
+standard-library:
+  CharArrayToStringCall:
+    active: true
+  DontDowncastCollectionTypes:
+    active: true
+  # Left off on purpose: MissingUseCall (OkHttp interceptors return the response they get).
 
 coroutines:
   # Tests may name a dispatcher: kotlinx-coroutines-test sets Main, and nothing injects into a test.

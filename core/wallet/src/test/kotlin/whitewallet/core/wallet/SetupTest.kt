@@ -186,7 +186,7 @@ class SetupTest {
                 store.deleteAccount(id)
             }
 
-            val restored = assertIs<RestoreResult.Restored>(wallet.restore(phrase, null, "Restored")).accountId
+            val restored = assertIs<RestoreResult.Restored>(wallet.restore(phrase, "Restored")).accountId
             assertEquals(SetupStep.Mint, wallet.setupStep.first())
             store.upsertNotes(
                 listOf(Note("r".repeat(64), restored, "mint.example", NoteKind.KeyPath, 0, 0, 1_000, null, NoteState.Outstanding, 1))

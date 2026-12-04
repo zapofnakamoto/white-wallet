@@ -62,7 +62,7 @@ class RegtestWalletAccountsTest {
 
             val store = InMemoryWalletStore()
             val other = restored(store)
-            assertIs<RestoreResult.Restored>(other.restore(phrase.joinToString(" "), HOST, "Main"))
+            other.restoreAt(phrase.joinToString(" "), HOST, "Main")
             assertEquals(mapOf(0L to 1_999_000L, 1L to 2_999_000L), other.balances(), "and no third account")
             other.refresh()
             assertEquals(mapOf(0L to 1_999_000L, 1L to 2_999_000L), other.balances(), "counted once")
@@ -105,7 +105,7 @@ class RegtestWalletAccountsTest {
 
             val store = InMemoryWalletStore()
             val other = Wallet(store, InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-            assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            other.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertIs<OnboardResult.Ready>(other.onboard(name, HOST))
             assertTrue(other.inSetup(), "until the address step is done")
             assertEquals(listOf(0L, 1L), store.accounts.first().map { it.account.index }.sorted())
@@ -113,7 +113,7 @@ class RegtestWalletAccountsTest {
             // A restored wallet has its phrase written down: it can always go, whatever it holds.
             assertEquals(AbandonResult.Abandoned(remains = false), other.abandonSetup())
             assertTrue(store.accounts.first().isEmpty())
-            assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            other.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             assertEquals(listOf(0L, 1L), store.accounts.first().map { it.account.index }.sorted())
         }
 
@@ -139,7 +139,7 @@ class RegtestWalletAccountsTest {
 
             val store = InMemoryWalletStore()
             val other = restored(store)
-            assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+            other.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
             val paid = mapOf(0L to 999_000L + 999_000 + 1_999_000, 1L to 999_000L + 2_999_000 + 3_999_000, 2L to 4_999_000L + 5_999_000)
             assertEquals(paid, other.balances())
             val ids = store.accounts.first().associate { it.account.index to it.account.id }

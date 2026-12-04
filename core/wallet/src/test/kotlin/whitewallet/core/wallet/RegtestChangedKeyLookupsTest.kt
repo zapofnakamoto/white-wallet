@@ -117,7 +117,7 @@ class RegtestChangedKeyLookupsTest {
     private suspend fun usedElsewhere(phone: Phone, held: Note) {
         val other =
             Wallet(InMemoryWalletStore(), InMemorySeedStore(), LnurlcashClient(), policies = NotePolicies.InMemory(ManualStrategy.ID))
-        assertIs<RestoreResult.Restored>(other.restore(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main"))
+        other.restoreAt(phone.wallet.recoveryPhrase().joinToString(" "), HOST, "Main")
         assertIs<RotateResult.Rotated>(other.rotateKey(HOST, KeySet.of(held), held.index!!))
     }
 

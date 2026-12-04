@@ -67,7 +67,7 @@ class RegtestSameDomainKeysTest {
             val otherStore = InMemoryWalletStore()
             val other = phone(otherStore)
             val phrase = wallet.recoveryPhrase()
-            assertIs<RestoreResult.Restored>(other.restore(phrase.joinToString(" "), HOST2, "Main"))
+            other.restoreAt(phrase.joinToString(" "), HOST2, "Main")
 
             val here = wallet.firstNote(store, 2000)
             val there = other.firstNote(otherStore, 2000)

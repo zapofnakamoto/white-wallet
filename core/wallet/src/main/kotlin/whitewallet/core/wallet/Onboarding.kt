@@ -186,7 +186,13 @@ sealed interface AbandonResult {
  * How far adding a mint ([Wallet.addMint]) or a scan ([Wallet.scan]) has looked: per account index, in order, the keys looked up so far and
  * what the found notes hold. Then, on a scan, the notes the wallet already holds there are looked up: [notesChecked] of [notesToCheck].
  */
-data class ScanProgress(val accounts: List<AccountScan>, val notesChecked: Int = 0, val notesToCheck: Int = 0) {
+data class ScanProgress(
+    val accounts: List<AccountScan>,
+    val notesChecked: Int = 0,
+    val notesToCheck: Int = 0,
+    /** The mint answered `rate limited`: the scan waits, then goes on ([WalletSettings.scanRateLimitedFirstWaitMillis]). */
+    val mintAskedToWait: Boolean = false,
+) {
     /** [done]: every key set of the account was looked through. */
     data class AccountScan(val index: Long, val keysChecked: Int, val foundMsat: Long, val done: Boolean)
 }
@@ -210,7 +216,7 @@ internal class Onboarding(private val wallet: Wallet) {
         wallet.store.saveWallet(WalletRecord(id, null, wallet.now(), setupStep = SetupStep.Mint, activeBeforeSetup = before))
         wallet.createSeed(id)
         wallet.store.saveAccount(Account(id, name, wallet.now()))
-        wallet.store.setActiveAccount(id)
+        wallet.activate(id)
         return CreateAccountResult.Created(id)
     }
 
@@ -231,7 +237,7 @@ internal class Onboarding(private val wallet: Wallet) {
             wallet.store.deleteAccount(account.id)
             return it
         }
-        wallet.store.setActiveAccount(account.id)
+        wallet.activate(account.id)
         return CreateAccountResult.Created(account.id)
     }
 
@@ -459,8 +465,7 @@ internal class Onboarding(private val wallet: Wallet) {
             val pinned = existing?.mintPubkey
             // A mint the wallet has already keeps working without it. A new one is added only with its key (a failure to ask ends here).
             val discovery =
-                if (existing == null) wallet.client.withdrawDiscovery(h)
-                else runSuspendCatching { wallet.client.withdrawDiscovery(h) }.getOrNull()
+                if (existing == null) wallet.client.mintKey(h, pay) else runSuspendCatching { wallet.client.mintKey(h, pay) }.getOrNull()
             val discovered = discovery?.mintPubkey
             if (existing == null && discovered == null)
                 return ConnectResult.Failed(OnboardResult.MintInvalid(MintRefusal.WithoutSigningKey))
@@ -530,7 +535,7 @@ internal class Onboarding(private val wallet: Wallet) {
             wallet.store.setKeyIndex(accountId, spendDomain(host), KeyCounter.Shares, share + 1)
         }
         if (primary || wallet.store.currentPrimaryAddress(accountId) == null) wallet.store.setPrimaryAddress(accountId, name, host)
-        if (activate) wallet.store.setActiveAccount(accountId)
+        if (activate) wallet.activate(accountId)
         wallet.setAddressStatus(accountId, address.address, if (confirmed) AddressStatus.Ours else AddressStatus.Unconfirmed)
         return OnboardResult.Ready(address, confirmed)
     }

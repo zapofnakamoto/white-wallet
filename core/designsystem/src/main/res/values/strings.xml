@@ -187,4 +187,15 @@
     <string name="notes_detail_separator">" · "</string>
     <!-- A mint the user trusts, said wherever mints are listed -->
     <string name="notes_trusted">Trusted</string>
+    <string name="tor_first_connection">The first connection can take a while.</string>
+    <string name="tor_connecting">Connecting to Tor… %1$d%%</string>
+    <string name="tor_failed">Couldn\'t connect to Tor.</string>
+    <!-- Under "Connect through Tor" while it is on and Tor carries the connections. -->
+    <string name="tor_connected">Connected through Tor.</string>
+    <string name="tor_not_connected">Not connected to Tor.</string>
+    <string name="tor_only">Only reachable through Tor.</string>
+    <string name="mint_no_answer_over_tor">%1$s isn\'t answering through Tor. Try again later.</string>
+    <!-- After a Tor-only mint's host: a name, never translated. -->
+    <string name="tor_label" translatable="false">Tor</string>
+    <string name="home_tor_only_warning">Most wallets can\'t pay a Lightning address that is only reachable through Tor.</string>
 </resources>

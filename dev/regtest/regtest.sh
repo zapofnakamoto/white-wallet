@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Local regtest environment for White Wallet: bitcoind, two LND nodes and three reference LNURLcash mints.
+# Local regtest environment for White Wallet: bitcoind, two LND nodes and four reference LNURLcash mints (the fourth
+# reached only by an onion name, through the stack's SOCKS proxy).
 # Everything is regtest: no real funds. See README.md.
 set -euo pipefail
 
@@ -14,6 +15,16 @@ MINT2_URL="http://localhost:8112"
 MINT2_PORT=8112
 MINT3_URL="http://localhost:8113"
 MINT3_PORT=8113
+# The Tor-only mint: its onion name only resolves through the stack's SOCKS proxy. Its key is this machine's, made at the
+# first `up` (tor/hs, not committed: whoever holds a key can publish under its name on the Tor network).
+HS="$DIR/tor/hs"
+MINT4_HOST="$(cat "$HS/hostname" 2>/dev/null || true)"
+MINT4_URL="http://$MINT4_HOST"
+# Before the first `up` here there is no name yet, and compose refuses an empty one for every command (down, status, logs
+# of a stack from before the Tor-only mint too): a name that goes nowhere stands in until `up` makes the real one.
+export MINT4_ONION="${MINT4_HOST:-not-made-yet.onion}"
+SOCKS_PORT=8119
+SOCKS=(--socks5-hostname "127.0.0.1:$SOCKS_PORT")
 FAUCET_PORT=8110
 ADB="${ADB:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
 
@@ -23,6 +34,25 @@ die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 btc() { "${COMPOSE[@]}" exec -T bitcoind bitcoin-cli -regtest -rpcuser=dev -rpcpassword=dev "$@"; }
 lncli_user() { "${COMPOSE[@]}" exec -T user-lnd lncli --network=regtest "$@"; }
 lncli_mint() { "${COMPOSE[@]}" exec -T mint-lnd lncli --network=regtest "$@"; }
+
+# The Tor-only mint's key and onion name, made once on this machine by Tor itself, offline (no Tor network needed).
+onion_key() {
+    [[ -s "$HS/hostname" ]] && return
+    log "making the Tor-only mint's onion key (tor/hs)"
+    mkdir -p "$HS"
+    docker run --rm -v "$HS:/hs" alpine:3.24 sh -c '
+        apk add --no-cache tor >/dev/null
+        mkdir -p /tmp/hs && chmod 700 /tmp/hs
+        tor --DataDirectory /tmp/data --HiddenServiceDir /tmp/hs --HiddenServicePort "80 127.0.0.1:80" --SocksPort 0 \
+            --DisableNetwork 1 >/dev/null &
+        until [ -s /tmp/hs/hostname ]; do sleep 1; done
+        kill $!
+        cp /tmp/hs/hs_ed25519_secret_key /tmp/hs/hs_ed25519_public_key /tmp/hs/hostname /hs/
+        chown '"$(id -u):$(id -g)"' /hs/*' || die "couldn't make the onion key"
+    MINT4_HOST="$(cat "$HS/hostname")"
+    MINT4_URL="http://$MINT4_HOST"
+    export MINT4_ONION="$MINT4_HOST"
+}
 
 # wait_for <description> <timeout seconds> <command...>
 wait_for() {
@@ -63,18 +93,25 @@ mint_reachable() { curl -sf "${1:-$MINT_URL}/.well-known/lnurlp/_" | jq -e '.wit
 # The signing key a mint presents (LUD-25 mintPubkey), or nothing.
 mint_key() { curl -sf "${1:-$MINT_URL}/.well-known/lnurlw/_" | jq -er '.mintPubkey // empty'; }
 
+# Whether the Tor-only mint answers through the stack's SOCKS proxy.
+mint4_reachable() { curl -sf "${SOCKS[@]}" "$MINT4_URL/.well-known/lnurlp/_" | jq -e '.withdrawLink' >/dev/null; }
+
 adb_reverse() {
     if [[ -x "$ADB" ]] && "$ADB" get-state >/dev/null 2>&1; then
         "$ADB" reverse "tcp:$MINT_PORT" "tcp:$MINT_PORT" >/dev/null && log "adb reverse tcp:$MINT_PORT -> this machine (device: $("$ADB" get-serialno))"
         "$ADB" reverse "tcp:$MINT2_PORT" "tcp:$MINT2_PORT" >/dev/null && log "adb reverse tcp:$MINT2_PORT (second mint) -> this machine"
         "$ADB" reverse "tcp:$MINT3_PORT" "tcp:$MINT3_PORT" >/dev/null && log "adb reverse tcp:$MINT3_PORT (third mint) -> this machine"
         "$ADB" reverse "tcp:$FAUCET_PORT" "tcp:$FAUCET_PORT" >/dev/null && log "adb reverse tcp:$FAUCET_PORT (faucet) -> this machine"
+        "$ADB" reverse "tcp:$SOCKS_PORT" "tcp:$SOCKS_PORT" >/dev/null && log "adb reverse tcp:$SOCKS_PORT (SOCKS to the Tor-only mint) -> this machine"
     else
         log "no Android device or emulator connected; run '$0 connect' once one is"
     fi
 }
 
 cmd_up() {
+    # --tor: also a real Tor publishing the fourth mint under its onion name (needs the internet).
+    [[ "${1:-}" == "--tor" ]] && COMPOSE+=(--profile tor)
+    onion_key
     log "starting the stack (lnurl-mint $MINT_VERSION)"
     "${COMPOSE[@]}" up -d
     wait_for "bitcoind" 60 btc getblockchaininfo
@@ -139,6 +176,7 @@ cmd_up() {
     log "waiting for the mint"
     wait_for "the mint at $MINT_URL" 120 mint_reachable
     wait_for "the third mint at $MINT3_URL" 120 mint_key "$MINT3_URL"
+    wait_for "the Tor-only mint at $MINT4_HOST (SOCKS 127.0.0.1:$SOCKS_PORT)" 120 mint4_reachable
     adb_reverse
     cmd_summary
 }
@@ -155,6 +193,8 @@ cmd_summary() {
   Pay an address:   $0 pay alice@localhost:$MINT_PORT 1000
   Pay an invoice:   $0 pay lnbcrt...
   Mint a note:      $0 note 1000      (claim it: Receive > Claim a note)
+  Tor-only mint:    $MINT4_HOST
+    through SOCKS 127.0.0.1:$SOCKS_PORT (Developer options > Tor proxy); a note there: $0 note 1000 --mint4
   Mine a block:     $0 mine
   After replugging the phone:  $0 connect
 
@@ -290,7 +330,7 @@ pay_invoice() {
 # Receive > Claim a note. The note is a plain bearer note: the secret is the money, so whoever holds the link can
 # claim it (fine on regtest). With --type, the link is also typed into the focused text field on the device.
 cmd_note() {
-    local sats=1000 type=false open=false bech32=false mint_url="$MINT_URL" arg
+    local sats=1000 type=false open=false bech32=false mint_url="$MINT_URL" arg via=()
     for arg in "$@"; do
         case "$arg" in
             --type) type=true ;;
@@ -298,12 +338,13 @@ cmd_note() {
             --bech32) bech32=true ;;
             --mint2) mint_url="$MINT2_URL" ;;
             --mint3) mint_url="$MINT3_URL" ;;
-            ''|*[!0-9]*) die "usage: $0 note [sats] [--mint2|--mint3] [--bech32] [--type|--open]" ;;
+            --mint4) [[ -n "$MINT4_HOST" ]] || die "no Tor-only mint on this machine yet: run $0 up"; mint_url="$MINT4_URL"; via=("${SOCKS[@]}") ;;
+            ''|*[!0-9]*) die "usage: $0 note [sats] [--mint2|--mint3|--mint4] [--bech32] [--type|--open]" ;;
             *) sats="$arg" ;;
         esac
     done
     local pay msat=$(( sats * 1000 )) min max callback withdraw secret h response invoice
-    pay="$(curl -sf "$mint_url/.well-known/lnurlp/_")" || die "the mint is not reachable at $mint_url (run '$0 up')"
+    pay="$(curl "${via[@]}" -sf "$mint_url/.well-known/lnurlp/_")" || die "the mint is not reachable at $mint_url (run '$0 up')"
     min="$(jq -r '.minSendable' <<<"$pay")"; max="$(jq -r '.maxSendable' <<<"$pay")"
     (( msat >= min && msat <= max )) || die "amount must be between $((min / 1000)) and $((max / 1000)) sats"
     callback="$(jq -r '.callback' <<<"$pay")"
@@ -311,7 +352,7 @@ cmd_note() {
     # LUD-25: the comment is sha256(secret); the mint keys the note by it and never sees the secret.
     secret="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
     h="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(bytes.fromhex(sys.argv[1])).hexdigest())' "$secret")"
-    response="$(curl -sf "${callback}?amount=${msat}&comment=${h}")" || die "the mint's callback failed"
+    response="$(curl "${via[@]}" -sf "${callback}?amount=${msat}&comment=${h}")" || die "the mint's callback failed"
     [[ "$(jq -r '.status // ""' <<<"$response")" == "ERROR" ]] && die "mint says: $(jq -r '.reason' <<<"$response")"
     invoice="$(jq -r '.pr' <<<"$response")"
     log "minting a $sats sat note on $mint_url"
@@ -320,7 +361,7 @@ cmd_note() {
     # (LUD-25 "Checking a note without exposing it"), so the secret stays off the wire until the note is claimed.
     local info amount="" start=$SECONDS
     until [[ -n "$amount" ]]; do
-        info="$(curl -s "${withdraw}?p=${h}")"
+        info="$(curl "${via[@]}" -s "${withdraw}?p=${h}")"
         amount="$(jq -r 'select(.tag == "withdrawRequest") | .maxWithdrawable // empty' <<<"$info" 2>/dev/null || true)"
         if [[ -z "$amount" ]]; then
             (( SECONDS - start > 15 )) && die "the mint did not issue the note: $(jq -r '.reason // .' <<<"$info" 2>/dev/null || echo "$info")"
@@ -385,19 +426,22 @@ cmd_status() {
     if mint_reachable; then echo "mint:          reachable at $MINT_URL"; else echo "mint:          NOT reachable at $MINT_URL"; fi
     if curl -sf "$MINT2_URL/.well-known/lnurlp/_" | jq -e '.withdrawLink' >/dev/null; then echo "mint2:         reachable at $MINT2_URL (on user-lnd)"; else echo "mint2:         NOT reachable at $MINT2_URL"; fi
     if mint_reachable "$MINT3_URL"; then echo "mint3:         reachable at $MINT3_URL (key $(mint_key "$MINT3_URL" || echo '?'))"; else echo "mint3:         NOT reachable at $MINT3_URL"; fi
+    if mint4_reachable; then echo "mint4:         reachable at $MINT4_URL through SOCKS 127.0.0.1:$SOCKS_PORT"; else echo "mint4:         NOT reachable at $MINT4_URL through SOCKS 127.0.0.1:$SOCKS_PORT"; fi
 }
 
 usage() {
     cat <<USAGE
 usage: $0 <command>
 
-  up                       start and bootstrap the stack (idempotent), then adb reverse
+  up [--tor]               start and bootstrap the stack (idempotent), then adb reverse; --tor also publishes the
+                           Tor-only mint on the real Tor network (needs the internet)
   pay <target> [sats]      pay an invoice (lnbcrt...), a Lightning address (alice@localhost:8111, or :8112 on mint2)
                            or an LNURL-pay
   invoice <sats> [memo]    create an invoice on the user node
-  note [sats] [--mint2|--mint3] [--bech32] [--type|--open]
+  note [sats] [--mint2|--mint3|--mint4] [--bech32] [--type|--open]
                            mint a bearer note (default 1000 sats) and print its link, to claim in the app;
-                           --mint2 mints it on the second mint (localhost:8112), --mint3 on the third (localhost:8113);
+                           --mint2 mints it on the second mint (localhost:8112), --mint3 on the third (localhost:8113),
+                           --mint4 on the Tor-only mint (its onion name, through SOCKS 127.0.0.1:8119);
                            --open opens it on the device like a tapped link: the app shows the note, ready to claim
                            (from a mint the wallet hasn't added: a note from an unknown mint);
                            --bech32 prints it as an uppercase LNURL1... instead of lnurlw://;
@@ -414,7 +458,7 @@ USAGE
 }
 
 case "${1:-}" in
-    up) cmd_up ;;
+    up) shift; cmd_up "$@" ;;
     pay) shift; cmd_pay "$@" ;;
     invoice) shift; cmd_invoice "$@" ;;
     rotate-mint3) cmd_rotate_mint3 ;;
@@ -425,7 +469,7 @@ case "${1:-}" in
     logs) shift; "${COMPOSE[@]}" logs -f "$@" ;;
     lncli-user) shift; lncli_user "$@" ;;
     lncli-mint) shift; lncli_mint "$@" ;;
-    down) "${COMPOSE[@]}" stop ;;
-    reset) "${COMPOSE[@]}" down -v ;;
+    down) "${COMPOSE[@]}" --profile tor stop ;;
+    reset) "${COMPOSE[@]}" --profile tor down -v ;;
     *) usage; [[ -z "${1:-}" ]] || exit 1 ;;
 esac
